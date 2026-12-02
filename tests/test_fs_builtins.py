@@ -1,0 +1,295 @@
+"""Filesystem statements against RAM volumes."""
+
+import pytest
+
+from buildhdf.amigafs import VFS, RamBackend
+from buildhdf.answers import Answers
+from buildhdf.builtins_fs import apply_protect_string, update_user_startup
+from buildhdf.icons import WB_DRAWER, build_drawer_icon, parse_icon_header
+from buildhdf.interp import Interpreter
+from buildhdf.parser import parse
+
+
+def make_env():
+    vfs = VFS()
+    ram = RamBackend()
+    vfs.mount(ram, "RAM")
+    ram.mkdir(["ENV"])
+    ram.mkdir(["T"])
+    vfs.assign("ENV", "RAM:ENV")
+    vfs.assign("T", "RAM:T")
+    src = vfs.mount(RamBackend("Src"), "DF0")
+    vfs.mount(RamBackend("Work"), "DH0")
+    src.mkdir(["C"])
+    src.write(["C", "Dir"], b"cmd")
+    src.write(["Disk.info"], b"icon")
+    src.mkdir(["Locale"])
+    src.write(["Locale", "x.catalog"], b"cat")
+    src.mkdir(["Libs"])
+    src.write(["Libs", "foo.library"], b"\0\0$VER: foo.library 40.5 (1.1.94)\0", protect=0x20)
+    src.mkdir(["Prefs"])
+    src.write(["Prefs", "Printer"], b"p")
+    src.write(["Prefs", "Printer.info"], b"pi")
+    src.write(["Prefs", "Serial"], b"s")
+    return vfs
+
+
+def run(src, vfs=None, settings=None, **kw):
+    vfs = vfs or make_env()
+    it = Interpreter(parse(src), vfs=vfs, answers=Answers(settings=settings or {}), cwd="Src:", **kw)
+    return it, it.run(), vfs
+
+
+def test_exists_getsize_makedir():
+    it, res, vfs = run("""
+        (set a (exists "Src:C/Dir")) (set b (exists "Src:C")) (set c (exists "Src:nope"))
+        (set d (exists "Nowhere:x" (noreq)))
+        (set s (getsize "C/Dir"))
+        (makedir "Work:New/Deep")
+    """)
+    assert res.status == "ok", res.message
+    assert [it.vars[k] for k in "abcds"] == [1, 2, 0, 0, 3]
+    assert vfs.exists("Work:New/Deep") == 2
+
+
+def test_copyfiles_volume_with_pattern():
+    it, res, vfs = run('(copyfiles (source "Src:") (dest "Work:") (pattern "~(Locale)"))')
+    assert res.status == "ok", res.message
+    names = sorted(e.name for e in vfs.listdir("Work:"))
+    assert names == ["C", "Disk.info", "Libs", "Prefs"]
+    assert vfs.read("Work:C/Dir") == b"cmd"
+    assert vfs.stat("Work:Libs/foo.library").protect == 0x20  # cloned
+
+
+def test_copyfiles_single_file_newname_and_infos():
+    it, res, vfs = run("""
+        (copyfiles (source "Src:Prefs/Printer") (dest "Work:P") (infos))
+        (copyfiles (source "Src:Prefs/Serial") (dest "Work:S") (newname "Startup-Sequence"))
+    """)
+    assert res.status == "ok", res.message
+    assert vfs.exists("Work:P/Printer") == 1 and vfs.exists("Work:P/Printer.info") == 1
+    assert vfs.read("Work:S/Startup-Sequence") == b"s"
+
+
+def test_copyfiles_choices_files_and_missing_source():
+    it, res, vfs = run("""
+        (copyfiles (source "Src:Prefs") (dest "Work:P") (choices "Printer") (infos))
+        (copyfiles (source "Src:missing") (dest "Work:X") (optional "nofail"))
+    """)
+    assert res.status == "ok", res.message
+    assert sorted(e.name for e in vfs.listdir("Work:P")) == ["Printer", "Printer.info"]
+    _, res, _ = run('(copyfiles (source "Src:missing") (dest "Work:X"))')
+    assert res.status == "error" and res.code == 4
+
+
+def test_copy_over_protected_file():
+    vfs = make_env()
+    vfs.mkdir("Work:C")
+    vfs.write("Work:C/Dir", b"old", protect=0x01)  # delete-protected
+    _, res, _ = run('(copyfiles (source "Src:C/Dir") (dest "Work:C"))', vfs)
+    assert res.status == "error"
+    _, res, _ = run('(copyfiles (source "Src:C/Dir") (dest "Work:C") (optional "force"))', vfs)
+    assert res.status == "ok" and vfs.read("Work:C/Dir") == b"cmd"
+
+
+def test_delete_rename_foreach():
+    vfs = make_env()
+    it, res, _ = run("""
+        (copyfiles (source "Src:Prefs") (dest "Work:Prefs") (all))
+        (set r (delete "Work:does-not-exist"))
+        (delete "Work:Prefs/Serial")
+        (set n (foreach "Work:Prefs" "~(#?.info)" (rename (tackon "Work:Prefs" @each-name) (tackon "Work:" @each-name))))
+        (set bad (rename "Work:nope" "Work:x"))
+    """, vfs)
+    assert res.status == "ok", res.message
+    assert it.vars["r"] == 0 and it.vars["n"] == 1 and it.vars["bad"] == 0
+    assert vfs.exists("Work:Printer") == 1 and vfs.exists("Work:Prefs/Serial") == 0
+
+
+def test_protect():
+    assert apply_protect_string(0, "+s") == 0x40
+    assert apply_protect_string(0, "-d") == 0x01
+    assert apply_protect_string(0, "+s-e") == 0x42
+    assert apply_protect_string(0x0F, "+e") == 0x0D  # the (override $0f) example
+    assert apply_protect_string(0, "rwed") == 0
+    assert apply_protect_string(0, "re") == 0x05
+    it, res, vfs = run("""
+        (copyfiles (source "Src:C/Dir") (dest "Work:"))
+        (protect "Work:Dir" "+s")
+        (set p (protect "Work:Dir"))
+        (protect "Work:Dir" "+e" (override $0f))
+        (set q (protect "Work:Dir"))
+        (set none (protect "Work:nope"))
+    """)
+    assert res.status == "ok", res.message
+    assert (it.vars["p"], it.vars["q"], it.vars["none"]) == (0x40, 0x0D, -1)
+
+
+def test_textfile_order():
+    it, res, vfs = run("""
+        (textfile (dest "Work:out") (include "Src:Prefs/Serial") (append "\\nline\\n") (include "Src:Prefs/Printer"))
+    """)
+    assert res.status == "ok", res.message
+    assert vfs.read("Work:out") == b"s\nline\np"
+
+
+def test_user_startup_editing():
+    t = update_user_startup("", "App", "Assign App: Work:App")
+    assert t == ";BEGIN App\nAssign App: Work:App\n;END App\n"
+    t2 = update_user_startup("echo hi\n" + t + "rest\n", "app", "Assign App: DH1:App\n")
+    assert t2 == "echo hi\n;BEGIN app\nAssign App: DH1:App\n;END app\nrest\n"
+    vfs = make_env()
+    vfs.mkdir("Work:S")
+    vfs.write("Work:S/Startup-Sequence", b"C:LoadWB\nEndCLI\n")
+    vfs.assign("S", "Work:S")
+    _, res, _ = run('(startup "MyApp" (command "Assign MyApp: Work:MyApp\\n"))', vfs)
+    assert res.status == "ok", res.message
+    assert b";BEGIN MyApp\nAssign MyApp: Work:MyApp\n;END MyApp\n" == vfs.read("S:User-Startup")
+    assert b"execute S:User-Startup" in vfs.read("S:Startup-Sequence")
+
+
+def test_getversion_and_copylib():
+    vfs = make_env()
+    it, res, _ = run("""
+        (set v (getversion "Src:Libs/foo.library"))
+        (copylib (source "Src:Libs/foo.library") (dest "Work:Libs"))
+    """, vfs)
+    assert res.status == "ok", res.message
+    assert it.vars["v"] == (40 << 16) | 5
+    vfs.write("Work:Libs/foo.library", b"$VER: foo.library 41.1 (1.1.95)")
+    _, res, _ = run('(copylib (source "Src:Libs/foo.library") (dest "Work:Libs"))', vfs)
+    assert vfs.read("Work:Libs/foo.library").startswith(b"$VER: foo.library 41.1")  # newer kept
+
+
+def test_run_internal_commands_and_redirection():
+    it, res, vfs = run("""
+        (run "Resident Src:C/Dir PURE" (safe))
+        (run (cat "Src:C/GuessBootDev >ENV:BootDev Src:") (safe))
+        (set bd (getenv "BootDev"))
+        (set rc (run "Src:C/Check2090" (safe)))
+        (copyfiles (source "Src:Prefs") (dest "Work:Prefs") (all))
+        (run "list \\"Work:\\" PAT=#?.info ALL LFORMAT \\"IconPos >NIL: *\\"%p%n*\\" -1 -1\\" >T:InstallTemp")
+        (run "Delete QUIET ALL \\"Work:Prefs\\"")
+    """, settings={"boot-dev": "DH0:"})
+    assert res.status == "ok", res.message
+    assert it.vars["bd"] == "DH0:\n" and it.vars["rc"] == 0
+    assert vfs.read("T:InstallTemp") == b'IconPos >NIL: "Work:Prefs/Printer.info" -1 -1\n'
+    assert vfs.exists("Work:Prefs") == 0
+
+
+def test_execute_runs_lines_and_skips_unknown():
+    vfs = make_env()
+    vfs.write("T:script", b"; comment\nMakeDir Work:FromScript\nUpdateWBFiles\n")
+    it, res, _ = run('(set rc (execute "T:script"))', vfs)
+    assert res.status == "ok", res.message
+    assert vfs.exists("Work:FromScript") == 2
+    assert any(k == "skipped" and "UpdateWBFiles" in t for k, t in it.events)
+
+
+def test_askdisk_and_makeassign():
+    it, res, vfs = run("""
+        (askdisk (prompt "Insert Src") (dest "Src") (newname "Src3.1"))
+        (set a (exists "Src3.1:C/Dir"))
+        (makeassign "Src3.1")
+        (set b (exists "Src3.1:C/Dir"))
+        (makeassign "NEWWB" "Work:")
+        (set c (getassign "NEWWB"))
+    """)
+    assert res.status == "ok", res.message
+    assert (it.vars["a"], it.vars["b"], it.vars["c"]) == (1, 0, "Work:")
+    _, res, _ = run('(askdisk (dest "Missing"))')
+    assert res.status == "abort" and "Missing" in res.message
+
+
+def test_expandpath_getdevice_getdiskspace():
+    it, res, _ = run("""
+        (set e (expandpath "DF0:c/dir"))
+        (set x (expandpath "DF0:nope"))
+        (set d (getdevice "DH0:"))
+        (set s (getdiskspace "Work:"))
+    """)
+    assert res.status == "ok", res.message
+    assert (it.vars["e"], it.vars["x"], it.vars["d"]) == ("Src:C/Dir", "", "DH0")  # device name
+    assert it.vars["s"] > 0
+
+
+def test_pretend_changes_nothing():
+    it, res, vfs = run('(makedir "Work:X") (copyfiles (source "Src:C") (dest "Work:C") (all)) (makedir "Work:Y" (safe))', pretend=True)
+    assert res.status == "ok"
+    assert vfs.exists("Work:X") == 0 and vfs.exists("Work:C") == 0 and vfs.exists("Work:Y") == 2
+    assert sum(1 for k, _ in it.events if k == "pretend") == 2
+
+
+def test_makedir_infos_creates_drawer_icon():
+    it, res, vfs = run('(makedir "Work:Storage" (infos))')
+    assert res.status == "ok", res.message
+    hdr = parse_icon_header(vfs.read("Work:Storage.info"))
+    assert hdr["magic"] == 0xE310 and hdr["type"] == WB_DRAWER and hdr["width"] == 32
+    assert len(build_drawer_icon()) == 78 + 56 + 20 + 2 * 16 * 4 + 6
+
+
+@pytest.mark.parametrize("line,cmd,args,out", [
+    ('IconPos >NIL: "Work:a b" 1 2\n', "IconPos", ["Work:a b", "1", "2"], "NIL:"),
+    ('C:GuessBootDev >ENV:BootDev Install3.1:', "C:GuessBootDev", ["Install3.1:"], "ENV:BootDev"),
+    ('list "x" LFORMAT "a *"%p*" b" >T:t', "list", ["x", "LFORMAT", 'a "%p" b'], "T:t"),
+])
+def test_command_line_parsing(line, cmd, args, out):
+    from buildhdf.amigados import parse_command_line
+
+    cl = parse_command_line(line)
+    assert (cl.command, cl.args, cl.stdout) == (cmd, args, out)
+
+
+def _load_file(code: bytes, extra_hunks: bytes = b"") -> bytes:
+    import struct
+
+    code += b"\0" * (-len(code) % 4)
+    nh = 2 if extra_hunks else 1
+    out = struct.pack(">IIIII", 0x3F3, 0, nh, 0, nh - 1) + struct.pack(">I", len(code) // 4) * nh
+    out += struct.pack(">II", 0x3E9, len(code) // 4) + code
+    out += struct.pack(">IIII", 0x3EC, 1, 0, 2) + struct.pack(">I", 0) + struct.pack(">I", 0x3F2)
+    return out + extra_hunks
+
+
+def _romtag(at: int, version: int, idptr: int) -> bytes:
+    import struct
+
+    return (struct.pack(">HII", 0x4AFC, at, 0) + bytes([0x80, version, 9, 0])
+            + struct.pack(">III", 0, idptr, 0))
+
+
+def test_getversion_reads_the_romtag():
+    """3.2's mathieeedoubbas.library has no $VER and its ID string has no
+    ".library": the version comes from its RomTag, as the Installer reads it."""
+    from buildhdf.amigados import file_version
+
+    code = b"\x70\xff\x4e\x75" + _romtag(4, 47, 30) + b"mathieeedoubbas 47.2 (27.4.2020)\r\n\0"
+    assert file_version(_load_file(code)) == (47, 2)
+    # a 0x4AFC that doesn't point to itself is not a RomTag
+    fake = b"\x70\xff\x4e\x75" + _romtag(99, 47, 30) + b"x 47.2 (1.1.2020)\0"
+    assert file_version(_load_file(fake)) is None
+    # the ID string elsewhere: the revision comes from $VER when the version agrees
+    code = b"\x70\xff\x4e\x75" + _romtag(4, 45, 9999) + b"$VER: mmu.library 45.12 (1.1.2020)\0"
+    assert file_version(_load_file(code)) == (45, 12)
+
+
+def test_redirection_with_a_space_and_unsetenv():
+    """VisualPrefs' installer runs "SPatch > NIL: -o…": "> NIL:" is a redirection,
+    not two arguments. UnSetEnv is a Shell built-in (not in C:)."""
+    from buildhdf.amigados import parse_command_line
+
+    cl = parse_command_line("InstallTools/SPatch > NIL: -oRAM:VP_0x0 -pX.pch RAM:VP_000")
+    assert (cl.command, cl.args, cl.stdout, cl.append) == ("InstallTools/SPatch", ["-oRAM:VP_0x0", "-pX.pch", "RAM:VP_000"], "NIL:", False)
+    cl = parse_command_line('Sort < in.txt >> "RAM:out file"')
+    assert (cl.args, cl.stdin, cl.stdout, cl.append) == ([], "in.txt", "RAM:out file", True)
+    assert parse_command_line('Echo ">"').args == [">"]  # quoted: an argument
+    it, res, vfs = run("""
+        (run "setenv installvp_vp 1")
+        (set a (getenv "installvp_vp"))
+        (run "unsetenv installvp_vp")
+        (run "unsetenv never_set")
+        (set b (getenv "installvp_vp"))
+    """)
+    assert res.status == "ok", res.message
+    assert (it.vars["a"], it.vars["b"]) == ("1", "")
+    assert not [t for k, t in it.events if k == "warning"]

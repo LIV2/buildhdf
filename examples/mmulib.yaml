@@ -1,0 +1,38 @@
+# MMULib (Aminet util/libs/MMULib.lha) onto an installed AmigaOS 3.2 hardfile.
+#
+# Extract MMULib.lha into downloads/ (it contains MMULib/Install/Install).
+# The hardfile is the running system here (SYS: = DH0:). Its installer probes
+# the machine with small helper programs (TestCPU, FindResident, FindDevice,
+# FindPort); buildhdf answers those from system: instead of running them.
+# Its bundled Sed edits the startup files and runs under vamos.
+#
+#   buildhdf run -c examples/mmulib.yaml --list-questions
+
+settings:
+  script: "MMULib:Install/Install"
+  app-name: MuLib
+  sys: "DH0:"
+  language: english
+  user-level: 0                  # the icon sets no DEFUSER: novice
+
+system:                          # the machine the libraries are for
+  kickstart: "47.96"
+  cpu: 68030                     # TestCPU / (database "cpu"): picks 68030.library
+  fpu: 68882
+  vblank: 50
+  # resident: {68040.library: "40.1"}   # what FindResident should find
+  # devices: [scsi.device]              # what FindDevice should find
+  # ports: []                           # what FindPort should find
+
+volume:
+  - image: ../sys32.hdf
+    part: DH0
+    device: DH0
+    write: true
+  - host: ../downloads/MMULib    # the extracted archive's MMULib directory
+    name: MMULib
+
+# Command lines can be given fixed results (regex, case-insensitive):
+# command:
+#   - match: '^\S*PatchString '
+#     rc: 0

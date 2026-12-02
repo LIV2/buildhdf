@@ -1,0 +1,670 @@
+"""url: volumes: download (served locally), LHA extraction, installer detection."""
+
+import functools
+import http.server
+import os
+import shutil
+import struct
+import sys
+import threading
+from pathlib import Path
+
+import pytest
+
+from buildhdf import fetch
+
+DOWNLOADS = Path(__file__).resolve().parent.parent / "downloads"
+
+
+def need(name):
+    p = DOWNLOADS / name
+    if not p.exists():
+        pytest.skip(f"{p} not found")
+    return p
+
+
+def _crc16(data: bytes) -> int:
+    crc = 0
+    for b in data:
+        crc ^= b
+        for _ in range(8):
+            crc = (crc >> 1) ^ 0xA001 if crc & 1 else crc >> 1
+    return crc
+
+
+def lha_archive(files) -> bytes:
+    """An LHA archive of stored (-lh0-) files, [(name, bytes)], with level-1 Amiga
+    headers and the names in Latin-1, as Amiga LhA writes them."""
+    out = b""
+    for name, data in files:
+        name = name.encode("latin-1")
+        body = (b"-lh0-" + struct.pack("<IIIBBB", len(data), len(data), 0x00210000, 0x20, 1, len(name))
+                + name + struct.pack("<H", _crc16(data)) + b"A" + b"\0\0")
+        out += bytes([len(body), sum(body) & 0xFF]) + body + data
+    return out + b"\0"
+
+
+@pytest.fixture
+def server(tmp_path):
+    """Serve tmp_path/www over HTTP; the cache goes to tmp_path/cache."""
+    www = tmp_path / "www"
+    www.mkdir()
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(www))
+    handler.log_message = lambda *a, **k: None
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    t = threading.Thread(target=httpd.serve_forever, daemon=True)
+    t.start()
+    old = os.environ.get("XDG_CACHE_HOME")
+    os.environ["XDG_CACHE_HOME"] = str(tmp_path / "cache")
+    try:
+        yield www, f"http://127.0.0.1:{httpd.server_address[1]}"
+    finally:
+        httpd.shutdown()
+        if old is None:
+            os.environ.pop("XDG_CACHE_HOME", None)
+        else:
+            os.environ["XDG_CACHE_HOME"] = old
+
+
+def test_download_cache_and_html_rejection(server, tmp_path):
+    www, base = server
+    shutil.copy(need("xSysInfo.lha"), www / "xSysInfo.lha")
+    (www / "error.lha").write_text("<!DOCTYPE html><html><title>503 Backend fetch failed</title></html>")
+    path = fetch.download(f"{base}/xSysInfo.lha")
+    assert os.path.getsize(path) == os.path.getsize(www / "xSysInfo.lha")
+    (www / "xSysInfo.lha").unlink()
+    assert fetch.download(f"{base}/xSysInfo.lha") == path  # from the cache
+    with pytest.raises(fetch.FetchError, match="web page"):
+        fetch.download(f"{base}/error.lha")
+    with pytest.raises(fetch.FetchError, match="SHA-256"):
+        fetch.download(f"{base}/xSysInfo.lha", sha256="00" * 32)
+
+
+def test_header_scan():
+    data = lha_archive([("Libs/x.library\0a file comment", b"x"), ("Catalogs/español/x.catalog", b"es")])
+    assert fetch.lha_entries(data) == [("Libs/x.library", False), ("Catalogs/español/x.catalog", False)]
+    entries = fetch.lha_entries(need("Picasso96.lha").read_bytes())
+    assert len(entries) == 118 and sum(1 for n, _ in entries if not n) == 2
+    entries = fetch.lha_entries(need("xSysInfo.lha").read_bytes())
+    assert sum(1 for n, d in entries if n and not d) == 19
+
+
+def test_extract_with_lhasa_and_fallback(tmp_path):
+    if not shutil.which("lha"):
+        pytest.skip("lha (Lhasa) not installed")
+    logs = []
+    dest = fetch.extract(str(need("PrismRTG-1.4.1.lha")), str(tmp_path / "prism"), log=logs.append)
+    assert (Path(dest) / "PrismRTG" / "Install_PrismRTG").is_file() and logs == []
+    # Lhasa stops at Picasso96.lha's nameless headers: the fallback must take over
+    pytest.importorskip("lhafile")
+    dest = fetch.extract(str(need("Picasso96.lha")), str(tmp_path / "p96"), log=logs.append)
+    files = [f for _, _, fs in os.walk(dest) for f in fs]
+    assert len(files) == 116
+    assert (Path(dest) / "Picasso96Install" / "Prefs" / "Picasso96Mode").is_file()
+    assert (Path(dest) / "Picasso96Install" / "Documentation" / "Picasso96_français.guide").is_file()
+    assert any("lha stopped after 98" in m for m in logs)
+
+
+def test_lhasa_latin1_names_are_fixed(tmp_path):
+    if not shutil.which("lha"):
+        pytest.skip("lha (Lhasa) not installed")
+    import subprocess
+
+    d = tmp_path / "x"
+    d.mkdir()
+    subprocess.run(["lha", "xq", str(need("Picasso96.lha"))], cwd=d, check=True)
+    fetch._fix_names(str(d))
+    assert (d / "Picasso96Install" / "Documentation" / "Picasso96_français.guide").is_file()
+
+
+@pytest.mark.parametrize("names", [
+    ["Catalogs/español/x.catalog"],  # macOS's lha: extracted, but misspelled
+    ["Catalogs/español/x.catalog", "Catalogs/türkçe/x.catalog"],  # macOS's lha: fails
+])
+def test_extract_latin1_names(tmp_path, names):
+    """xSysInfo.lha's catalog drawers. Lhasa writes the names as Latin-1 bytes
+    (renamed here); macOS's lha reads them as Shift-JIS, so lhafile takes over."""
+    if not shutil.which("lha"):
+        pytest.importorskip("lhafile")
+    archive = tmp_path / "x.lha"
+    archive.write_bytes(lha_archive([(n, n.encode()) for n in names]))
+    try:
+        dest = Path(fetch.extract(str(archive), str(tmp_path / "x"), log=lambda m: None))
+    except fetch.FetchError as e:
+        if "install the lhafile" in str(e):
+            pytest.skip(f"lha can't extract these names here and lhafile isn't installed: {e}")
+        raise
+    assert sorted(os.listdir(dest)) == ["Catalogs"]
+    assert sorted(os.listdir(dest / "Catalogs")) == sorted(n.split("/")[1] for n in names)
+    for n in names:
+        assert (dest / n).read_bytes() == n.encode()
+
+
+def test_extract_falls_back_when_lha_fails(tmp_path, monkeypatch):
+    fake = tmp_path / "lha"
+    fake.write_text("#!/bin/sh\necho 'LHa: Error: Cannot make directory \"Catalogs/t?rk?e\"' >&2\nexit 1\n")
+    fake.chmod(0o755)
+    monkeypatch.setattr(fetch.shutil, "which", lambda name: str(fake))
+    archive = tmp_path / "x.lha"
+    archive.write_bytes(lha_archive([("Catalogs/türkçe/x.catalog", b"tr")]))
+    with monkeypatch.context() as m:
+        m.setitem(sys.modules, "lhafile", None)  # not installed
+        with pytest.raises(fetch.FetchError, match=r"(?s)Cannot make directory.*install the lhafile"):
+            fetch.extract(str(archive), str(tmp_path / "a"))
+    pytest.importorskip("lhafile")
+    logs = []
+    dest = Path(fetch.extract(str(archive), str(tmp_path / "b"), log=logs.append))
+    assert (dest / "Catalogs" / "türkçe" / "x.catalog").read_bytes() == b"tr"
+    assert logs == ['x.lha: extracted 1 files with lhafile (lha failed: LHa: Error: Cannot make directory "Catalogs/t?rk?e")']
+
+
+def test_missing_names(tmp_path):
+    (tmp_path / "Catalogs" / "espal").mkdir(parents=True)  # español as macOS's lha spells it
+    (tmp_path / "Catalogs" / "deutsch").mkdir()
+    utf8 = "Catalogs/dansk-æ".encode().decode("latin-1")  # a header written on a UTF-8 system
+    entries = [("Catalogs/", True), ("Catalogs/deutsch/", True), ("Catalogs/español/", True),
+               (utf8 + "/", True), ("", False)]  # a nameless header isn't looked for
+    assert fetch._missing(str(tmp_path), entries) == ["Catalogs/español", utf8]
+    (tmp_path / "Catalogs" / "dansk-æ").mkdir()  # Lhasa keeps a UTF-8 name as it is
+    assert fetch._missing(str(tmp_path), entries) == ["Catalogs/español"]
+
+
+def test_find_installer(tmp_path):
+    if not (DOWNLOADS / "picasso96").exists() or not (DOWNLOADS / "MMULib").exists():
+        pytest.skip("extracted packages not in downloads/")
+    script, icon, tt = fetch.find_installer(str(DOWNLOADS / "picasso96"))
+    # Setup.info, not one of the driver installers deeper down
+    assert (script, icon) == ("Picasso96Install/InstallPicasso96", "Picasso96Install/Setup.info")
+    assert fetch.settings_from_tooltypes(tt) == {"app-name": "Picasso96", "user-level": 1}
+    script, icon, tt = fetch.find_installer(str(DOWNLOADS / "MMULib"))
+    assert script == "Install/Install" and fetch.settings_from_tooltypes(tt) == {"app-name": "MuLib"}
+
+
+def test_job_with_only_a_url(server, tmp_path):
+    """A job that names just the archive's URL and the system to install onto."""
+    if not shutil.which("lha"):
+        pytest.skip("lha (Lhasa) not installed")
+    from test_apps import make_rdb
+    from buildhdf.amigafs.adfs import AdfsBackend
+    from buildhdf.job import Job
+
+    www, base = server
+    shutil.copy(need("xSysInfo.lha"), www / "xSysInfo.lha")
+    hdf = tmp_path / "sys.hdf"
+    make_rdb(hdf, "10Mi", "System")
+    b = AdfsBackend(str(hdf), part="DH0", read_only=False)
+    for d in (["Libs"], ["Utilities"]):
+        b.mkdir(d)
+    b.close()
+    config = {"url": f"{base}/xSysInfo.lha", "settings": {"sys": "DH0:"},
+              "volume": [{"image": str(hdf), "part": "DH0", "device": "DH0", "write": True}]}
+    it, result = Job(config, str(tmp_path)).run()
+    assert result.status == "exit" and result.message.startswith("Installation complete"), result.message
+    assert it.vars["@app-name"] == "xSysInfo"  # from the icon's APPNAME tooltype
+    b = AdfsBackend(str(hdf), part="DH0")
+    try:
+        assert b.stat(["Utilities", "xSysInfo", "xSysInfo"]) is not None
+        assert b.stat(["Libs", "identify.library"]) is not None
+    finally:
+        b.close()
+
+
+def test_installer_icon_can_be_chosen(server, tmp_path):
+    """Picasso96.lha has sub-installers for application drivers; the icon picks one."""
+    if not shutil.which("lha"):
+        pytest.skip("lha (Lhasa) not installed")
+    pytest.importorskip("lhafile")
+    from buildhdf.amigafs import build_vfs
+    from buildhdf.build import Build
+    from buildhdf.job import Job
+
+    www, base = server
+    shutil.copy(need("Picasso96.lha"), www / "Picasso96.lha")
+    url = f"{base}/Picasso96.lha"
+    icon = "Picasso96Install/Drivers/ADPro/Install_English"  # .info is optional
+
+    def chosen(config):
+        job = Job(config, str(tmp_path))
+        vfs = build_vfs(job.config, str(tmp_path))
+        try:
+            return job.find_installer(vfs), job.settings
+        finally:
+            vfs.close()
+
+    # on the url volume
+    script, settings = chosen({"volume": [{"url": url, "icon": icon}]})
+    assert script == "Picasso96:Picasso96Install/Drivers/ADPro/InstallADPro"
+    assert settings["icon"] == "Picasso96:" + icon + ".info"
+    assert settings["app-name"] == "Picasso96 Treiber für ADPro"  # that icon's APPNAME
+    assert "user-level" not in settings  # its MINUSER is disabled: (MINUSER=AVERAGE)
+    # without one: the main installer
+    script, settings = chosen({"volume": [{"url": url}]})
+    assert script == "Picasso96:Picasso96Install/InstallPicasso96" and settings["user-level"] == 1
+    # as an Amiga path in settings: icon
+    script, _ = chosen({"volume": [{"url": url, "name": "P96"}],
+                        "settings": {"icon": "P96:Picasso96Install/Drivers/XiPaint/Install_English.info"}})
+    assert script == "P96:Picasso96Install/Drivers/XiPaint/InstallXiPaint"
+    # icon: next to url: in a build step
+    build = Build({"target": {"image": "t.hdf", "partition": [{"name": "DH0"}]},
+                   "step": [{"url": url, "icon": icon}]}, str(tmp_path))
+    cfg, _ = build._step_config(build.config["step"][0])
+    assert cfg["volume"][0] == {"url": url, "icon": icon}
+
+
+def _system(tmp_path):
+    from test_apps import make_rdb
+    from buildhdf.amigafs.adfs import AdfsBackend
+
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    hdf = tmp_path / "sys.hdf"
+    make_rdb(hdf, "12Mi", "System")
+    b = AdfsBackend(str(hdf), part="DH0", read_only=False)
+    for d in (["C"], ["Libs"], ["S"], ["Work"]):
+        b.mkdir(d)
+    b.write(["S", "Startup-Sequence"], b"C:LoadWB\n")
+    b.close()
+    return hdf, [{"image": str(hdf), "part": "DH0", "device": "DH0", "write": True}]
+
+
+def test_drawer_shortcut_to(server, tmp_path):
+    """to: alone copies the archive's drawer and its icon, like a Workbench drag;
+    it is used instead of the archive's own installer."""
+    if not shutil.which("lha"):
+        pytest.skip("lha (Lhasa) not installed")
+    from buildhdf.amigafs.adfs import AdfsBackend
+    from buildhdf.job import Job
+
+    www, base = server
+    shutil.copy(need("xSysInfo.lha"), www / "xSysInfo.lha")
+    hdf, target = _system(tmp_path)
+    config = {"url": f"{base}/xSysInfo.lha", "to": "SYS:Work", "settings": {"sys": "DH0:"}, "volume": target}
+    it, res = Job(config, str(tmp_path)).run()
+    assert res.status == "ok", res.message
+    assert it.vars["@default-dest"] == "SYS:Work/xSysInfo-0.12.0"
+    b = AdfsBackend(str(hdf), part="DH0")
+    try:
+        assert b.stat(["Work", "xSysInfo-0.12.0.info"]) is not None
+        assert b.read(["Work", "xSysInfo-0.12.0", "Catalogs", "deutsch", "xSysInfo.catalog"])[:4] == b"FORM"
+        assert b.stat(["Libs", "identify.library"]) is None  # the installer did not run
+    finally:
+        b.close()
+
+
+def test_actions(server, tmp_path):
+    if not shutil.which("lha"):
+        pytest.skip("lha (Lhasa) not installed")
+    from buildhdf.amigafs.adfs import AdfsBackend
+    from buildhdf.icons import Icon
+    from buildhdf.job import Job
+
+    www, base = server
+    shutil.copy(need("PrismRTG-1.4.1.lha"), www / "PrismRTG-1.4.1.lha")
+    hdf, target = _system(tmp_path)
+    actions = [
+        {"copy": "PrismRTG/PrismD", "to": "C:"},
+        {"copy": "PrismRTG/Drivers", "to": "LIBS:Prism", "contents": True},
+        {"copy": "PrismRTG/Prism", "to": "SYS:Work", "newname": "PrismMon"},
+        {"assign": "Prism", "path": "SYS:Work"},
+        {"tooltype": "SYS:Work/PrismMon.info", "set": {"TEST": "1"}, "stack": 8192},
+        {"protect": "C:PrismD", "flags": "+s"},
+        {"textfile": "S:Prism.prefs", "text": "MODE=1\n"},
+        {"makedir": "SYS:Work/Empty", "icon": True},
+    ]
+    config = {"url": f"{base}/PrismRTG-1.4.1.lha", "actions": actions, "settings": {"sys": "DH0:"}, "volume": target}
+    it, res = Job(config, str(tmp_path)).run()
+    assert res.status == "ok", res.message
+    src = tmp_path / "x"
+    fetch.extract(str(need("PrismRTG-1.4.1.lha")), str(src))
+    b = AdfsBackend(str(hdf), part="DH0")
+    try:
+        assert b.read(["C", "PrismD"]) == (src / "PrismRTG" / "PrismD").read_bytes()
+        assert b.stat(["C", "PrismD"]).protect & 0x40
+        assert b.stat(["Libs", "Prism", "UAEGFX.driver"]) is not None
+        assert b.read(["Work", "PrismMon"]) == (src / "PrismRTG" / "Prism").read_bytes()
+        icon = Icon.parse(b.read(["Work", "PrismMon.info"]))
+        assert icon.get_tooltype("TEST") == "1" and icon.stack == 8192
+        assert b';BEGIN Prism\nAssign Prism: "SYS:Work"\n;END Prism' in b.read(["S", "User-Startup"])
+        assert b.read(["S", "Prism.prefs"]) == b"MODE=1\n"
+        assert b.stat(["Work", "Empty.info"]) is not None
+    finally:
+        b.close()
+    # --pretend writes nothing
+    hdf2, target2 = _system(tmp_path / "p")
+    it, res = Job({"url": f"{base}/PrismRTG-1.4.1.lha", "actions": actions[:1], "settings": {"sys": "DH0:"},
+                   "volume": target2}, str(tmp_path)).run(pretend=True)
+    assert res.status == "ok" and any(k == "pretend" for k, _ in it.events)
+    b = AdfsBackend(str(hdf2), part="DH0")
+    assert b.stat(["C", "PrismD"]) is None
+    b.close()
+
+
+def test_actions_errors(server, tmp_path):
+    from buildhdf.job import Job
+
+    hdf, target = _system(tmp_path)
+    with pytest.raises(ValueError, match="unknown action 'frobnicate'"):
+        Job({"actions": [{"frobnicate": 1}], "settings": {"sys": "DH0:"}, "volume": target}, str(tmp_path)).run()
+    with pytest.raises(ValueError, match="no url: archive"):
+        Job({"actions": [{"copy": "x", "to": "C:"}], "settings": {"sys": "DH0:"}, "volume": target}, str(tmp_path)).run()
+    # Amiga paths work without a package
+    it, res = Job({"actions": [{"copy": "SYS:S/Startup-Sequence", "to": "SYS:Work"}], "settings": {"sys": "DH0:"},
+                   "volume": target}, str(tmp_path)).run()
+    assert res.status == "ok", res.message
+    it, res = Job({"actions": [{"copy": "SYS:nope", "to": "SYS:Work"}], "settings": {"sys": "DH0:"},
+                   "volume": target}, str(tmp_path)).run()
+    assert res.status == "abort" and "SYS:nope not found" in res.message
+
+
+def test_to_creates_missing_drawers_with_icons(server, tmp_path):
+    """Missing drawers along to: are created level by level, with drawer icons so
+    Workbench shows them, but not below system assigns such as LIBS:."""
+    if not shutil.which("lha"):
+        pytest.skip("lha (Lhasa) not installed")
+    from buildhdf.amigafs.adfs import AdfsBackend
+    from buildhdf.job import Job
+
+    www, base = server
+    shutil.copy(need("xSysInfo.lha"), www / "xSysInfo.lha")
+    hdf, target = _system(tmp_path)
+    it, res = Job({"url": f"{base}/xSysInfo.lha", "to": "SYS:Work/Apps/System", "settings": {"sys": "DH0:"},
+                   "volume": target}, str(tmp_path)).run()
+    assert res.status == "ok", res.message
+    # a Job must not change the caller's volume list (it used to append its url: volume)
+    assert len(target) == 1
+    it, res = Job({"url": f"{base}/xSysInfo.lha", "actions": [{"copy": "xSysInfo-0.12.0/LICENSE", "to": "LIBS:A/B"}],
+                   "settings": {"sys": "DH0:"}, "volume": target}, str(tmp_path)).run()
+    assert res.status == "ok", res.message
+    b = AdfsBackend(str(hdf), part="DH0")
+    try:
+        for p in (["Work", "Apps.info"], ["Work", "Apps", "System.info"], ["Work", "Apps", "System", "xSysInfo-0.12.0.info"]):
+            assert b.stat(p) is not None, p
+        assert b.stat(["Libs", "A", "B", "LICENSE"]) is not None
+        assert b.stat(["Libs", "A.info"]) is None and b.stat(["Libs", "A", "B.info"]) is None
+    finally:
+        b.close()
+
+
+def test_copy_single_file_with_wildcard_drawer(tmp_path):
+    """Pick one file out of a package; a version in the drawer name is a pattern."""
+    from buildhdf.actions import ActionError, ScriptWriter
+    from buildhdf.amigafs.adfs import AdfsBackend
+    from buildhdf.job import Job
+
+    pkg = tmp_path / "pkg"
+    (pkg / "devtest_2.0").mkdir(parents=True)
+    (pkg / "devtest_2.0" / "devtest").write_bytes(b"\x00\x00\x03\xf3binary")
+    (pkg / "devtest_2.0" / "README.md").write_text("docs")
+    (pkg / "Tool_1").mkdir()
+    (pkg / "Tool_2").mkdir()
+    hdf, target = _system(tmp_path)
+    config = {"from": "Pkg", "actions": [{"copy": "devtest_#?/devtest", "to": "C:"}],
+              "settings": {"sys": "DH0:"}, "volume": target + [{"host": str(pkg), "name": "Pkg"}]}
+    it, res = Job(config, str(tmp_path)).run()
+    assert res.status == "ok", res.message
+    b = AdfsBackend(str(hdf), part="DH0")
+    try:
+        assert b.read(["C", "devtest"]) == b"\x00\x00\x03\xf3binary"
+        assert b.stat(["C", "README.md"]) is None
+    finally:
+        b.close()
+    w = ScriptWriter("Pkg", str(pkg))
+    with pytest.raises(ActionError, match="matches 2 drawers"):
+        w.copy({"copy": "Tool_#?/x", "to": "C:"})
+    with pytest.raises(ActionError, match="matches 0 drawers"):
+        w.copy({"copy": "nothing_#?/x", "to": "C:"})
+
+
+def test_drawer_without_icon_gets_one(tmp_path):
+    """A package drawer with no icon beside it (HDPart-0.17.lha has only the tool's
+    icon inside) gets a default drawer icon, so Workbench shows it."""
+    from buildhdf.amigafs.adfs import AdfsBackend
+    from buildhdf.job import Job
+
+    pkg = tmp_path / "pkg"
+    (pkg / "HDPart").mkdir(parents=True)
+    (pkg / "HDPart" / "HDPart").write_bytes(b"\x00\x00\x03\xf3")
+    hdf, target = _system(tmp_path)
+    for to, icons in (("SYS:Tools", True), ("SYS:Bare", False)):
+        config = {"from": "Pkg", "actions": [{"copy": "HDPart", "to": to, "icons": icons}],
+                  "settings": {"sys": "DH0:"}, "volume": target + [{"host": str(pkg), "name": "Pkg"}]}
+        it, res = Job(config, str(tmp_path)).run()
+        assert res.status == "ok", res.message
+    b = AdfsBackend(str(hdf), part="DH0")
+    try:
+        assert b.read(["Tools", "HDPart.info"])[:2] == b"\xe3\x10"
+        assert b.stat(["Tools", "HDPart", "HDPart"]) is not None
+        assert b.stat(["Bare", "HDPart"]) is not None and b.stat(["Bare", "HDPart.info"]) is None
+    finally:
+        b.close()
+
+
+def test_to_with_a_flat_archive_copies_everything(tmp_path):
+    """AmiPart-1.0-RC1: the program and docs at the top level next to Catalogs/:
+    to: used to copy only the drawers and drop the program."""
+    from buildhdf.amigafs.adfs import AdfsBackend
+    from buildhdf.job import Job
+
+    pkg = tmp_path / "pkg"
+    (pkg / "Catalogs").mkdir(parents=True)
+    (pkg / "Catalogs" / "AmiPart.cd").write_text("cd")
+    (pkg / "AmiPart").write_bytes(b"\x00\x00\x03\xf3")
+    (pkg / "README.md").write_text("docs")
+    hdf, target = _system(tmp_path)
+    vols = target + [{"host": str(pkg), "name": "Pkg"}]
+    job = Job({"from": "Pkg", "to": "SYS:", "settings": {"sys": "DH0:"}, "volume": vols}, str(tmp_path))
+    it, res = job.run()
+    assert res.status == "ok", res.message
+    assert job.warnings and "flat archive" in job.warnings[0]
+    job = Job({"from": "Pkg", "to": "SYS:Tools/AmiPart", "settings": {"sys": "DH0:"}, "volume": vols}, str(tmp_path))
+    it, res = job.run()
+    assert res.status == "ok", res.message
+    assert not job.warnings
+    b = AdfsBackend(str(hdf), part="DH0")
+    try:
+        for p in (["AmiPart"], ["README.md"], ["Catalogs", "AmiPart.cd"], ["Tools", "AmiPart", "AmiPart"],
+                  ["Tools", "AmiPart", "README.md"], ["Tools", "AmiPart", "Catalogs", "AmiPart.cd"], ["Tools", "AmiPart.info"]):
+            assert b.stat(p) is not None, p
+        assert b.stat(["Tools", "AmiPart", "Catalogs.info"]) is None  # no made-up icons inside a flat archive
+    finally:
+        b.close()
+
+
+def test_new_drawer_icons_come_from_the_system(tmp_path):
+    """A made drawer icon is a copy of the system's: ENVARC:Sys/def_drawer.info,
+    else a drawer icon on SYS: (Utilities.info...), else one on another mounted
+    volume (the Workbench floppy during an OS install), else the built-in one;
+    settings: drawer-icon picks one. The copy is unsnapshotted."""
+    from buildhdf.amigafs.adfs import AdfsBackend
+    from buildhdf.icons import NO_ICON_POSITION, WB_DRAWER, WB_TOOL, build_drawer_icon, get_positions, set_positions
+    from buildhdf.job import Job
+
+    def icon(art_char, kind=WB_DRAWER):
+        data = bytearray(set_positions(build_drawer_icon(["." * 31 + art_char] * 16), x=12, y=34))
+        data[48] = kind
+        return bytes(data)
+
+    def made(to, extra=()):
+        job = Job({"actions": [{"makedir": f"SYS:{to}/New", "icon": True}], "settings": settings,
+                   "volume": target + list(extra)}, str(tmp_path))
+        it, res = job.run()
+        assert res.status == "ok", res.message
+        b = AdfsBackend(str(hdf), part="DH0")
+        try:
+            return b.read([to, "New.info"])
+        finally:
+            b.close()
+
+    hdf, target = _system(tmp_path)
+    settings = {"sys": "DH0:"}
+    builtin = made("A")
+    assert builtin == build_drawer_icon()  # no system icons: the built-in one
+    floppy = tmp_path / "wb-floppy"  # e.g. Workbench3.1: while SYS: is Install3.1:
+    floppy.mkdir()
+    (floppy / "Tools.info").write_bytes(icon("4"))
+    other = [{"host": str(floppy), "name": "Workbench3.1"}]
+    assert made("A2", other)[-70:] == icon("4")[-70:]  # none on SYS: another volume's
+    b = AdfsBackend(str(hdf), part="DH0", read_only=False)
+    b.write(["Utilities.info"], icon("1"))
+    b.write(["Tool.info"], icon("2", WB_TOOL))
+    b.close()
+    assert made("B", other)[-70:] == icon("1")[-70:]  # a drawer icon of SYS: wins
+    b = AdfsBackend(str(hdf), part="DH0", read_only=False)
+    for d in (["Prefs"], ["Prefs", "Env-Archive"], ["Prefs", "Env-Archive", "Sys"]):
+        b.mkdir(d)
+    b.write(["Prefs", "Env-Archive", "Sys", "def_drawer.info"], icon("3"))
+    b.close()
+    got = made("C")
+    assert got[-70:] == icon("3")[-70:]  # the system's default drawer icon wins
+    assert get_positions(got)["x"] == NO_ICON_POSITION and get_positions(got)["y"] == NO_ICON_POSITION
+    settings["drawer-icon"] = "SYS:Utilities.info"
+    assert made("D")[-70:] == icon("1")[-70:]
+    settings["drawer-icon"] = "SYS:Tool.info"  # not a drawer icon: the system's is used
+    assert made("E")[-70:] == icon("3")[-70:]
+
+
+def test_unsnapshot_action(tmp_path):
+    """unsnapshot: clears icon positions so Workbench lays them out: one drawer, with
+    all: its drawers too, or one icon; disk.info is left alone. Only the position
+    changes (the recursion must survive Installer's global procedure arguments)."""
+    from buildhdf.amigafs.adfs import AdfsBackend
+    from buildhdf.icons import NO_ICON_POSITION, build_drawer_icon, get_positions, set_positions
+    from buildhdf.job import Job
+
+    hdf, target = _system(tmp_path)
+    snapped = set_positions(build_drawer_icon(), x=10, y=20)
+    icons = [["disk.info"], ["A.info"], ["Work.info"], ["Work", "B.info"], ["Work", "Sub.info"],
+             ["Work", "Sub", "C.info"], ["Work", "Zed.info"], ["Work", "Sub", "Deep", "D.info"]]
+    b = AdfsBackend(str(hdf), part="DH0", read_only=False)
+    b.mkdir(["Work", "Sub"])
+    b.mkdir(["Work", "Sub", "Deep"])
+    for p in icons:
+        b.write(p, snapped, date=1000000000.0)
+    b.close()
+
+    def positions():
+        b = AdfsBackend(str(hdf), part="DH0")
+        try:
+            return {"/".join(p): get_positions(b.read(p))["x"] != NO_ICON_POSITION for p in icons}
+        finally:
+            b.close()
+
+    def run(*actions):
+        it, res = Job({"actions": list(actions), "settings": {"sys": "DH0:"}, "volume": target}, str(tmp_path)).run()
+        assert res.status == "ok", res.message
+        assert not [t for k, t in it.events if k == "warning"]
+
+    run({"unsnapshot": "SYS:Work"})  # one drawer: B, Sub, Zed
+    snap = positions()
+    assert not snap["Work/B.info"] and not snap["Work/Sub.info"] and not snap["Work/Zed.info"]
+    assert snap["Work/Sub/C.info"] and snap["A.info"] and snap["Work.info"]
+    run({"unsnapshot": "SYS:A.info"})
+    assert not positions()["A.info"]
+    run({"unsnapshot": "SYS:", "all": True})
+    snap = positions()
+    assert snap == {k: k == "disk.info" for k in snap}, snap
+    b = AdfsBackend(str(hdf), part="DH0")
+    try:
+        data = b.read(["Work", "Sub", "Deep", "D.info"])
+        assert data[:58] == snapped[:58] and data[66:] == snapped[66:]  # only the position changed
+        assert b.stat(["Work", "Sub", "Deep", "D.info"]).date == 1000000000.0
+    finally:
+        b.close()
+
+
+def test_host_package_shorthand(tmp_path):
+    """host: is url: for local files: a folder (to:/actions:, or its own installer)
+    or a single file becomes the step's package volume."""
+    from buildhdf.amigafs.adfs import AdfsBackend
+    from buildhdf.build import Build
+
+    (tmp_path / "myfiles" / "Tools").mkdir(parents=True)
+    (tmp_path / "myfiles" / "Tools" / "hello").write_bytes(b"echo hello\n")
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "Install").write_text('(copyfiles (source "Data") (dest "SYS:Data") (all))\n(exit (quiet))\n')
+    (tmp_path / "pkg" / "Data").mkdir()
+    (tmp_path / "pkg" / "Data" / "x").write_text("x")
+    (tmp_path / "etc").mkdir()
+    (tmp_path / "etc" / "User-Startup").write_text("; extra\n")
+    cfg = {"target": {"image": "t.hdf", "size": "20Mi", "partition": [{"name": "DH0"}]},
+           "step": [{"host": "myfiles", "to": "DH0:Mine"},
+                    {"host": "etc/User-Startup", "actions": [{"copy": "User-Startup", "to": "DH0:S"}]},
+                    {"host": "pkg", "settings": {"script": "pkg:Install"}}]}
+    results = Build(cfg, str(tmp_path)).run(log=lambda *a: None)
+    assert [r.name for r in results] == ["myfiles", "User-Startup", "pkg"]
+    assert all(r.status in ("ok", "exit") for r in results), [r.message for r in results]
+    b = AdfsBackend(str(tmp_path / "t.hdf"), part="DH0")
+    try:
+        assert b.read(["Mine", "Tools", "hello"]) == b"echo hello\n"
+        assert b.stat(["Mine", "Tools.info"]) is not None
+        assert b.read(["S", "User-Startup"]) == b"; extra\n"
+        assert b.read(["Data", "x"]) == b"x"
+    finally:
+        b.close()
+    assert (tmp_path / "myfiles" / "Tools" / "hello").read_bytes() == b"echo hello\n"  # read-only
+
+
+def test_fix_case_merges_lowercased_drawers(tmp_path):
+    """Lhasa lowercases MS-DOS style upper-case names: mui38usr.lha's MUI/MUI,
+    MUI/PSI and "MUI/ " arrive as mui/... beside MUI/. They get the header's
+    spelling back, in one drawer."""
+    root = tmp_path / "x"
+    (root / "MUI" / "Libs").mkdir(parents=True)
+    (root / "MUI" / "Install-MUI").write_text("script")
+    (root / "MUI" / "Libs" / "muimaster.library").write_text("lib")
+    (root / "mui").mkdir(exist_ok=True)  # on a case-insensitive fs (macOS) this is MUI/ itself
+    (root / "mui" / "mui").write_text("prefs")
+    (root / "mui" / " ").write_text("space")
+    (root / "Empty").mkdir()  # an empty drawer of the archive stays
+    entries = [("MUI/", True), ("MUI/Install-MUI", False), ("MUI/Libs/muimaster.library", False),
+               ("MUI/MUI", False), ("MUI/ ", False), ("Empty/", True)]
+    fetch._fix_case(str(root), entries)
+    assert sorted(os.listdir(root)) == ["Empty", "MUI"]
+    assert sorted(os.listdir(root / "MUI")) == [" ", "Install-MUI", "Libs", "MUI"]  # spelling, not just lookup
+    assert (root / "MUI" / "MUI").read_text() == "prefs" and (root / "MUI" / " ").read_text() == "space"
+    assert (root / "MUI" / "Libs" / "muimaster.library").exists()
+
+
+def test_fix_case_renames_lowercased_drawers(tmp_path):
+    """macOS's lha lowercases level-1 names: Catalogs/Deutsch/X.catalog arrives as
+    catalogs/deutsch/x.catalog. On macOS the files' renames leave the drawers'
+    spelling alone, so drawers are renamed too, even without headers of their own."""
+    root = tmp_path / "x"
+    (root / "catalogs" / "deutsch").mkdir(parents=True)
+    (root / "catalogs" / "deutsch" / "x.catalog").write_text("de")
+    fetch._fix_case(str(root), [("Catalogs/Deutsch/X.catalog", False)])
+    assert os.listdir(root) == ["Catalogs"]
+    assert os.listdir(root / "Catalogs") == ["Deutsch"]
+    assert os.listdir(root / "Catalogs" / "Deutsch") == ["X.catalog"]
+
+
+def test_settings_icon_inside_the_package_and_step_errors(tmp_path):
+    """settings: icon without a volume is a path inside the url:/host: package (as
+    icon: beside it is); a step that can't start fails the build cleanly."""
+    from buildhdf.build import Build
+
+    pkg = tmp_path / "pkg" / "MUI"
+    pkg.mkdir(parents=True)
+    (pkg / "Install-MUI").write_text('(makedir "Work:Done")\n(exit (quiet))\n')
+    src = DOWNLOADS / "MMULib" / "Install" / "Install.info"
+    if not src.exists():
+        pytest.skip(f"{src} not found")
+    shutil.copy(src, pkg / "Install-MUI.info")  # an icon whose default tool is Installer
+    from buildhdf.icons import Icon
+
+    icon = Icon.parse((pkg / "Install-MUI.info").read_bytes())
+    icon.tooltypes = []  # no SCRIPT=: the icon's own name is the script
+    (pkg / "Install-MUI.info").write_bytes(icon.serialize())
+    cfg = {"target": {"image": "t.hdf", "size": "10Mi", "partition": [{"name": "DH0", "label": "Work"}]},
+           "step": [{"host": "pkg", "settings": {"icon": "MUI/Install-MUI"}},
+                    {"settings": {"icon": "Nowhere/Install"}}]}
+    results = Build(cfg, str(tmp_path)).run(log=lambda *a: None)
+    assert results[0].status in ("ok", "exit"), results[0].message
+    assert results[1].status == "error" and "relative path" in results[1].message
+
+
+def test_delete_empty_path_is_skipped(tmp_path):
+    from test_fs_builtins import run as run_script
+
+    it, res, vfs = run_script('(delete unset_variable)')
+    assert res.status == "ok", res.message
+    assert any(k == "warning" and "empty path" in t for k, t in it.events)

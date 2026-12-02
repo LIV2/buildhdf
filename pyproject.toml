@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "buildhdf"
+version = "0.1.0"
+description = "Run Amiga Installer scripts against Amiga disk images (.hdf/.adf)"
+readme = "README.md"
+license = "GPL-2.0-only"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = [
+    "amitools[vamos]>=0.10.0",
+    "pycdlib>=1.14",
+    "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+# extracts LHA archives Lhasa stops on (headers without a file name, e.g. Picasso96.lha)
+# and the Latin-1 names macOS's lha misreads (xSysInfo.lha's Catalogs/türkçe)
+lha = ["lhafile>=0.3"]
+
+[project.scripts]
+buildhdf = "buildhdf.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

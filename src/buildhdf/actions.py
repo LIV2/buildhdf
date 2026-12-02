@@ -1,0 +1,307 @@
+"""Install packages that have no Installer script.
+
+A job (or build step) can say ``to:`` and/or ``actions:``; buildhdf then writes an
+Installer script for it and runs that, so logging, ``--pretend``, protection bits
+and icons behave exactly as for scripted installs. Paths are inside the package
+(the job's downloaded ``url:`` archive, or ``from:`` a volume name) unless they are
+Amiga paths (``Work:x``, ``LIBS:``).
+
+``to: "Work:"`` is the drawer shortcut: an archive of drawers has them copied there
+with their icons, as when they are dragged on Workbench. A flat archive (files at the
+top level, perhaps next to drawers) has everything copied, so it wants a drawer:
+``to: "Work:AmiPart"``. Any ``actions:`` run after it.
+
+Missing drawers in a ``to:`` path are created one level at a time, each with a
+drawer icon so Workbench shows it (not below system assigns such as ``LIBS:``).
+
+``actions:`` is a list; each item is one mapping, named by its first key::
+
+    - copy: SomeTool              # a drawer: lands as Work:SomeTool, with SomeTool.info
+      to: "Work:"
+      contents: false             # true: the drawer's contents go into to: instead
+      icons: true                 # false: no icons for the drawer (one is made when the
+                                  # package has none) or for new drawers along to:
+    - copy: Libs/some.library     # a file; version-check: true = copylib (keep newer)
+      to: "LIBS:"
+      newname: other.library
+    - copy: "Fonts/#?"            # a pattern in the last component
+      to: "FONTS:"
+    - copy: "devtest_#?/devtest"  # wildcards in drawer names must match one drawer
+      to: "SYS:C"
+    - makedir: "Work:Data"        # icon: true makes a drawer icon
+    - delete: "Work:Old"          # all: true deletes a drawer with its contents
+    - protect: "C:Tool"
+      flags: "+e"
+    - startup: SomeTool           # a ;BEGIN SomeTool section in S:User-Startup
+      lines: ['Assign SomeTool: "Work:SomeTool"']
+    - assign: SomeTool            # shorthand for the startup section above
+      path: "Work:SomeTool"
+    - tooltype: "Work:SomeTool/SomeTool.info"
+      set: {PUBSCREEN: Workbench, OLD: null}   # null removes a tooltype
+      default-tool: "SYS:Utilities/MultiView"
+      stack: 16384
+    - textfile: "ENVARC:SomeTool.prefs"
+      text: "MODE=1\\n"
+    - run: 'C:Protect "Work:SomeTool/SomeTool" +e'   # an AmigaDOS command line
+    - unsnapshot: "Work:"         # clear the icon positions in a drawer, so Workbench
+      all: true                   # places them (no overlaps); all: also in its drawers.
+                                  # An icon ("Work:SnoopDos.info") does just that one.
+"""
+
+from __future__ import annotations
+
+import os
+
+ACTION_KEYS = ("copy", "makedir", "delete", "protect", "startup", "assign", "tooltype", "textfile", "run",
+               "unsnapshot")
+
+
+class ActionError(ValueError):
+    pass
+
+
+def q(text) -> str:
+    """An Installer string literal."""
+    s = str(text).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\t", "\\t")
+    return f'"{s}"'
+
+
+def _is_amiga(path: str) -> bool:
+    return ":" in path
+
+
+def _join(base: str, name: str) -> str:
+    if not base:
+        return name
+    return base + name if base.endswith((":", "/")) else base + "/" + name
+
+
+def _fileonly(path: str) -> str:
+    return path[max(path.rfind("/"), path.rfind(":")) + 1:]
+
+
+def _pathonly(path: str) -> str:
+    i = max(path.rfind("/"), path.rfind(":"))
+    if i < 0:
+        return ""
+    return path[: i + 1] if path[i] == ":" else path[:i]
+
+
+# drawers below these normally have no icons (system directories)
+SYSTEM_ASSIGNS = {"c", "l", "libs", "devs", "s", "fonts", "locale", "env", "envarc", "t", "keymaps",
+                  "printers", "rexx", "help", "classes"}
+
+
+def _wild(name: str) -> bool:
+    return any(c in name for c in "#?*()|~[]%")
+
+
+class ScriptWriter:
+    def __init__(self, package: str | None, package_root: str | None = None):
+        self.package = package  # volume name of the package ("MMULib"), or None
+        self.root = package_root  # host directory of the package, for the drawer shortcut
+        self.lines: list[str] = []
+        self.warnings: list[str] = []
+        self.has_unsnapshot_proc = False
+
+    def src(self, path: str) -> str:
+        path = str(path)
+        if _is_amiga(path):
+            return path
+        if not self.package:
+            raise ActionError(f"{path!r} is a path inside the package, but the job has no url: archive "
+                              f"(or from: volume); use an Amiga path")
+        return f"{self.package}:{self.resolve_drawers(path.strip('/'))}"
+
+    def resolve_drawers(self, path: str) -> str:
+        """Wildcards in drawer names ("devtest_#?/devtest") are matched against the
+        package now, so a version in a drawer name doesn't break the job; each one
+        must match exactly one drawer. The last component may stay a pattern."""
+        comps = path.split("/")
+        if not self.root or not any(_wild(c) for c in comps[:-1]):
+            return path
+        from . import patterns
+
+        cur, out = self.root, []
+        for comp in comps[:-1]:
+            if _wild(comp):
+                hits = sorted(e for e in os.listdir(cur)
+                              if os.path.isdir(os.path.join(cur, e)) and patterns.match(comp, e))
+                if len(hits) != 1:
+                    raise ActionError(f"{path!r}: {comp!r} matches {len(hits)} drawers in the package"
+                                      + (f" ({', '.join(hits)})" if hits else "") + "; it must match one")
+                comp = hits[0]
+            out.append(comp)
+            cur = os.path.join(cur, comp)
+        return "/".join(out + [comps[-1]])
+
+    def emit(self, line: str):
+        self.lines.append(line)
+
+    def ensure_drawers(self, path: str, icons: bool = True):
+        """Create each missing drawer of ``path`` (an Amiga path), one level at a
+        time, with a drawer icon so Workbench shows it: a drawer without an icon is
+        hidden. Not under system assigns (LIBS:, C:…), whose drawers have none."""
+        vol, sep, rest = path.partition(":")
+        if not sep or not rest.strip("/"):
+            return
+        icons = icons and vol.lower() not in SYSTEM_ASSIGNS
+        cur = vol + ":"
+        for comp in rest.strip("/").split("/"):
+            cur = _join(cur, comp)
+            self.emit(f"(if (= (exists {q(cur)}) 0) (makedir {q(cur)}{' (infos)' if icons else ''}))")
+
+    # --------------------------------------------------------------- actions
+
+    def copy(self, a: dict):
+        src = self.src(a["copy"])
+        if "to" not in a:
+            raise ActionError(f"copy {a['copy']!r}: needs to:")
+        dest = str(a["to"])
+        self.ensure_drawers(dest, a.get("icons", True))
+        name, parent = _fileonly(src), _pathonly(src)
+        if _wild(name):
+            self.emit(f"(copyfiles (source {q(parent)}) (dest {q(dest)}) (pattern {q(name)}) (infos) (nogauge))")
+            return
+        newname = a.get("newname")
+        infos = a.get("icons", True)
+        # a drawer: dragged into dest (with its icon), or its contents copied into dest
+        drawer_dest = dest if a.get("contents") else _join(dest, newname or name)
+        file_args = f"(source {q(src)}) (dest {q(dest)})" + (f" (newname {q(newname)})" if newname else "")
+        if a.get("version-check"):
+            file_stmt = f"(copylib {file_args}{' (infos)' if infos else ''})"
+        else:
+            file_stmt = f"(copyfiles {file_args}{' (infos)' if infos else ''} (nogauge))"
+        dir_stmts = f"(copyfiles (source {q(src)}) (dest {q(drawer_dest)}) (all) (nogauge))"
+        if infos and not a.get("contents"):
+            icon_name = (newname or name) + ".info"
+            # an archive without an icon for the drawer (HDPart-0.17.lha): give it a
+            # default drawer icon, or Workbench hides the drawer
+            dir_stmts += (f" (if (exists {q(src + '.info')}) (copyfiles (source {q(src + '.info')}) "
+                          f"(dest {q(dest)}) (newname {q(icon_name)}) (nogauge))"
+                          + (f" (makedir {q(drawer_dest)} (infos))" if a.get("_make_icon", True) else "") + ")")
+        self.emit(f"(if (= (exists {q(src)}) 2) ({dir_stmts}) (if (= (exists {q(src)}) 1) {file_stmt} "
+                  f"(abort {q('copy: ' + src + ' not found')})))")
+
+    def makedir(self, a: dict):
+        parent = _pathonly(str(a["makedir"]))
+        if parent and not parent.endswith(":"):
+            self.ensure_drawers(parent, a.get("icon", False))
+        self.emit(f"(makedir {q(a['makedir'])}{' (infos)' if a.get('icon') else ''})")
+
+    def delete(self, a: dict):
+        if a.get("all"):
+            self.emit(f"(run {q('Delete ' + q(a['delete']) + ' ALL QUIET FORCE')})")
+        else:
+            self.emit(f"(delete {q(a['delete'])} (optional \"force\"))")
+
+    def protect(self, a: dict):
+        if "flags" not in a:
+            raise ActionError(f"protect {a['protect']!r}: needs flags:")
+        self.emit(f"(protect {q(a['protect'])} {q(a['flags'])})")
+
+    def startup(self, a: dict):
+        lines = a.get("lines")
+        if lines is None:
+            lines = [a["command"]] if "command" in a else []
+        if isinstance(lines, str):
+            lines = [lines]
+        text = "".join(str(l).rstrip("\n") + "\n" for l in lines)
+        self.emit(f"(startup {q(a['startup'])} (command {q(text)}))")
+
+    def assign(self, a: dict):
+        if "path" not in a:
+            raise ActionError(f"assign {a['assign']!r}: needs path:")
+        name = str(a["assign"]).rstrip(":")
+        self.startup({"startup": a.get("section", name), "lines": [f'Assign {name}: "{a["path"]}"']})
+        self.emit(f"(makeassign {q(name)} {q(a['path'])})")  # for later actions in this job
+
+    def tooltype(self, a: dict):
+        parts = [f"(dest {q(a['tooltype'])})"]
+        for key, value in (a.get("set") or {}).items():
+            parts.append(f"(settooltype {q(key)})" if value is None else f"(settooltype {q(key)} {q(value)})")
+        if "default-tool" in a:
+            parts.append(f"(setdefaulttool {q(a['default-tool'])})")
+        if "stack" in a:
+            parts.append(f"(setstack {int(a['stack'])})")
+        self.emit("(tooltype " + " ".join(parts) + ")")
+
+    def textfile(self, a: dict):
+        text = a.get("text", "")
+        self.emit(f"(textfile (dest {q(a['textfile'])}) (append {q(text)}))")
+
+    def run(self, a: dict):
+        self.emit(f"(run {q(a['run'])})")
+
+    def unsnapshot(self, a: dict):
+        """Workbench's Unsnapshot: the icons get no saved position, so Workbench
+        lays them out itself when the drawer opens. disk.info (the volume's icon on
+        the Workbench screen) is left alone."""
+        path = str(a["unsnapshot"])
+        if not _is_amiga(path):
+            raise ActionError(f"unsnapshot {path!r}: needs an Amiga path (a drawer or an icon)")
+        if path.lower().endswith(".info"):
+            self.emit(f"(tooltype (dest {q(path)}) (noposition))")
+            return
+        if not self.has_unsnapshot_proc:
+            self.has_unsnapshot_proc = True
+            self.emit('(procedure P_UNSNAPSHOT #dir #all ('
+                      '(foreach #dir "#?" '
+                      '(if (and (patmatch "#?.info" @each-name) (not (patmatch "disk.info" @each-name)) '
+                      '(<> @each-type 2)) '
+                      '(tooltype (dest (tackon #dir @each-name)) (noposition))) '
+                      # Installer arguments are global variables: after the call #dir
+                      # is the subdrawer, so put the parent back
+                      '(if (and #all (= @each-type 2)) ((P_UNSNAPSHOT (tackon #dir @each-name) #all) '
+                      '(set #dir (pathonly #dir)))))))')
+        self.emit(f"(if (= (exists {q(path)}) 2) (P_UNSNAPSHOT {q(path)} {1 if a.get('all') else 0}) "
+                  f"(abort {q('unsnapshot: ' + path + ' is not a drawer')}))")
+
+    # ------------------------------------------------------------- drawers
+
+    def drawers_to(self, dest: str):
+        """The drawer shortcut. An archive of drawers (each with or without its
+        icon) has its drawers copied into ``dest``, as when they are dragged there.
+        Anything else at the top level (a program, docs) means a flat archive: all
+        of it is copied, files with their icons; into a volume root that scatters
+        it, so there is a warning."""
+        if not self.root:
+            raise ActionError("to: needs a package: a url: archive (or from: volume)")
+        entries = sorted(os.listdir(self.root))
+        dirs = [e for e in entries if os.path.isdir(os.path.join(self.root, e))]
+        dir_icons = {d.lower() + ".info" for d in dirs}
+        files = [e for e in entries if e not in dirs and e.lower() not in dir_icons]
+        # icons are copied with their files; a lone icon (disk.info) is skipped
+        loose = [f for f in files if not f.lower().endswith(".info")]
+        for d in dirs:  # a flat archive's drawers (Catalogs) get no made-up icons
+            self.copy({"copy": d, "to": dest, "_make_icon": not loose})
+        for f in loose:
+            self.copy({"copy": f, "to": dest})
+        if loose and not dest.rstrip("/").partition(":")[2]:
+            name = self.package or "the package"
+            self.warnings.append(
+                f"{name} is a flat archive ({', '.join(loose[:3])}{', ...' if len(loose) > 3 else ''} at its top "
+                f"level): its files were copied into {dest} itself; to put them in a drawer, use "
+                f'to: "{dest.rstrip("/")}{"" if dest.endswith(":") else "/"}<Drawer>"')
+        self.emit(f"(set @default-dest {q(_join(dest, dirs[0]) if len(dirs) == 1 and not loose else dest)})")
+
+
+def build_script(config: dict, package: str | None, package_root: str | None, warnings: list | None = None) -> str:
+    """The Installer script for a job's to: / actions:; warnings are appended to ``warnings``."""
+    w = ScriptWriter(package, package_root)
+    w.emit(f"; written by buildhdf for {package or 'a package'} (to:/actions:)")
+    if config.get("to"):  # the drawer shortcut, then any actions
+        w.drawers_to(str(config["to"]))
+    for i, action in enumerate(config.get("actions") or [], 1):
+        if not isinstance(action, dict) or not action:
+            raise ActionError(f"action {i}: expected a mapping like {{copy: x, to: y}}")
+        kind = next(iter(action))
+        if kind not in ACTION_KEYS:
+            raise ActionError(f"action {i}: unknown action {kind!r} (one of {', '.join(ACTION_KEYS)})")
+        try:
+            getattr(w, kind)(action)
+        except KeyError as e:
+            raise ActionError(f"action {i} ({kind}): missing {e}") from None
+    if warnings is not None:
+        warnings.extend(w.warnings)
+    return "\n".join(w.lines) + "\n"

@@ -1,0 +1,109 @@
+"""Virtual Amiga filesystem: volumes on images, host directories and RAM."""
+
+from .backend import AmigaFSError, Backend, Entry, HostDirBackend, RamBackend
+from .vfs import VFS, Location
+
+__all__ = ["AmigaFSError", "Backend", "Entry", "HostDirBackend", "RamBackend", "VFS", "Location", "build_vfs"]
+
+# Standard assigns of a booted system, made when the directory exists on SYS:
+STANDARD_ASSIGNS = {
+    "C": "C",
+    "S": "S",
+    "L": "L",
+    "LIBS": "Libs",
+    "DEVS": "Devs",
+    "FONTS": "Fonts",
+    "LOCALE": "Locale",
+    "KEYMAPS": "Devs/Keymaps",
+    "PRINTERS": "Devs/Printers",
+    "REXX": "S",
+    "HELP": "Locale/Help",
+    "ENVARC": "Prefs/Env-Archive",
+}
+
+
+def build_vfs(config: dict, base_dir: str = ".") -> VFS:
+    """Build the name space from the ``volume:``, ``settings:`` and
+    ``assigns:`` sections of a job file.
+
+    ``volume:`` entries: ``image`` (.adf/.hdf, optional ``part``), ``iso``
+    (an ISO 9660 CD image, read-only), ``host`` (a directory, or a file: a volume
+    holding just that file; ``package: true`` makes it the job's package, like a
+    url: archive, with an optional installer ``icon``) or ``url`` (an LHA
+    archive, downloaded and extracted: see fetch.py; optional ``sha256``,
+    ``cache: false``, ``icon`` = the installer icon's path inside the archive; the
+    volume name defaults to the archive's name), plus optional
+    ``name`` (default: the volume label), ``device`` (e.g. "DH0") and ``write``
+    (default false). ``image`` can also be an Amiga path on a volume listed
+    earlier, e.g. "AmigaOS3.2CD:ADF/Install3.2.adf". Such an image is copied to a
+    temporary file first, so it is never written back.
+    """
+    import os
+
+    from .adfs import AdfsBackend
+
+    vfs = VFS()
+    for i, spec in enumerate(config.get("volume", [])):
+        write = bool(spec.get("write", False))
+        if "url" in spec:
+            from .. import fetch
+
+            archive = fetch.archive(spec["url"], base_dir, use_cache=spec.get("cache", True), sha256=spec.get("sha256"))
+            stem = os.path.splitext(fetch.display_name(archive))[0]  # without the cache key
+            dest = os.path.join(vfs.tempdir(), f"url{i}")
+            fetch.extract(archive, dest)
+            backend = HostDirBackend(dest, label=spec.get("name") or stem, read_only=True)
+            backend.source_url = spec["url"]
+            backend.is_package = True
+            backend.installer_icon = spec.get("icon")  # path inside the archive, optional
+        elif "iso" in spec:
+            from .iso import IsoBackend
+
+            backend = IsoBackend(os.path.join(base_dir, os.path.expanduser(spec["iso"])))
+        elif "image" in spec:
+            path = vfs.host_image(spec["image"], base_dir=base_dir)
+            backend = AdfsBackend(path, part=spec.get("part"), read_only=not write)
+            host = os.path.join(base_dir, os.path.expanduser(str(spec["image"])))
+            # the image file as DAControl INFO shows it: an Amiga path stays one
+            backend.source = os.path.abspath(host) if os.path.exists(host) else str(spec["image"])
+        elif "host" in spec:
+            path = os.path.join(base_dir, os.path.expanduser(str(spec["host"])))
+            if os.path.isfile(path):  # a single host file: a volume holding just it
+                import shutil
+
+                dest = os.path.join(vfs.tempdir(), f"host{i}")
+                os.makedirs(dest)
+                shutil.copy2(path, dest)
+                backend = HostDirBackend(dest, label=spec.get("name") or os.path.basename(path).split(".")[0],
+                                         read_only=True)
+            else:
+                backend = HostDirBackend(path, label=spec.get("name"), read_only=not write)
+            if spec.get("package"):  # the step's host: package (like a url: archive)
+                backend.is_package = True
+                backend.installer_icon = spec.get("icon")
+        else:
+            raise ValueError(f"volume #{i + 1}: needs 'image' or 'host'")
+        if spec.get("name"):
+            backend.label = spec["name"]
+        vfs.mount(backend, spec.get("device"))
+
+    settings = config.get("settings", {})
+    ram = RamBackend()
+    vfs.mount(ram, "RAM")
+    ram.mkdir(["ENV"])
+    ram.mkdir(["T"])
+    ram.mkdir(["Clipboards"])
+    vfs.assign("ENV", "RAM:ENV")
+    vfs.assign("T", "RAM:T")
+    vfs.assign("CLIPS", "RAM:Clipboards")
+
+    sys_path = settings.get("sys")
+    if sys_path:
+        vfs.assign("SYS", sys_path)
+        for name, sub in STANDARD_ASSIGNS.items():
+            if vfs.exists(f"SYS:{sub}") == 2:
+                vfs.assign(name, f"SYS:{sub}")
+
+    for name, target in config.get("assigns", {}).items():
+        vfs.assign(name, target)
+    return vfs

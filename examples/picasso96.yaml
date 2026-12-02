@@ -1,0 +1,42 @@
+# Picasso96 2.0 (Aminet driver/video/Picasso96.lha) for UAE's uaegfx RTG board,
+# onto an installed AmigaOS 3.2 hardfile.
+#
+# Extract Picasso96.lha into downloads/picasso96/ (it contains Picasso96Install/; the
+# archive has two entries without a file name, P96Speed catalogs, which are skipped).
+# The installer finds boards with FindBoard MANUFACTURER PRODUCT; buildhdf
+# answers it from system: boards. The icon is Setup.info (MINUSER=AVERAGE).
+#
+#   buildhdf run -c examples/picasso96.yaml --list-questions
+
+settings:
+  script: "Downloads:Picasso96Install/InstallPicasso96"
+  icon: "Downloads:Picasso96Install/Setup.info"
+  app-name: Picasso96
+  sys: "DH0:"
+  language: english
+  user-level: 1
+
+system:
+  kickstart: "47.96"
+  cpu: 68030
+  fpu: 68882
+  boards: ["2011/96"]            # uaegfx; e.g. "2167/21" for a PicassoIV (Zorro II)
+
+volume:
+  - image: ../sys32.hdf
+    part: DH0
+    device: DH0
+    write: true
+  - host: ../downloads/picasso96   # the directory the archive was extracted into
+    name: Downloads
+
+answer:
+  # The default for the support files is Work:Picasso96; this hardfile has no Work:.
+  - function: askdir
+    prompt: support files
+    value: "SYS:"
+  # "Are all of these choices correct?" has no default (= no): without this the
+  # script would start over for ever (buildhdf stops it after 100 rounds).
+  - function: askbool
+    prompt: Are all of these
+    value: true

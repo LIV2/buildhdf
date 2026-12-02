@@ -1,0 +1,76 @@
+# AmigaOS 3.2.2.1 on a new disk: 3.2 from the CD, then the 3.2.2 update and the
+# 3.2.2.1 hotfix. Make it the build's first step, in place of a 3.2 step:
+#   step:
+#     - include: include/os322.yaml
+#
+# Needs media/AmigaOS3.2CD.iso and Hyperion's media/Hotfix3.2.2.1.lha, which holds
+# both the 3.2.2 update's ADFs (ADFs/Update) and the hotfix's (ADFs/Hotfix), so
+# Update3.2.2.lha isn't needed. The build's system: describes the machine.
+#
+# 3.2 installs as the CD does it: Install3.2.adf from the CD as DA0:, and the script
+# loads the other ADFs itself. Each update runs from its own ADF as DA0:, as when you
+# double-click it on the Amiga; the 3.2.2 script finds the ADF's drawer with
+# DAControl INFO and loads the Classes, DiskDoctor, Locale and Modules ADFs from it.
+#
+# The ROM decides whether the 3.2.2 Kickstart modules are installed (softkicked by
+# LoadModule in the Startup-Sequence): system: kickstart "47.96" (the 3.2 ROM) gets
+# them, "47.111" (3.2.2) doesn't; system: rom: reads a ROM image instead. The
+# Modules ADF follows system: model (A4000 is "A4000 Desktop").
+
+step:
+  - name: AmigaOS 3.2
+    settings:
+      script: "Install3.2:Install/Install"
+      icon: "Install3.2:Install/English.info"
+      app-name: Workbench 3.2
+      sys: "AmigaOS3.2CD:"          # booted from the CD
+      boot-dev: "DH0:"              # what C:GuessBootDev reports
+      language: english
+      user-level: 0
+    volume:
+      - {iso: ../../media/AmigaOS3.2CD.iso, device: CD0}
+      - {image: "AmigaOS3.2CD:ADF/Install3.2.adf", device: DA0}
+    answer:
+      - {function: askchoice, prompt: Please select one of the following, value: Install Release 3.2}
+      - {function: askoptions, prompt: Which languages, value: [English]}
+      - {function: askbool, prompt: install GlowIcons, value: true}
+      # keymaps are chosen under keymaps: below, so the script's own question copies none
+      - {function: askoptions, prompt: Which keymaps, always: true, value: []}
+    keymaps:
+      install: []                   # e.g. [gb, d]; US is in ROM
+      active: usa                   # e.g. gb, written to input.prefs
+      mount: ["AmigaOS3.2CD:ADF/Storage3.2.adf"]
+      sources: ["Storage3.2:Keymaps"]
+
+  - name: AmigaOS 3.2.2
+    settings:
+      script: "Update3.2.2:Install/Install"
+      icon: "Update3.2.2:Install/English.info"
+      app-name: Workbench 3.2.2
+      boot-dev: "DH0:"
+      language: english
+      user-level: 0
+    volume:
+      - {url: ../../media/Hotfix3.2.2.1.lha, name: OS322}
+      - {image: "OS322:Update3.2.2/ADFs/Update/Update3.2.2.adf", device: DA0}
+    answer:
+      - {function: askoptions, prompt: Which languages should be updated, value: [English]}
+      # S:Startup-Sequence is replaced; the old one is kept in Workbench:OLD
+      - {function: askbool, prompt: moved to the, value: true}
+
+  - name: AmigaOS 3.2.2.1 hotfix
+    settings:
+      script: "Update3.2.2.1:Install/Install"
+      icon: "Update3.2.2.1:Install/English.info"
+      app-name: Workbench 3.2.2.1
+      boot-dev: "DH0:"
+      language: english
+      user-level: 0
+    volume:
+      - {url: ../../media/Hotfix3.2.2.1.lha, name: OS322}
+      - {image: "OS322:Update3.2.2/ADFs/Hotfix/Update3.2.2.1.adf", device: DA0}
+  - url: http://aminet.net/util/libs/MMULib.lha
+    settings:
+      user-level: 2
+    answer:
+      - {function: askoptions, prompt: 'Replace which processor', value: ['68020', '68030', '68040', '68060']}

@@ -1,0 +1,373 @@
+"""Download LHA archives and extract them, and find an archive's installer.
+
+A job or build volume ``{url: https://…/Package.lha}`` is downloaded (cached in
+``~/.cache/buildhdf/downloads``), extracted into a temporary directory with Lhasa
+(the ``lha`` command), and mounted read-only. A step without ``settings: script``
+then uses the archive's installer icon: the shallowest ``.info`` whose default tool
+is ``Installer``, its ``SCRIPT=`` tooltype (default: the icon's own name) and its
+``APPNAME``/``MINUSER``/``DEFUSER`` tooltypes.
+
+Its issues are handled here:
+
+* Lhasa stops, without an error, at a header with an empty file name; Picasso96.lha
+  has two, and the 18 files after them (Setup.info, Prefs/Picasso96Mode…) were lost.
+* Lhasa writes the Latin-1 names as raw bytes; they are renamed to UTF-8.
+* Lhasa lowercases all-uppercase names from MS-DOS style headers (mui38usr.lha's
+  MUI/MUI arrives as mui/mui beside MUI/), and LHa for UNIX (macOS's ``lha``)
+  lowercases every level-1 name; files and drawers get their headers' spelling back.
+* On macOS, LHa for UNIX reads Latin-1 names as Shift-JIS: "español" arrives as
+  "espa" and a CJK character, and "türkçe", invalid UTF-8 there, fails to extract.
+
+Every header's name is then looked for in what was extracted; when ``lha`` failed or
+one is missing, the Python ``lhafile`` package (which reads names as Latin-1) is used
+instead if it is installed; otherwise it is an error.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+import shutil
+import struct
+import subprocess
+import urllib.request
+
+USER_AGENT = "buildhdf/0.1"
+
+
+class FetchError(RuntimeError):
+    pass
+
+
+# ------------------------------------------------------------- download
+
+
+def cache_dir() -> str:
+    base = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    return os.path.join(base, "buildhdf", "downloads")
+
+
+def is_lha(data: bytes) -> bool:
+    return len(data) > 7 and data[2:4] == b"-l" and data[6:7] == b"-"
+
+
+def download(url: str, use_cache: bool = True, sha256: str | None = None, timeout: int = 120, log=None) -> str:
+    """Download ``url`` (once; later runs use the cache) and return the local file."""
+    name = os.path.basename(url.split("?", 1)[0]) or "download.lha"
+    key = hashlib.sha1(url.encode()).hexdigest()[:12]
+    target = os.path.join(cache_dir(), f"{key}-{name}")
+    if use_cache and os.path.isfile(target):
+        data = open(target, "rb").read()
+    else:
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        last = None
+        for attempt in range(3):
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as r:
+                    expected = r.headers.get("Content-Length")
+                    data = r.read()
+                if expected is not None and len(data) != int(expected):
+                    raise FetchError(f"{url}: got {len(data)} of {expected} bytes")
+                break
+            except Exception as e:  # network errors, short reads: retry
+                last = e
+                if log:
+                    log(f"download {url} failed ({e}), retrying")
+        else:
+            raise FetchError(f"cannot download {url}: {last}")
+        if not is_lha(data):
+            hint = " (the server sent a web page, perhaps an error: try a mirror)" if data[:15].lower().lstrip().startswith((b"<!doctype", b"<html")) else ""
+            raise FetchError(f"{url} is not an LHA archive{hint}")
+        os.makedirs(cache_dir(), exist_ok=True)
+        tmp = target + ".part"
+        with open(tmp, "wb") as f:
+            f.write(data)
+        os.replace(tmp, target)
+    if sha256 and hashlib.sha256(data).hexdigest().lower() != sha256.lower():
+        raise FetchError(f"{url}: SHA-256 mismatch")
+    return target
+
+
+def is_url(value: str) -> bool:
+    return re.match(r"^[A-Za-z][A-Za-z0-9+.-]*://", value) is not None
+
+
+def archive(url: str, base_dir: str = ".", use_cache: bool = True, sha256: str | None = None, log=None) -> str:
+    """The archive a ``url:`` names: downloaded (http, https, ftp, file URLs), or a
+    local file, relative to ``base_dir`` (``url: ../media/Update3.2.2.lha``)."""
+    if is_url(url):
+        return download(url, use_cache=use_cache, sha256=sha256, log=log)
+    path = os.path.join(base_dir, os.path.expanduser(url))
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+    except OSError as e:
+        raise FetchError(f"{url}: {e.strerror}") from None
+    if not is_lha(data):
+        raise FetchError(f"{url} is not an LHA archive")
+    if sha256 and hashlib.sha256(data).hexdigest().lower() != sha256.lower():
+        raise FetchError(f"{url}: SHA-256 mismatch")
+    return path
+
+
+# --------------------------------------------------------------- headers
+
+
+def _ext_headers(data: bytes, q: int, end: int):
+    """(type, data) of the extended headers chained from the size field at ``q``:
+    each one is type(1) data next-size(2), its size counting all three."""
+    while q + 3 <= end:
+        esize = struct.unpack_from("<H", data, q)[0]
+        if esize < 3:
+            break
+        yield data[q + 2], data[q + 3:q + esize]
+        q += esize
+
+
+def lha_entries(data: bytes) -> list[tuple[str, bool]]:
+    """(name, is_dir) for every header, by walking the archive (levels 0, 1, 2).
+    Names may be "" in a broken header. Level 1 and 2 headers keep the drawer
+    in an extended header (Amiga LhA writes level 1: Update3.2.2.lha)."""
+    out = []
+    pos = 0
+    n = len(data)
+    while pos + 22 <= n and data[pos] != 0:
+        level = data[pos + 20]
+        method = data[pos + 2:pos + 7]
+        packed = struct.unpack_from("<I", data, pos + 7)[0]
+        drawer = ""
+        if level in (0, 1):
+            hsize = data[pos]
+            name_len = data[pos + 21]
+            name = data[pos + 22:pos + 22 + name_len].decode("latin-1").split("\0", 1)[0]  # Amiga LhA: name\0comment
+            next_pos = pos + 2 + hsize + packed
+            ext = _ext_headers(data, pos + hsize, min(next_pos, n)) if level == 1 else ()
+        elif level == 2:
+            hsize = struct.unpack_from("<H", data, pos)[0]
+            name = ""
+            next_pos = pos + hsize + packed
+            ext = _ext_headers(data, pos + 24, pos + hsize)
+        else:
+            break
+        for etype, edata in ext:
+            if etype == 1:
+                name = edata.decode("latin-1")
+            elif etype == 2:
+                drawer = edata.decode("latin-1").replace("\xff", "/").rstrip("/") + "/"
+        is_dir = method == b"-lhd-"
+        # a drawer's header has only the drawer part; a file without a name is
+        # nameless (Picasso96.lha), even when it names a drawer
+        out.append(((drawer + name if name or is_dir else "").replace("\\", "/"), is_dir))
+        if next_pos <= pos:
+            break
+        pos = next_pos
+    return out
+
+
+# ------------------------------------------------------------ extraction
+
+
+def _fix_names(root: str):
+    """Rename Latin-1 byte names (as Lhasa writes them) to UTF-8."""
+    rootb = os.fsencode(root)
+    for d, dirs, files in os.walk(rootb, topdown=False):
+        for name in dirs + files:
+            try:
+                name.decode("utf-8")
+            except UnicodeDecodeError:
+                os.rename(os.path.join(d, name), os.path.join(d, name.decode("latin-1").encode("utf-8")))
+
+
+def _fix_case(root: str, entries: list[tuple[str, bool]]):
+    """Give every extracted file the spelling of its archive header. Lhasa
+    lowercases all-uppercase names from MS-DOS style headers: mui38usr.lha's
+    MUI/MUI, MUI/PSI arrive as mui/mui, mui/psi next to MUI/, so on Linux one
+    Amiga drawer becomes two (Amiga names are case-insensitive). On a
+    case-insensitive file system (macOS) the drawer is one but may keep the
+    lowercase spelling, so drawers are renamed too."""
+    names = {}
+    for n, _ in entries:
+        parts = n.rstrip("/").split("/")
+        for i in range(len(parts)):  # the drawers a file is in, when they have no header
+            if parts[i]:
+                path = "/".join(parts[:i + 1])
+                names.setdefault(path.lower(), path)
+    moved = False
+    for d, _, files in os.walk(root):
+        for f in files:
+            rel = os.path.relpath(os.path.join(d, f), root).replace(os.sep, "/")
+            want = names.get(rel.lower())
+            if want and want != rel:
+                target = os.path.join(root, *want.split("/"))
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                os.replace(os.path.join(d, f), target)
+                moved = True
+    if moved:  # remove the drawers the moves emptied (not the archive's own empty ones)
+        keep = {n.rstrip("/") for n, _ in entries if n}
+        for d, dirs, files in os.walk(root, topdown=False):
+            rel = os.path.relpath(d, root).replace(os.sep, "/")
+            if d != root and not os.listdir(d) and rel not in keep:
+                os.rmdir(d)
+    for d, dirs, _ in os.walk(root):  # top-down: a parent is renamed before its drawers
+        for i, name in enumerate(dirs):
+            rel = os.path.relpath(os.path.join(d, name), root).replace(os.sep, "/")
+            want = names.get(rel.lower(), "").split("/")[-1]
+            if want and want != name and want not in os.listdir(d):  # not a separate drawer
+                os.rename(os.path.join(d, name), os.path.join(d, want))
+                dirs[i] = want
+
+
+def _missing(root: str, entries: list[tuple[str, bool]]) -> list[str]:
+    """The headers' names that are not in ``root``: files Lhasa didn't extract, or
+    extracted under another name. A name that is valid UTF-8 counts in that
+    spelling too (an archive made on a UTF-8 system)."""
+    out = []
+    for name, _ in entries:
+        name = name.rstrip("/")
+        if not name:
+            continue
+        spellings = {name}
+        try:
+            spellings.add(name.encode("latin-1").decode("utf-8"))
+        except UnicodeDecodeError:
+            pass
+        if not any(os.path.lexists(os.path.join(root, *s.split("/"))) for s in spellings):
+            out.append(name)
+    return out
+
+
+def _count_files(root: str) -> int:
+    return sum(len(f) for _, _, f in os.walk(root))
+
+
+def _extract_lhafile(archive: str, dest: str, log=None) -> int:
+    import lhafile  # optional
+
+    arc = lhafile.Lhafile(archive)
+    n = 0
+    for i, info in enumerate(arc.infolist()):
+        name = info.filename.replace("\\", "/")
+        if not name:
+            if log:
+                log(f"{display_name(archive)}: entry {i} has no file name in the archive; skipped")
+            continue
+        if name.startswith("/") or ".." in name.split("/"):
+            raise FetchError(f"{archive}: unsafe path {name!r}")
+        target = os.path.join(dest, name)
+        if info.compress_type == b"-lhd-" or name.endswith("/"):
+            os.makedirs(target, exist_ok=True)
+            continue
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with open(target, "wb") as f:
+            f.write(arc.read(info.filename))
+        n += 1
+    return n
+
+
+def display_name(archive: str) -> str:
+    """The archive's own name (cached files carry a key prefix)."""
+    return re.sub(r"^[0-9a-f]{12}-", "", os.path.basename(archive))
+
+
+def extract(archive: str, dest: str, log=None) -> str:
+    """Extract an LHA archive into ``dest`` and return it."""
+    os.makedirs(dest, exist_ok=True)
+    entries = lha_entries(open(archive, "rb").read())
+    named_files = sum(1 for name, is_dir in entries if name and not is_dir and not name.endswith("/"))
+    nameless = sum(1 for name, _ in entries if not name)
+    for name, _ in entries:
+        if name.startswith("/") or ".." in name.split("/"):
+            raise FetchError(f"{archive}: unsafe path {name!r} in the archive")
+    lha = shutil.which("lha")
+    why = ""  # why lha's result can't be used
+    if lha:
+        r = subprocess.run([lha, "xq", os.path.abspath(archive)], cwd=dest, capture_output=True)
+        output = (r.stdout + r.stderr).decode("latin-1").strip()
+        if r.returncode != 0:  # e.g. macOS's lha: Cannot make directory "Catalogs/türkçe"
+            why = f"lha failed: {output.splitlines()[0] if output else f'exit status {r.returncode}'}"
+        else:
+            _fix_names(dest)
+            _fix_case(dest, entries)
+            missing = _missing(dest, entries)
+            if not missing:
+                if nameless and log:
+                    log(f"{display_name(archive)}: {nameless} entries have no file name in the archive; skipped")
+                return dest
+            got = _count_files(dest)
+            if got < named_files:  # Lhasa stops at a nameless header
+                why = f"lha stopped after {got} of {named_files} files"
+            else:  # macOS's lha reads Latin-1 names as Shift-JIS
+                why = f"lha extracted {missing[0]!r} under another name"
+    try:
+        import lhafile  # noqa: F401
+    except ImportError:
+        if not lha:
+            raise FetchError("no LHA extractor: install Lhasa (apt install lhasa) or the lhafile package") from None
+        detail = f"lha failed: {output}" if r.returncode != 0 else why
+        raise FetchError(f"{display_name(archive)}: {detail}\n"
+                         "install the lhafile Python package (pip install lhafile) to extract it") from None
+    shutil.rmtree(dest)
+    os.makedirs(dest)
+    n = _extract_lhafile(archive, dest, log)
+    if log:
+        log(f"{display_name(archive)}: extracted {n} files with lhafile" + (f" ({why})" if why else ""))
+    return dest
+
+
+# ------------------------------------------------------- the installer
+
+
+def _tooltypes(icon) -> dict:
+    out = {}
+    for t in icon.tooltypes or []:
+        t = t.strip()
+        if not t or t.startswith("("):  # "(KEY=VALUE)" is a disabled tooltype
+            continue
+        key, _, value = t.partition("=")
+        out[key.strip().upper()] = value.strip().strip('"')
+    return out
+
+
+def find_installer(root: str):
+    """The archive's installer: (script, icon, tooltypes) as paths relative to
+    ``root`` with "/" separators, or None. The shallowest icon whose default tool
+    is Installer wins; its SCRIPT tooltype names the script (default: the icon's name)."""
+    from .icons import Icon
+
+    found = []
+    for d, _, files in os.walk(root):
+        for f in files:
+            if not f.lower().endswith(".info"):
+                continue
+            path = os.path.join(d, f)
+            try:
+                icon = Icon.parse(open(path, "rb").read())
+            except (ValueError, OSError):
+                continue
+            tool = (icon.default_tool or "").replace(":", "/").split("/")[-1]
+            if tool.lower() != "installer":
+                continue
+            tt = _tooltypes(icon)
+            script = os.path.join(d, tt.get("SCRIPT") or f[:-5])
+            if not os.path.isfile(script):
+                continue
+            rel = os.path.relpath(path, root).replace(os.sep, "/")
+            found.append((rel.count("/"), rel.lower(), os.path.relpath(script, root).replace(os.sep, "/"), rel, tt))
+    if not found:
+        return None
+    found.sort()
+    _, _, script, icon, tt = found[0]
+    return script, icon, tt
+
+
+def settings_from_tooltypes(tt: dict) -> dict:
+    """Installer tooltypes as job settings (APPNAME, MINUSER/DEFUSER)."""
+    levels = {"NOVICE": 0, "AVERAGE": 1, "EXPERT": 2}
+    out = {}
+    if tt.get("APPNAME"):
+        out["app-name"] = tt["APPNAME"]
+    lvl = max(levels.get(tt.get("MINUSER", "").upper(), 0), levels.get(tt.get("DEFUSER", "").upper(), 0))
+    if lvl:
+        out["user-level"] = lvl
+    return out

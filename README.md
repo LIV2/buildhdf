@@ -1,0 +1,158 @@
+# buildhdf
+
+Build ready-to-use Amiga hard disks from a YAML file, unattended.
+
+buildhdf runs real Amiga Installer scripts (the LISP-like language of `C:Installer`) on
+Linux or macOS and applies what they do to Amiga disk images (`.hdf`, `.adf`) through
+[amitools](https://github.com/cnvogelg/amitools). You describe the machine, the
+partitions and the software you want; buildhdf creates the hardfile (or writes a CF/SD
+card), runs each installer with your answers, and leaves you a disk ready to boot.
+
+The **AmigaOS 3.1** install (six floppies) and the **AmigaOS 3.2** install (from the CD
+ISO, plus the 3.2.2 update and 3.2.2.1 hotfix) both run end to end, with nothing skipped.
+
+## What it's for
+
+- **Reproducible emulator setups.** Rebuild the same Workbench 3.2.2.1 hardfile for
+  your emulator whenever you like, with the same answers, packages and keymaps every
+  time.
+- **Preparing a card for a real Amiga.** Partition a CF or SD card, put the PFS3
+  driver in the RDB and install the OS onto it straight from a USB card reader.
+- **Installing Aminet packages in bulk.** List archive URLs; buildhdf downloads each
+  one, finds its installer from its icon and runs it.
+- **Layering onto an existing system.** Start from an installed hardfile and add
+  packages, your own files and startup tweaks on top.
+- **Testing Installer scripts.** List every question a script can ask, do a dry run,
+  and log every file operation it makes.
+
+## Example
+
+```yaml
+# a4000.yaml: buildhdf build a4000.yaml
+target:
+  image: a4000.hdf
+  size: 1Gi
+  overwrite: true
+  partition:
+    - {name: DH0, label: Workbench, size: 300Mi, bootable: true}
+    - {name: DH1, label: Work, size: rest}
+
+system:                                               # the machine, for every step
+  kickstart: "47.96"
+  model: A4000
+  cpu: 68040
+
+step:
+  - include: include/os322.yaml                       # AmigaOS 3.2, 3.2.2 and hotfix 3.2.2.1
+  - url: http://au.aminet.net/util/libs/MMULib.lha    # its installer runs, found from its icon
+  - url: http://au.aminet.net/util/moni/SnoopDos.lha  # no installer: copied to a drawer
+    to: "Work:SnoopDos"
+```
+
+See `examples/a4000-32.yaml` for the full version, and `examples/` for the rest.
+
+## Features
+
+- **Runs real Installer scripts**: the full language, including procedures, the ask
+  functions, `copyfiles`/`copylib`, `startup`, `tooltype`/`iconinfo` and `.Z`
+  unpacking. Not implemented yet: `rexx` and `getsum`.
+- **Scripted answers**: match questions by ask function and prompt;
+  `buildhdf questions` lists everything a script can ask and prints a starting
+  `answer:` list.
+- **Many kinds of volume**: `.adf`/`.hdf` images (OFS, FFS, PFS3), ISO 9660 CDs, host
+  folders, LHA archives from a URL or disk, and `RAM:`. An image can live on another
+  volume, such as an ADF on the CD.
+- **Packages without an installer**: copy drawers with their icons, add assigns and
+  `User-Startup` sections, edit tooltypes, set protection bits, and unsnapshot icons so
+  Workbench lays them out.
+- **AmigaDOS commands**: common ones are done natively; any other m68k command runs
+  under vamos against the same volumes, with read-only sources protected.
+  AmigaDOS scripts (`execute`) work too.
+- **A machine profile**: model, CPU, FPU, Kickstart or ROM image, expansion boards and
+  resident modules. Hardware probes (`TestCPU`, `FindResident`, `AmigaModel`,
+  `Version RES`, …) answer from it.
+- **Disk layout**: RDB partitioning, OFS/FFS/PFS3 partitions, file system drivers in the
+  RDB, and base disks copied in from an existing system.
+- **Real disks**: writes straight to a CF/SD card or USB disk, refusing internal,
+  mounted or in-use disks.
+- **Extras**: AmigaOS 3.2 virtual floppies (`DAControl`), keymap selection, and shared
+  step files with `include:`.
+
+## Installing
+
+buildhdf runs on Linux and macOS with Python 3.11 or newer. Install it with pip
+straight from GitHub, into a virtual environment of its own:
+
+```sh
+python3 -m venv ~/.venvs/buildhdf
+~/.venvs/buildhdf/bin/pip install 'buildhdf[lha] @ git+https://github.com/LIV2/buildhdf.git'
+~/.venvs/buildhdf/bin/buildhdf --help
+```
+
+To run it as just `buildhdf`, link it into a folder on your `PATH`, such as
+`~/.local/bin`:
+
+```sh
+ln -s ~/.venvs/buildhdf/bin/buildhdf ~/.local/bin/buildhdf
+```
+
+pip installs everything else buildhdf needs, including amitools and vamos, which runs
+the m68k programs that installers call.
+
+**LHA archives.** The `[lha]` extra installs `lhafile`, a Python LHA extractor.
+On Linux, install [Lhasa](https://fragglet.github.io/lhasa/) as well
+(`sudo apt install lhasa`). buildhdf tries it first and falls back to `lhafile` for
+the archives it can't extract. On macOS, nothing else is needed.
+
+**Other platforms.** vamos's m68k emulator (`machine68k`) comes ready-built for macOS
+and x86-64 Linux. Elsewhere, for example on ARM Linux, pip compiles it, which needs a C
+compiler and the Python headers (`sudo apt install build-essential python3-dev`).
+
+**Updating.** Run the same `pip install` with `--force-reinstall`. The version number
+doesn't change with every commit, so `--upgrade` alone keeps the copy you have.
+
+### Your AmigaOS files
+
+AmigaOS itself isn't included. The examples (in this repository's `examples/` folder)
+and the tests expect your own copies in a `media/` folder in a clone of the project
+(copies or symbolic links; it is in `.gitignore`):
+
+| File | Used by | Test variable |
+|---|---|---|
+| `media/adf/amiga-os-310-*.adf` | the 3.1 floppies: `examples/os31.yaml`, `examples/include/os31.yaml` | `BUILDHDF_ADF_DIR` |
+| `media/AmigaOS3.2CD.iso` | the 3.2 CD: `examples/os32.yaml`, `a4000-32*.yaml` | `BUILDHDF_OS32_ISO` |
+| `media/workbench-322.hdf` | an installed 3.2.2 hardfile (`base:` steps, the pfs3aio driver) | `BUILDHDF_WB322_HDF` |
+| `media/Hotfix3.2.2.1.lha` | Hyperion's 3.2.2 update and 3.2.2.1 hotfix: `examples/include/os322.yaml` | `BUILDHDF_OS322_LHA` |
+
+## Usage
+
+```sh
+buildhdf build BUILD.yaml          # create a hardfile (or card) and run several installs on it
+buildhdf run -c JOB.yaml           # run one Installer script against some volumes
+buildhdf questions SCRIPT --yaml   # list a script's questions as a starting answer: list
+buildhdf parse SCRIPT              # syntax check
+```
+
+All options, the job and build file syntax, and every configuration key are in
+[docs/configuration.md](docs/configuration.md).
+
+## Development
+
+Work from a clone, with an editable install so your changes take effect without
+reinstalling:
+
+```sh
+git clone https://github.com/LIV2/buildhdf.git
+cd buildhdf
+python3 -m venv .venv
+.venv/bin/pip install -e '.[dev,lha]'
+.venv/bin/pytest
+```
+
+Tests whose AmigaOS files are missing are skipped. The test variables in the table
+above point the tests at files elsewhere (absolute paths).
+
+## License
+
+buildhdf is free software, licensed under the GNU General Public License, version 2
+only (GPL-2.0-only). See [LICENSE](LICENSE).

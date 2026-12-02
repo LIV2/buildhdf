@@ -1,0 +1,11 @@
+**/*.pyc
+**/.DS_Store
+**/.venv
+**/.claude
+**/.pytest_cache
+**/*.hdf
+**/*.adf
+**/*.lha
+downloads/*
+media/
+local/*

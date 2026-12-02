@@ -1,0 +1,66 @@
+# AmigaOS 3.1 from the six DD floppies onto a hardfile.
+#
+# Create and format the target first (amitools):
+#   rdbtool sys31.hdf create size=100Mi + init + add size=100% name=DH0 fs=DOS3 bootable=true
+#   xdftool sys31.hdf open part=DH0 + format Workbench ffs+intl
+# Then:
+#   buildhdf run -c examples/os31.yaml --list-questions
+# See every question the script can ask (no system needed):
+#   buildhdf questions --image ../media/adf/amiga-os-310-install.adf Install/Install
+#
+# Relative paths are relative to this file.
+
+settings:
+  script: "Install3.1:Install/Install"     # read from the Install floppy
+  icon: "Install3.1:Install/English.info"  # @icon; the current dir is its drawer
+  app-name: Workbench 3.1
+  sys: "Install3.1:"                       # the running system: SYS:, C:, L:, ...
+  boot-dev: "DH0:"                         # what C:GuessBootDev reports
+  language: english                        # @language: picks the script's strings
+  user-level: 0                            # DEFUSER=NOVICE, as in the icon
+
+system:                                    # what (getversion) / (database) report
+  kickstart: "40.68"                       # versions must be quoted
+  vblank: 50                               # 60 installs the NTSC monitor instead
+
+volume:
+  - image: ../media/adf/amiga-os-310-install.adf
+    device: DF0
+  - image: ../media/adf/amiga-os-310-workbench.adf
+  - image: ../media/adf/amiga-os-310-extras.adf
+  - image: ../media/adf/amiga-os-310-locale.adf
+  - image: ../media/adf/amiga-os-310-fonts.adf
+  - image: ../media/adf/amiga-os-310-storage.adf
+  - image: ../sys31.hdf
+    part: DH0
+    device: DH0
+    write: true
+
+answer:
+  # The first question defaults to "Update Languages": answer it explicitly.
+  - function: askbool
+    prompt: 'Select "Install Release 3.1"'
+    value: Install Release 3.1
+  - function: askoptions
+    prompt: language
+    value: [English]
+  - function: askoptions
+    prompt: printer
+    value: []
+  # Keymaps are chosen under keymaps: below, so the script's own question copies none.
+  - function: askoptions
+    prompt: keymap
+    value: []
+
+# The Workbench floppy carries every keymap in Devs/Keymaps; buildhdf keeps only
+# these. US ("usa") is built into Kickstart and needs no file. A non-US active
+# keymap is written to Prefs/Env-Archive/Sys/input.prefs, which IPrefs applies at boot.
+# Keymap files: cdn ch1 ch2 d dk e f gb i n po s usa2
+keymaps:
+  install: []                # extra keymaps to keep in Devs/Keymaps, e.g. [gb, d]
+  active: usa                # the boot keymap, e.g. gb
+  sources: ["Storage3.1:Keymaps", "Workbench3.1:Devs/Keymaps"]
+
+# External m68k commands (here Install3.1:C/UpdateWBFiles) run under vamos.
+vamos:
+  path: "C:"

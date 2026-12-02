@@ -1,0 +1,27 @@
+# xSysInfo (Aminet util/moni/xSysInfo.lha) onto an installed AmigaOS 3.2 hardfile.
+#
+# Extract xSysInfo.lha into downloads/xsysinfo/ (it contains xSysInfo-0.12.0/Install).
+# Without a Work: volume the script installs to SYS:Utilities/xSysInfo, plus
+# identify.library in LIBS:. Run it again to update: it then asks whether to
+# replace the installed files (default: keep).
+#
+#   buildhdf run -c examples/xsysinfo.yaml --list-questions
+
+settings:
+  script: "Downloads:xSysInfo-0.12.0/Install"
+  sys: "DH0:"
+  language: english
+
+volume:
+  - image: ../sys32.hdf
+    part: DH0
+    device: DH0
+    write: true
+  - host: ../downloads/xsysinfo    # the directory the archive was extracted into
+    name: Downloads
+
+# answer "Replace" to the update questions:
+# answer:
+#   - function: askbool
+#     prompt: Replace the installed file
+#     value: Replace

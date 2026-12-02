@@ -1,0 +1,49 @@
+# AmigaOS 3.2.2.1 for an A4000 with a 68040, plus MMULib, xSysInfo and Picasso96 (uaegfx).
+#   The packages are downloaded from their URLs (cached in ~/.cache/buildhdf).
+#   buildhdf build examples/a4000-32.yaml
+
+target:
+  image: ../a4000-32.hdf
+  size: 1Gi
+  overwrite: true
+  partition:
+    - name: DH0
+      label: Workbench
+      size: 300Mi
+      bootable: true
+    - name: DH1
+      label: Work
+      size: rest
+      # dostype: PDS3             # Work on PFS3 instead of FFS (needs the driver below)
+  # filesystem:                   # pfs3aio in the RDB so Kickstart can mount PFS3 at boot
+  #   - dostype: PDS3
+  #     image: ../media/workbench-322.hdf   # or: file: path/to/pfs3aio
+  #     part: DH0
+  #     path: L/pfs3aio
+
+system:                           # the machine, for every step
+  kickstart: "47.96"              # A4000 ROM on the 3.2 CD (kicka4000.rom)
+  model: A4000
+  cpu: 68040
+  fpu: FPU40                      # what (database "fpu") reports for the 68040's FPU
+  vblank: 50
+  total-mem: 16777216
+  boards: ["2011/96"]             # uaegfx (UAE RTG board)
+
+volume:                           # mounted in every step (a step's own volume with the
+  - host: ../downloads            # same name or device replaces it)
+    name: Downloads
+
+step:
+  # AmigaOS 3.2 from the CD, then 3.2.2 and the 3.2.2.1 hotfix (media/Hotfix3.2.2.1.lha)
+  - include: include/os322.yaml
+
+  # The packages: downloaded and extracted; script, icon, app-name and user level
+  # come from each archive's installer icon, and sys: defaults to DH0:.
+  - url: http://au.aminet.net/util/libs/MMULib.lha
+  - url: http://au.aminet.net/util/moni/xSysInfo.lha
+
+  - url: http://au.aminet.net/driver/video/Picasso96.lha
+    answer:
+      # "Are all of these choices correct?" has no default (= no)
+      - {function: askbool, prompt: Are all of these, value: true}

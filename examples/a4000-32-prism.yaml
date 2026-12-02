@@ -1,0 +1,87 @@
+# AmigaOS 3.2 for an A4000 with a 68040, plus MMULib, xSysInfo and PrismRTG (UAE RTG card).
+#   The packages are downloaded from their URLs (cached in ~/.cache/buildhdf).
+#   buildhdf build examples/a4000-32-prism.yaml
+
+target:
+  image: ../a4000-prism.hdf
+  size: 1Gi
+  overwrite: true
+  partition:
+    - name: DH0
+      label: Workbench
+      size: 300Mi
+      bootable: true
+    - name: DH1
+      label: Work
+      size: rest
+      # dostype: PDS3             # Work on PFS3 instead of FFS (needs the driver below)
+  # filesystem:                   # pfs3aio in the RDB so Kickstart can mount PFS3 at boot
+  #   - dostype: PDS3
+  #     image: ../media/workbench-322.hdf   # or: file: path/to/pfs3aio
+  #     part: DH0
+  #     path: L/pfs3aio
+
+system:                           # the machine, for every step
+  kickstart: "47.96"              # A4000 ROM on the 3.2 CD (kicka4000.rom)
+  model: A4000
+  cpu: 68040
+  fpu: FPU40                      # what (database "fpu") reports for the 68040's FPU
+  vblank: 50
+  total-mem: 16777216
+  boards: ["2011/96"]             # uaegfx (UAE RTG board)
+
+volume:                           # mounted in every step (a step's own volume with the
+  - host: ../downloads            # same name or device replaces it)
+    name: Downloads
+
+step:
+  - name: AmigaOS 3.2
+    settings:
+      script: "Install3.2:Install/Install"
+      icon: "Install3.2:Install/English.info"
+      app-name: Workbench 3.2
+      sys: "AmigaOS3.2CD:"
+      boot-dev: "DH0:"
+      language: english
+      user-level: 0
+    volume:
+      - iso: ../media/AmigaOS3.2CD.iso
+        device: CD0
+      - image: "AmigaOS3.2CD:ADF/Install3.2.adf"
+        device: DA0
+    answer:
+      - {function: askchoice, prompt: Please select one of the following, value: Install Release 3.2}
+      - {function: askoptions, prompt: Which languages, value: [English]}
+      - {function: askbool, prompt: install GlowIcons, value: false}
+      - {function: askoptions, prompt: Which keymaps, always: true, value: []}
+    keymaps:
+      install: []
+      active: usa
+      mount: ["AmigaOS3.2CD:ADF/Storage3.2.adf"]
+      sources: ["Storage3.2:Keymaps"]
+
+  # The packages: downloaded and extracted; script, icon, app-name and user level
+  # come from each archive's installer icon, and sys: defaults to DH0:.
+  - url: http://au.aminet.net/util/libs/MMULib.lha
+  - url: http://au.aminet.net/util/moni/xSysInfo.lha
+
+  # PrismSetup DETECT really runs (under vamos; its Picasso96 checks are real), but
+  # vamos has no expansion boards to find, so the card it reports is set here:
+  # PrismCard 11 is UAE's RTG card in the script.
+  - url: https://github.com/lainejones/PrismRTG/releases/download/v1.4.1/PrismRTG-1.4.1.lha
+    command:
+      - match: 'PrismSetup .*DETECT'
+        run: true
+        env: {PrismCard: "11", PrismCardName: UAE RTG card}
+
+  # A package without an installer: SnoopDos is a flat archive (its files at the top
+  # level), so to: names the drawer it goes into. An archive with its own drawer
+  # would take to: "Work:" and arrive as Work:<drawer> with its icon.
+  - url: http://au.aminet.net/util/moni/SnoopDos.lha
+    to: "Work:SnoopDos"
+
+  # One file out of an archive: devtest's executable into SYS:C. The version in the
+  # drawer name (devtest_2.0) is a pattern, so a newer release still works.
+  - url: http://au.aminet.net/disk/misc/devtest.lha
+    actions:
+      - {copy: "devtest_#?/devtest", to: "SYS:C"}

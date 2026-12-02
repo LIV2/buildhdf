@@ -1,0 +1,47 @@
+# AmigaOS 3.1 on a new disk, from the six floppies. Make it the build's first step:
+#   step:
+#     - include: include/os31.yaml
+#
+# Needs the 3.1 ADFs in media/adf: amiga-os-310-install.adf, -workbench, -extras,
+# -locale, -fonts and -storage. The install runs as from the Install floppy in DF0:,
+# and the script asks for the other floppies by name; they are all mounted, so it
+# finds them.
+#
+# The build's system: describes the machine. For 3.1 that is a 3.1 ROM:
+# kickstart: "40.68", or rom: pointing at a 3.1 Kickstart image. vblank: 60 installs
+# the NTSC monitor instead of PAL.
+#
+# 3.1 is installed in English with no printer drivers and no extra keymaps; for other
+# choices, copy this file and change answer: and keymaps:.
+
+step:
+  - name: AmigaOS 3.1
+    settings:
+      script: "Install3.1:Install/Install"
+      icon: "Install3.1:Install/English.info"
+      app-name: Workbench 3.1
+      sys: "Install3.1:"            # booted from the Install floppy
+      boot-dev: "DH0:"              # what C:GuessBootDev reports
+      language: english
+      user-level: 0                 # DEFUSER=NOVICE, as in the icon
+    volume:
+      - {image: ../../media/adf/amiga-os-310-install.adf, device: DF0}
+      - {image: ../../media/adf/amiga-os-310-workbench.adf}
+      - {image: ../../media/adf/amiga-os-310-extras.adf}
+      - {image: ../../media/adf/amiga-os-310-locale.adf}
+      - {image: ../../media/adf/amiga-os-310-fonts.adf}
+      - {image: ../../media/adf/amiga-os-310-storage.adf}
+    answer:
+      # The first question defaults to "Update Languages": answer it explicitly.
+      - {prompt: 'Select "Install Release 3.1"', value: Install Release 3.1}
+      - {prompt: Which languages, value: [English]}       # e.g. [English, Deutsch]
+      - {prompt: Which printer drivers, value: []}        # e.g. [HP Printers]
+      # Keymaps are chosen under keymaps: below, so the script's own question copies none.
+      - {prompt: Which keymaps, value: []}
+    # The Workbench floppy carries every keymap in Devs/Keymaps; only these are kept.
+    # US ("usa") is built into Kickstart and needs no file. Keymap files: cdn ch1 ch2
+    # d dk e f gb i n po s usa2
+    keymaps:
+      install: []                   # e.g. [gb, d]
+      active: usa                   # e.g. gb, written to input.prefs
+      sources: ["Storage3.1:Keymaps", "Workbench3.1:Devs/Keymaps"]

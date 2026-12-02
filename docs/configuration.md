@@ -1,0 +1,582 @@
+# Configuration
+
+buildhdf reads two kinds of YAML file:
+
+- a **job file** (`buildhdf run -c JOB.yaml`) runs one Installer script against a set
+  of volumes;
+- a **build file** (`buildhdf build BUILD.yaml`) creates a hardfile (or writes a real
+  disk) and runs several jobs on it in order.
+
+This page explains both, then lists every key in the [reference](#reference).
+
+- [Command line](#command-line)
+- [File basics](#file-basics)
+- [Job files](#job-files)
+- [Build files](#build-files)
+- [Packages from a URL](#packages-from-a-url)
+- [Packages from the host](#packages-from-the-host)
+- [Packages without an installer](#packages-without-an-installer)
+- [Building onto a real disk](#building-onto-a-real-disk)
+- [Recipe: AmigaOS 3.1](#recipe-amigaos-31)
+- [Recipe: AmigaOS 3.2.2.1](#recipe-amigaos-3221)
+- [Reference](#reference)
+
+## Command line
+
+```sh
+buildhdf questions SCRIPT                      # every question the script can ask, no system needed
+    --image FILE.adf|.hdf|.iso [--part DH0]    #   read SCRIPT from inside an image
+    --url URL [--icon PATH]                    #   download an LHA archive and use its installer
+    --language deutsch                         #   use that language's strings
+    --yaml                                     #   print an answer: list with the defaults
+buildhdf run -c JOB.yaml [SCRIPT]              # run (script from the job if omitted)
+    --list-questions   print every question asked, with its default and the answer used
+    --pretend          dry run: change nothing
+    --log              print the full event log
+    --strict           report undefined variables, bad formats, failed file operations
+buildhdf build BUILD.yaml [--log]              # create a hardfile and run several jobs on it
+buildhdf parse SCRIPT                          # syntax check
+```
+
+`questions` reads the script without running it. It evaluates the constant strings
+of the chosen language, then lists each ask function with its line, procedure,
+prompt, choices and default. Parts only known at runtime are shown as `<name>`. It
+lists everything the script *can* ask; a real run asks the questions on the path it
+takes. `askdisk` entries show the volumes a job must provide. With `--yaml`, rules
+whose default is computed at runtime are written commented out.
+
+## File basics
+
+Job and build files are YAML mappings (`.yaml`). Existing `.toml` files still load.
+Versions must be quoted (`kickstart: "40.68"`): YAML would read `40.10` as the number
+40.1.
+
+Paths on the host are relative to the file that names them. Amiga paths
+(`Vol:dir/file`) are resolved in the job's volumes.
+
+## Job files
+
+A job file lists the volumes (images or host directories), settings and the answers
+for the script's questions. See `examples/os31.yaml` and `examples/mmulib.yaml`.
+
+Volumes are mounted under their volume label, or `name:`. Give `device: DH0` for a
+device name and `write: true` to allow changes. `RAM:`, `ENV:` and `T:` always exist.
+`settings: sys: "Vol:"` assigns `SYS:`, plus `C:`, `S:`, `L:`, `LIBS:`, `DEVS:` and so on
+wherever those drawers exist. `assigns:` adds more.
+
+`settings: icon` (`@icon`, and with it the current directory) defaults to the
+script's path plus `.info`. Set it when a script is started from another icon,
+like the AmigaOS installers' `Install/English.info` or Picasso96's `Setup.info`.
+
+Answers are matched against the questions the script asks, by a regex on the prompt
+and, optionally, the ask function; the first matching entry wins. `buildhdf questions
+SCRIPT --yaml` prints a complete `answer:` list with the defaults filled in, ready to
+edit. See [`answer` entries](#answer-entries).
+
+## Build files
+
+`buildhdf build FILE.yaml` creates a partitioned hardfile (`target:`), or writes a
+real disk such as a CF card (`target: disk:`, see
+[Building onto a real disk](#building-onto-a-real-disk)), and runs several install jobs
+on it in order (`step:`, inline or `job: file.yaml`), with one machine profile
+(`system:`) for all of them. A build-level `volume:` list is mounted in every step,
+e.g. `{host: ../downloads, name: Downloads}` for the downloaded packages; a step's own
+volume with the same name or device replaces it.
+
+Examples:
+
+- `examples/a4000-32.yaml` installs AmigaOS 3.2 for an A4000/040 from the CD ISO, then
+  MMULib, xSysInfo and Picasso96 (uaegfx), onto `Workbench` (DH0) and `Work` (DH1).
+- `examples/a4000-32-prism.yaml` is the same with PrismRTG instead of Picasso96.
+  PrismRTG's own m68k setup tools (`PrismSetup`, `PrismPrefs`) run under vamos, and one
+  `command:` rule supplies the card (`run: true` runs the real `DETECT` first, `env` then
+  sets `PrismCard`). It also installs two packages without an installer: SnoopDos (a
+  drawer for `Work:`) and just the `devtest` executable (into `SYS:C`).
+
+Every step gets the target partitions as writable volumes, under their device names.
+`settings: sys` defaults to the first partition.
+
+### Base disks
+
+A step can also be a **base**: an existing disk copied onto the new target without
+being written to. Its files keep their protection bits, dates and comments; later
+steps install on top of it, and a later base overwrites files of an earlier one. This
+starts a new disk from an installed system, here a 3.2.2 hardfile, then adds a package:
+
+```yaml
+target:
+  image: new.hdf
+  size: 200Mi
+  overwrite: true
+  partition:
+    - {name: DH0, label: Workbench, size: 100Mi, bootable: true}
+    - {name: DH1, label: Work, size: rest}
+step:
+  - name: Base 3.2.2
+    base: {image: media/workbench-322.hdf}    # its DH0 goes to the new DH0
+  - url: http://au.aminet.net/disk/misc/devtest.lha
+    actions:
+      - {copy: "devtest_#?/devtest", to: "SYS:C"}
+```
+
+The target partitions keep their own labels. File system drivers in the source's RDB
+are not copied; list them in `target: filesystem:` (which can read them from the same
+image with `image`, `part` and `path`). See [`step` entries](#step-entries) for all of
+`base:`'s options.
+
+### Sharing steps with `include:`
+
+A step `include: file.yaml` (or a list of files) is replaced by that file's steps, so
+several builds can share them. The included file has only a `step:` list, and can
+include others. Paths in its steps (`host:`, `job:`, `base:` images, volumes) are
+relative to the included file, so it works from builds in any folder:
+
+```yaml
+# common/apps.yaml
+step:
+  - url: http://au.aminet.net/util/libs/MMULib.lha
+  - host: files                       # common/files
+    to: "Work:Files"
+
+# a4000.yaml
+step:
+  - name: AmigaOS 3.2
+    ...
+  - include: common/apps.yaml
+  - url: http://au.aminet.net/util/moni/SnoopDos.lha
+    to: "Work:SnoopDos"
+```
+
+### File systems
+
+Partitions can use other file systems. `dostype: PDS3` (or `PFS3`) gives a PFS3
+partition, formatted with `pfs3` by default, and `target: filesystem:` puts the driver in
+the RDB so Kickstart can mount it at boot. The driver comes from a host `file`, or from an
+`image` at `path`, e.g. `L/pfs3aio` on an AmigaOS 3.2.2 hardfile. buildhdf and vamos read
+and write PFS3 through amitools; FFS and OFS (`DOS0`–`DOS7`) work as before.
+
+## Packages from a URL
+
+A volume can be an LHA archive's URL: `{url: http://aminet.net/util/libs/MMULib.lha}`,
+or an archive on your computer: `{url: ../media/Hotfix3.2.2.1.lha}` (relative to the
+file that names it; not copied to the cache).
+buildhdf downloads it (once, cached in `~/.cache/buildhdf/downloads`), checks that
+it really is an LHA archive (not an error page), extracts it into a temporary
+directory, and mounts it read-only under the archive's name. Optional: `sha256:`,
+`cache: false`, `name:`.
+
+Without `settings: script`, the archive's installer is found from its icons: the
+shallowest `.info` whose default tool is `Installer`, its `SCRIPT=` tooltype, and its
+`APPNAME`, `MINUSER` and `DEFUSER` tooltypes for `app-name` and `user-level`. In a
+build, a step can therefore be just a URL (`sys:` defaults to the first target
+partition):
+
+```yaml
+step:
+  - url: http://au.aminet.net/util/libs/MMULib.lha
+  - url: http://au.aminet.net/util/moni/xSysInfo.lha
+```
+
+To use another installer in the archive, name its icon, as a path inside the archive
+(`.info` optional). That icon's `SCRIPT=` and tooltypes are used instead:
+
+```yaml
+  - url: http://au.aminet.net/driver/video/Picasso96.lha
+    icon: Picasso96Install/Drivers/ADPro/Install_English.info
+```
+
+A volume entry takes the same `icon:` (`{url: …, icon: …}`). An Amiga path in
+`settings: icon` also selects the installer.
+
+A job file can say `url:` at the top level the same way, and
+`buildhdf questions --url URL [--icon PATH]` lists an archive's questions straight
+from the web.
+
+### LHA extraction
+
+Extraction uses Lhasa (`apt install lhasa`). Lhasa stops, without an error, at an
+archive header that has no file name. Picasso96.lha has two, and Lhasa then loses 18
+files, its `Setup.info` among them. On macOS, `lha` (LHa for UNIX) reads the
+archive's Latin-1 names as Japanese: `Catalogs/español` arrives misspelled and
+`Catalogs/türkçe` fails to extract. buildhdf looks for every name in the archive's
+headers in what was extracted, and when one is missing or `lha` failed it uses the
+Python `lhafile` package instead (`pip install -e '.[lha]'`), or stops with an error
+if that isn't installed. On macOS, install `lhafile`.
+
+## Packages from the host
+
+`host:` is `url:` for files on your computer: a folder (or a single file) becomes the
+step's package, read-only, under the folder's name. It works with everything a `url:`
+package does: an installer in the folder runs (an already extracted archive, such as
+`downloads/xsysinfo`), and `to:`/`actions:` copy from it. Paths are relative to the
+build file.
+
+```yaml
+step:
+  - host: ../downloads/xsysinfo            # an extracted package: its installer runs
+  - host: my-files                         # my-files/Tools/... -> Work:Mine/Tools/...
+    to: "Work:Mine"
+  - host: my-files/User-Startup            # one file
+    actions:
+      - {copy: User-Startup, to: "S:"}
+```
+
+The host doesn't store Amiga protection bits or comments, so copied files are
+`----rwed` with no comment; use `protect:` actions where it matters (e.g. `+s` for a
+script). To copy a whole host tree onto a partition as-is, a `base:` step with
+`host:` does that.
+
+## Packages without an installer
+
+`to:` and `actions:` install a package that has no Installer script. buildhdf writes
+an Installer script for them and runs it, so logging, `--pretend`, protection bits and
+icons work as for scripted installs. When given, they replace the archive's own
+installer.
+
+`to:` is the drawer shortcut. An archive holding only drawers has them copied there
+with their icons, as with a Workbench drag (`to: "Work:"` gives `Work:SomeTool`); a
+drawer without an icon gets a default one. A flat archive (a program or other files at
+the top level, perhaps next to drawers like `Catalogs`) has everything copied into
+`to:`, so give it a drawer, which is created with an icon. Copying a flat archive into a
+volume root (`to: "Work:"`) works but scatters its files, and the build prints a
+warning:
+
+```yaml
+  - url: http://au.aminet.net/util/moni/SnoopDos.lha
+    to: "Work:SnoopDos"
+  - url: https://github.com/ChuckyGang/AmiPart/releases/download/v1.0-rc1-20261129-61f591d/AmiPart-1.0-RC1-20261129.lha
+    to: "Work:AmiPart"      # AmiPart, its docs, Catalogs/ and support/
+```
+
+Missing drawers in `to:` are created, one level at a time, each with a drawer icon so
+Workbench shows it. Drawers below system assigns (`LIBS:`, `C:`, `DEVS:`…) get none, and
+`icons: false` on a `copy` turns them off. A missing volume is an error.
+
+`actions:` is a list of steps, run after `to:` if both are given. Paths are inside the
+archive unless they are Amiga paths (`Work:x`, `LIBS:`). All actions are listed under
+[`actions` entries](#actions-entries):
+
+```yaml
+  - url: http://aminet.net/util/wb/SomeTool.lha
+    to: "Work:"
+    actions:
+      - {copy: SomeTool/Libs/some.library, to: "LIBS:", version-check: true}   # like copylib
+      - {copy: "SomeTool/Fonts/#?", to: "FONTS:"}            # a pattern
+      - {copy: SomeTool/Extras, to: "Work:SomeTool", contents: true}
+      - {assign: SomeTool, path: "Work:SomeTool"}            # Assign line in S:User-Startup
+      - {startup: SomeTool, lines: ["SomeTool >NIL: QUIET"]}
+      - {tooltype: "Work:SomeTool/SomeTool.info", set: {PUBSCREEN: Workbench}, stack: 16384}
+      - {protect: "Work:SomeTool/SomeTool", flags: "+e"}
+      - {makedir: "Work:SomeTool/Data", icon: true}
+      - {delete: "Work:SomeTool/Old", all: true}
+      - {textfile: "ENVARC:SomeTool.prefs", text: "MODE=1\n"}
+      - {run: 'C:SetPatch QUIET'}                            # any AmigaDOS command
+      - {unsnapshot: "Work:", all: true}                     # let Workbench place the icons
+```
+
+To take just some files, copy them by path: `{copy: devtest_#?/devtest, to: "SYS:C"}`
+installs only devtest's executable. Wildcards in drawer names are matched against the
+archive when the job starts, and must match exactly one drawer; a pattern in the last
+component copies every match.
+
+A `copy` of a drawer lands inside `to:` with its icon (`contents: true` copies what's
+in it instead), and `newname:` renames. The package is the step's `url:` archive, or
+any volume named with `from:`.
+
+### Tidying icons
+
+Icons from archives keep the positions their authors snapshotted, so several
+packages in one drawer can overlap. `unsnapshot:` clears the positions, as Workbench's
+*Unsnapshot* does, and Workbench then lays the icons out without overlaps. Use it in a
+last step to tidy everything the build installed:
+
+```yaml
+  - name: Tidy icons
+    actions:
+      - {unsnapshot: "Work:", all: true}
+```
+
+## Building onto a real disk
+
+`disk:` builds straight onto an SD or CF card in a reader, or a USB disk, in place
+of `image:`. Everything else works the same, Installer programs run by vamos
+included.
+
+```yaml
+target:
+  disk: /dev/disk4          # diskutil list (macOS) or lsblk (Linux) shows it
+  overwrite: true           # needed: the disk is erased
+  partition:
+    - {name: DH0, label: System, size: 500Mi, bootable: true}
+    - {name: DH1, label: Work, size: rest}
+```
+
+The whole disk is used, so `size:` is left out. With `create: true` (the default)
+the old contents are erased: the first and last MiB are zeroed (an old PC partition
+table and its backup copy at the end of the disk), and a new RDB and partitions are
+written. With `create: false` the steps install onto the disk's existing
+partitions; list them under `partition:` (`name` and `label`) as for an image.
+
+Before anything is written, buildhdf refuses a disk that:
+
+* is not a whole disk (a partition such as `/dev/disk4s1` or `/dev/sdb1`, a file);
+* has anything on it mounted or in use. On macOS that includes APFS volumes
+  stored on it; on Linux, swap, LVM, RAID and dm-crypt. Unmount it first
+  (`diskutil unmountDisk disk4`);
+* on macOS, is an internal fixed disk (the boot disk is one; a built-in card slot
+  is removable and allowed);
+* has sectors other than 512 bytes.
+
+Writing a disk needs permission. Run buildhdf with `sudo`, or on macOS give
+yourself the disk until it is ejected (`sudo chown $USER /dev/rdisk4`); on Linux,
+join the `disk` group. On macOS `/dev/diskN` is written through `/dev/rdiskN`, the
+much faster raw device. When the build ends, buildhdf flushes the disk and prints
+how to eject it (`diskutil eject disk4`, or `sync; eject /dev/sdb`).
+
+## Recipe: AmigaOS 3.1
+
+`examples/include/os31.yaml` installs AmigaOS 3.1 on a new disk from the six floppies
+in `media/adf` (`amiga-os-310-install.adf`, `-workbench`, `-extras`, `-locale`, `-fonts`
+and `-storage`). Make it the build's first step, and describe a 3.1 machine in the
+build's `system:`:
+
+```yaml
+system:
+  kickstart: "40.68"            # or rom: a 3.1 Kickstart image
+  model: A1200
+step:
+  - include: include/os31.yaml
+  - url: http://au.aminet.net/util/moni/SnoopDos.lha
+    to: "Work:SnoopDos"
+```
+
+3.1 is installed in English with no printer drivers and no extra keymaps; for other
+choices, copy the include and change its `answer:` and `keymaps:`.
+
+## Recipe: AmigaOS 3.2.2.1
+
+`examples/include/os322.yaml` installs AmigaOS on a new disk in three steps: 3.2
+from `media/AmigaOS3.2CD.iso`, then the 3.2.2 update and the 3.2.2.1 hotfix from
+Hyperion's `media/Hotfix3.2.2.1.lha` (which holds the 3.2.2 update's ADFs as well as
+the hotfix's). Make it the build's first step, as `examples/a4000-32.yaml` does:
+
+```yaml
+step:
+  - include: include/os322.yaml
+  - url: http://au.aminet.net/util/libs/MMULib.lha
+  ...
+```
+
+The build's `system:` describes the machine. 3.2 is installed in English with
+GlowIcons and no extra keymaps; for other choices, copy the include and change its
+first step's `answer:` and `keymaps:`.
+
+Each update runs from its ADF mounted as `DA0:`, as when you double-click it on the
+Amiga. The 3.2.2 script reads `DAControl INFO` to find the ADF's drawer and loads the
+Classes, DiskDoctor, Locale and Modules ADFs from there itself. Whether it installs
+the 3.2.2 Kickstart modules depends on the ROM (`system: kickstart:` or `rom:`, see
+[`system`](#system)), and the Modules ADF on `system: model:`.
+
+## Reference
+
+### Job file
+
+| Key | Type | Meaning |
+|---|---|---|
+| `settings` | mapping | How the script runs (below). |
+| `system` | mapping | The machine being installed for (below). |
+| `volume` | list | Volumes to mount (below). |
+| `assigns` | mapping | Extra assigns, `NAME: "Vol:path"`. |
+| `answer` | list | Answers to the script's questions (below). |
+| `command` | list | Fixed results for AmigaDOS command lines (below). |
+| `vamos` | mapping | How external m68k commands run (below). |
+| `keymaps` | mapping | Keymaps after the install (below). |
+| `url` | string or list | Shorthand: adds `{url: …}` volumes, the job's package. |
+| `host` | string or list | Shorthand: adds `{host: …, package: true}` volumes, the job's package (a folder or a file). |
+| `to` | string | No installer: copy the package's drawers here. |
+| `actions` | list | No installer: install steps (below). |
+| `from` | string | The volume `to:`/`actions:` take package paths from (default: the first `url:` volume). |
+
+#### `settings`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `script` | the installer icon of the `url:` archive | The Installer script: an Amiga path or a host file. |
+| `icon` | the script's path + `.info` | `@icon`. With no `script`, this icon's `SCRIPT=` tooltype picks the script. An Amiga path (`Install3.2:Install/English.info`), or a path inside the step's `url:`/`host:` package (`MUI/Install-MUI`), the same as `icon:` beside `url:`. |
+| `cwd` | the icon's drawer | The current directory. |
+| `sys` | none (in builds: the first target partition) | The running system: assigns `SYS:`, and `C:`, `S:`, `L:`, `LIBS:`, `DEVS:`, `FONTS:`, `LOCALE:`, `ENVARC:`… wherever those drawers exist. |
+| `boot-dev` | none | What `C:GuessBootDev` reports, e.g. `"DH0:"`. |
+| `app-name` | the installer icon's `APPNAME`, else `DemoApp` | `@app-name`. |
+| `language` | `english` | `@language`. |
+| `user-level` | the installer icon's `MINUSER`/`DEFUSER`, else 0 | `@user-level`: 0 novice, 1 average, 2 expert. |
+| `pretend` | `false` | Dry run (also `--pretend`). |
+| `max-repeats` | 100 | Stop when the same question gets the same answer this often (a loop). |
+| `drawer-icon` | the system's | The icon given to drawers buildhdf creates (an Amiga path to a drawer icon). Default: `ENVARC:Sys/def_drawer.info` (GlowIcons has one), else a drawer icon of `SYS:` (`Utilities.info`, `Tools.info`, `System.info`, `Prefs.info`), else the same icons on another mounted volume (during an OS install, where `SYS:` is the Install floppy, the Workbench floppy: the picture icon.library's built-in default drawer has), else a built-in one. |
+
+The installer icon's tooltypes are read when the icon picks the script: the installer
+of a `url:` archive, or `icon` given without `script`.
+
+#### `system`
+
+| Key | Default | Used by |
+|---|---|---|
+| `kickstart` | `"40.68"` | `(getversion)`. Quote it: `"47.96"`. For 3.2 (`"47.96"`) and 3.2.2 (`"47.111"`) the ROM modules' own versions too (below). |
+| `rom` | none | A Kickstart ROM image (256 or 512 KiB, not encrypted): its version and its modules' versions (below). |
+| `model` | `A1200` | `C:AmigaModel`. Printed as the real one does: `A4000` is `A4000D`, `A2000` is `A2000B`. |
+| `cpu` | `68020` | `(database "cpu")`, `C:CPU CPUTYPE`, `TestCPU`; also the CPU vamos emulates. |
+| `fpu` | `NOFPU` | `(database "fpu")`, e.g. `68882`, `FPU40`. |
+| `vblank` | `50` | `(database "vblank")`: 50 PAL, 60 NTSC. |
+| `chiprev` | `AGA` | `(database "chiprev")`. |
+| `total-mem`, `graphics-mem` | 9437184, 1048576 | `(database …)`. |
+| `os` | `AmigaOS` | `(database "os")`. |
+| `resident` | none | `{name: "version"}`: `(getversion name (resident))`, `Version name RES` and `FindResident`. Wins over `rom` and `kickstart`. |
+| `devices`, `ports` | none | Names `FindDevice` and `FindPort` find. |
+| `boards` | none | `"manufacturer/product"` entries for `FindBoard`, e.g. `"2011/96"` (uaegfx). |
+
+Install scripts tell ROMs apart by their modules, not by the Kickstart version. The
+3.2.2 update installs Kickstart modules (softkicked with `LoadModule`) when
+`exec.library` is below 47.10 or `strap` below 47. The 3.2 ROM (Kickstart 47.96) has
+exec 47.7 and strap 45.1, so it gets them; the 3.2.2 ROM (47.111: exec 47.10, strap
+47.2) doesn't. For those two Kickstarts `kickstart:` is enough. For any other ROM,
+point `rom:` at its image, e.g. `rom: ../media/kick.rom`, or list the modules under
+`resident:`; otherwise every module reports the Kickstart version.
+
+#### `volume` entries
+
+Each entry is one of:
+
+| Key | Meaning |
+|---|---|
+| `image` | An `.adf`/`.hdf`, or an Amiga path to one on a volume listed earlier (`"AmigaOS3.2CD:ADF/Install3.2.adf"`, copied to a temporary file). `part: DH0` picks an RDB partition. OFS, FFS and PFS3. |
+| `iso` | An ISO 9660 CD image (read-only). |
+| `host` | A host directory, or a single file (a volume holding just it). `package: true` makes it the job's package, as the `host:` shorthand does; then `icon` names its installer icon. |
+| `url` | An LHA archive to download and extract (read-only), or a local `.lha` file. Options: `sha256`, `cache: false`, `icon` (the installer icon's path inside the archive). |
+
+Options for all of them: `name` (the volume name; default: the volume label, or the
+archive's name), `device` (e.g. `DH0`), and `write: true` to allow changes (default:
+read-only).
+
+#### `answer` entries
+
+| Key | Meaning |
+|---|---|
+| `value` | The answer (required). askbool: true/false, 1/0 or a choice label; askchoice: an index or label; askoptions: a bitmask or a list of labels; askstring/askdir/askfile: text; asknumber: a number. |
+| `function` | Only this ask function, e.g. `askoptions`. |
+| `prompt` | A regex, searched case-insensitively in the prompt. |
+| `nth` | Only the nth matching question. |
+| `always` | Also answer it when the user level hides the question (default `false`). |
+
+Only `value` is required. An entry without `function` matches every ask function, and
+one without `prompt` every question. A `prompt` alone is usually enough; add
+`function` when the regex also matches a different kind of question, such as an
+askbool and an askdir that both mention a partition (see `examples/os32.yaml`).
+
+The first matching entry wins. `buildhdf questions SCRIPT --yaml` prints a complete
+list, with `function` in every entry.
+
+#### `command` entries
+
+| Key | Meaning |
+|---|---|
+| `match` | A regex matched case-insensitively against the command line (required). |
+| `rc` | The return code to report (default 0). The command is not run. |
+| `output` | Text for its output (written to `>file` or `TO file`). |
+| `run` | `true`: run the real command, then apply `env`. |
+| `env` | `{NAME: value}`: ENV: variables to set afterwards. |
+
+MultiView, AmigaGuide, More, Ed and IconEdit are always skipped (return code 0).
+
+#### `vamos`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | `true` if vamos is installed | Run external m68k commands under vamos. |
+| `path` | `"C:"` | Command search path, comma-separated. |
+| `timeout` | 600 | Seconds per command. |
+| `args` | none | Extra vamos arguments. |
+| `exe` | buildhdf's launcher | Another vamos command. |
+
+#### `keymaps`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `install` | none | Keymaps to keep in `DEVS:Keymaps`; all others are removed. |
+| `active` | `usa` | The boot keymap, written to `Prefs/Env-Archive/Sys/input.prefs` (`usa` is in ROM: no file). |
+| `sources` | none | Where missing keymaps are copied from, e.g. `["Storage3.2:Keymaps"]`. |
+| `mount` | none | Images to mount for this step (the installer may have ejected them). |
+| `target` | `@default-dest` | The installed system. |
+
+#### `actions` entries
+
+Each entry is named by its first key. Package paths may use wildcards (`#?`) in drawer
+names, which must match exactly one drawer.
+
+| Action | Options | Does |
+|---|---|---|
+| `copy: PATH` | `to` (required), `newname`, `contents`, `icons`, `version-check` | Copies a file (with its icon), a drawer (into `to`, with its icon; `contents: true` copies what's in it), or a pattern. `version-check: true` keeps an installed newer version. Missing drawers in `to` are created with icons (not under `LIBS:`, `C:`…; `icons: false` turns this off). |
+| `makedir: PATH` | `icon` | Creates a drawer. |
+| `delete: PATH` | `all` | Deletes a file or empty drawer; `all: true` deletes a drawer with its contents. |
+| `protect: PATH` | `flags` (required) | Changes protection bits, e.g. `"+e"`, `"-d"`. |
+| `startup: NAME` | `lines` (or `command`) | Writes a `;BEGIN NAME … ;END NAME` section in `S:User-Startup`. |
+| `assign: NAME` | `path` (required), `section` | An `Assign NAME: path` line in its own User-Startup section. |
+| `tooltype: ICON` | `set` (`{KEY: value}`; `null` removes), `default-tool`, `stack` | Edits an icon. |
+| `textfile: PATH` | `text` | Writes a text file. |
+| `run: LINE` | none | Runs an AmigaDOS command line. |
+| `unsnapshot: DRAWER` | `all` | Clears the saved positions of the icons in a drawer, so Workbench places them; `all: true` includes its drawers, all the way down. An icon path (`Work:X.info`) does just that icon. `disk.info` is left alone. |
+
+### Build file
+
+| Key | Type | Meaning |
+|---|---|---|
+| `target` | mapping | The hardfile to create (below). |
+| `system` | mapping | The machine, for every step. It overrides a step's own `system`. |
+| `volume` | list | Volumes mounted in every step. A step's volume with the same `name` or `device` replaces one. |
+| `step` | list | The jobs and base disks, in order. A failing step stops the build. |
+
+#### `target`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `image` | (`image` or `disk` required) | The hardfile to write. |
+| `disk` | | A whole disk to write instead, e.g. `/dev/disk4` (see [Building onto a real disk](#building-onto-a-real-disk)). |
+| `size` | `500Mi` | The image's size (`1Gi`, `300Mi`). A disk is used whole. |
+| `overwrite` | `false` | Replace an existing image; erase a disk. |
+| `create` | `true` | `false`: use the existing image or disk as it is. |
+| `rdb-cyls` | from the drivers' sizes | Cylinders reserved for the RDB. |
+| `partition` | one bootable `DH0` `Workbench` partition | The partitions (below). |
+| `filesystem` | none | File system drivers to put in the RDB (below). |
+
+`partition` entries: `name` (the device, e.g. `DH0`; required), `label` (default: the
+name), `size` (`300Mi`, `50%`, or `rest` for the last one), `bootable`, `boot-pri`,
+`dostype` (default `DOS3`; e.g. `PDS3` for PFS3), `fs` (the format; default `pfs3`
+for PFS types, else `ffs+intl`), and `max-transfer` and `mask` (the partition's
+MaxTransfer and Mask, as in HDToolBox, e.g. `max-transfer: 0xFFFFFF`; defaults
+`0x1FE00`, which every IDE/SCSI controller copes with, and `0x7FFFFFFE`).
+
+`filesystem` entries: `dostype` (required), then either `file` (a host file) or
+`image`, `part` and `path` (a file on another image, e.g. `L/pfs3aio` on an installed
+3.2.2 hardfile), and optionally `version` (quoted).
+
+#### `step` entries
+
+A step is either `job: file.yaml` (a job file, relative to the build file), the
+sections of a job file inline, `include: file.yaml` (see
+[Sharing steps](#sharing-steps-with-include)), or a `base:`. Extra keys:
+
+| Key | Meaning |
+|---|---|
+| `name` | Shown in the build output (default: the job file or the archive's name). |
+| `url` | Shorthand: the step's package archive(s). |
+| `host` | Shorthand: the step's package as host folder(s) or file(s). |
+| `icon` | With one `url` or `host`: the installer icon inside that package. |
+
+A step with `base:` (and at most `name:`) copies a source disk into the target
+instead of running a job. `base:` is one mapping or a list of them:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `image` / `iso` / `host` / `url` | (one required) | The source: a hardfile or ADF, an ISO, a host directory, or an LHA archive. It is opened read-only. |
+| `part` | every partition | `image` only: one source partition. |
+| `to` | the same device name, else the first partition | The target partition. With several source partitions and no `part`, each goes to the target partition with its own name, and a missing one is an error. |
+| `path` | the whole volume | A drawer inside the source: its contents are copied. |
+| `dest` | the partition's root | A drawer inside the target to copy into (created if missing). |

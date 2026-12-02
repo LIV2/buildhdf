@@ -1,0 +1,201 @@
+"""Command-line interface."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import logging
+import sys
+
+from .amigafs import AmigaFSError
+from .errors import ParseError
+from .interp import Interpreter, load_script
+from .job import Job
+
+
+def _cmd_parse(args) -> int:
+    nodes = load_script(args.script)
+    it = Interpreter(nodes)
+    print(f"{args.script}: {len(nodes)} top-level statements, {len(it.procs)} procedures")
+    for name, proc in sorted(it.procs.items()):
+        print(f"  procedure {name} {' '.join(proc.params)}".rstrip())
+    return 0
+
+
+def _print_events(it, kinds):
+    for kind, text in it.events:
+        if kinds is None or kind in kinds:
+            print(f"[{kind}] {text}")
+
+
+def _cmd_run(args) -> int:
+    if args.config:
+        job = Job.load(args.config)
+    else:
+        if not args.script:
+            print("buildhdf run: give a script or --config", file=sys.stderr)
+            return 2
+        job = Job({}, ".")
+    overrides = {}
+    if args.user_level is not None:
+        overrides["user_level"] = args.user_level
+    if args.pretend:
+        overrides["pretend"] = True
+    if args.language:
+        overrides["language"] = args.language
+    if args.strict:
+        overrides["strict"] = True
+    if args.icon:
+        overrides["icon"] = args.icon
+    it, result = job.run(args.script, **overrides)
+
+    if args.list_questions:
+        for q in it.questions:
+            shown = "" if q.shown else " (not shown)"
+            print(f"line {q.line}: {q.function}{shown}")
+            print(f"  prompt : {q.prompt.strip()!r}")
+            if q.choices:
+                print(f"  choices: {q.choices}")
+            print(f"  default: {q.default!r}  answer: {q.answer!r} [{q.source}]")
+    if args.log:
+        _print_events(it, None)
+    else:
+        _print_events(it, {"error", "warning", "skipped", "message", "exit"})
+    print(f"result: {result.status}" + (f" - {result.message}" if result.message else ""))
+    return 0 if result.status in ("ok", "exit") else 1
+
+
+def _read_script_bytes(args) -> bytes:
+    """A host file, or a path inside an image with --image (ADF/HDF/ISO)."""
+    if not args.image:
+        with open(args.script, "rb") as f:
+            return f.read()
+    from .amigafs.vfs import split_parts
+
+    if args.image.lower().endswith(".iso"):
+        from .amigafs.iso import IsoBackend
+
+        b = IsoBackend(args.image)
+    else:
+        from .amigafs.adfs import AdfsBackend
+
+        b = AdfsBackend(args.image, part=args.part)
+    try:
+        path = args.script.split(":", 1)[1] if ":" in args.script else args.script
+        return b.read(split_parts(path))
+    finally:
+        b.close()
+
+
+def _script_from_url(args) -> bytes:
+    """Download and extract an archive, and read its installer script."""
+    import tempfile
+
+    from . import fetch
+
+    archive = fetch.archive(args.url)  # a URL, or a local archive
+    with tempfile.TemporaryDirectory(prefix="buildhdf-") as tmp:
+        fetch.extract(archive, tmp, log=lambda m: print(m, file=sys.stderr))
+        if args.script:
+            path = os.path.join(tmp, args.script.split(":", 1)[-1])
+        elif args.icon:
+            from .icons import Icon
+
+            icon = args.icon if args.icon.lower().endswith(".info") else args.icon + ".info"
+            tt = fetch._tooltypes(Icon.parse(open(os.path.join(tmp, icon), "rb").read()))
+            path = os.path.join(tmp, os.path.dirname(icon), tt.get("SCRIPT") or os.path.basename(icon)[:-5])
+            print(f"# {args.url}: installer {os.path.relpath(path, tmp)} (icon {icon})", file=sys.stderr)
+        else:
+            hit = fetch.find_installer(tmp)
+            if not hit:
+                raise ValueError(f"{args.url}: no installer icon found; give the script's path in the archive")
+            path = os.path.join(tmp, hit[0])
+            print(f"# {args.url}: installer {hit[0]} (icon {hit[1]})", file=sys.stderr)
+        with open(path, "rb") as f:
+            return f.read()
+
+
+def _cmd_questions(args) -> int:
+    from .parser import parse_bytes
+    from .questions import format_text, format_yaml, scan
+
+    if not args.script and not args.url:
+        print("buildhdf questions: give a script or --url", file=sys.stderr)
+        return 2
+    data = _script_from_url(args) if args.url else _read_script_bytes(args)
+    questions = scan(parse_bytes(data), language=args.language)
+    if args.yaml:
+        print(format_yaml(questions), end="")
+    else:
+        print(format_text(questions), end="")
+        print(f"{len(questions)} questions (static scan: what the script can ask; "
+              "a run asks those on the path it takes)")
+    return 0
+
+
+def _cmd_build(args) -> int:
+    from .build import Build
+
+    build = Build.load(args.build)
+    results = build.run()
+    if args.log:
+        for r in results:
+            print(f"===== {r.name}")
+            for kind, text in r.events:
+                print(f"[{kind}] {text}")
+    failed = [r for r in results if r.status not in ("ok", "exit")]
+    done = len(results) - len(failed)
+    print(f"build: {done}/{len(build.config.get('step', []))} steps completed" + (f", failed: {failed[0].name}: {failed[0].message}" if failed else ""))
+    return 1 if failed or len(results) < len(build.config.get("step", [])) else 0
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="buildhdf", description="Run Amiga Installer scripts")
+    ap.add_argument("-v", "--verbose", action="store_true", help="log every event while running")
+    sub = ap.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("parse", help="syntax-check a script")
+    p.add_argument("script")
+    p.set_defaults(fn=_cmd_parse)
+
+    r = sub.add_parser("run", help="run a script")
+    r.add_argument("script", nargs="?", help="host file or Amiga path (default: settings: script)")
+    r.add_argument("-c", "--config", "--answers", dest="config", help="YAML job file (volumes, settings, answers)")
+    r.add_argument("--user-level", type=int, choices=[0, 1, 2])
+    r.add_argument("--language")
+    r.add_argument("--icon", help="value for @icon")
+    r.add_argument("--pretend", action="store_true", help="dry run: change nothing")
+    r.add_argument("--strict", action="store_true", help="strict error checking")
+    r.add_argument("--list-questions", action="store_true", help="print every question asked")
+    r.add_argument("--log", action="store_true", help="print the full event log")
+    r.set_defaults(fn=_cmd_run)
+
+    q = sub.add_parser("questions", help="list every question a script can ask, without running it")
+    q.add_argument("script", nargs="?", help="script file, or a path inside --image or --url")
+    q.add_argument("--url", help="download and extract this LHA archive and use its installer")
+    q.add_argument("--icon", help="with --url: the installer icon's path inside the archive")
+    q.add_argument("--image", help="read the script from this .adf/.hdf/.iso")
+    q.add_argument("--part", help="partition of an RDB --image (e.g. DH0)")
+    q.add_argument("--language", default="english", help="the @language whose strings to use (default english)")
+    q.add_argument("--yaml", action="store_true", help="print an answer: list with the defaults, for a job file")
+    q.set_defaults(fn=_cmd_questions)
+
+    b = sub.add_parser("build", help="create a hardfile and run several install jobs on it")
+    b.add_argument("build", help="YAML build file (target, system, step)")
+    b.add_argument("--log", action="store_true", help="print every step's event log")
+    b.set_defaults(fn=_cmd_build)
+
+    args = ap.parse_args(argv)
+    logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING, format="%(message)s")
+    try:
+        return args.fn(args)
+    except ParseError as e:
+        print(f"parse error: {e}", file=sys.stderr)
+        return 2
+    except (OSError, ValueError, RuntimeError, AmigaFSError) as e:
+        print(f"buildhdf: {e}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
