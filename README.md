@@ -152,6 +152,23 @@ python3 -m venv .venv
 Tests whose AmigaOS files are missing are skipped. The test variables in the table
 above point the tests at files elsewhere (absolute paths).
 
+## Built on amitools
+
+buildhdf is built on [amitools](https://github.com/cnvogelg/amitools), Christian
+Vogelgsang's Amiga toolkit for Python, which does much of the heavy lifting here:
+
+- **vamos**, its AmigaOS emulator, runs the m68k programs that installers call: the
+  `C:` commands, and the tools packages bring with them. They run against the same
+  volumes buildhdf works on.
+- **rdbtool** and **xdftool** create the hardfile, its RDB partitions and their file
+  systems.
+- **amitools.fs** reads and writes the OFS, FFS and PFS3 volumes inside disk images.
+
+buildhdf uses amitools as released. Where vamos has a bug or lacks something buildhdf
+needs, buildhdf patches it at run time, in its own process only (see
+`src/buildhdf/vamos_launcher.py`).
+amitools is free software under the GNU GPL, version 2 or later.
+
 ## License
 
 buildhdf is free software, licensed under the GNU General Public License, version 2
