@@ -270,6 +270,7 @@ archive unless they are Amiga paths (`Work:x`, `LIBS:`). All actions are listed 
       - {makedir: "Work:SomeTool/Data", icon: true}
       - {delete: "Work:SomeTool/Old", all: true}
       - {textfile: "ENVARC:SomeTool.prefs", text: "MODE=1\n"}
+      - {insert: "SomeTool >NIL:", into: "S:Startup-Sequence", before: "IPrefs"}
       - {run: 'C:SetPatch QUIET'}                            # any AmigaDOS command
       - {unsnapshot: "Work:", all: true}                     # let Workbench place the icons
 ```
@@ -533,6 +534,7 @@ names, which must match exactly one drawer.
 | `assign: NAME` | `path` (required), `section` | An `Assign NAME: path` line in its own User-Startup section. |
 | `tooltype: ICON` | `set` (`{KEY: value}`; `null` removes), `default-tool`, `stack` | Edits an icon. |
 | `textfile: PATH` | `text` | Writes a text file. |
+| `insert: LINES` | `into` (required), `before` or `after`, `optional` | Inserts a line, or a list of lines, into an existing text file, before or after the first line that matches a regex (case-insensitive); with neither, at the end. A line that matches nothing fails the step, unless `optional: true` (then the lines go at the end). When every line is already in the file, nothing changes, so rebuilding onto an image doesn't add them twice. For lines whose place matters, such as `S:Startup-Sequence`; `startup:` always appends a section to `S:User-Startup`. |
 | `run: LINE` | none | Runs an AmigaDOS command line. |
 | `unsnapshot: DRAWER` | `all` | Clears the saved positions of the icons in a drawer, so Workbench places them; `all: true` includes its drawers, all the way down. An icon path (`Work:X.info`) does just that icon. `disk.info` is left alone. |
 

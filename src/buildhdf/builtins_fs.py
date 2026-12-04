@@ -539,6 +539,60 @@ def update_user_startup(text: str, app: str, commands: str) -> str:
     return text + section
 
 
+def insert_lines(text: str, lines: list[str], where: str = "end", pattern: str = "") -> tuple[str, str]:
+    """``lines`` into ``text`` before or after the first line matching ``pattern``
+    (a case-insensitive regex), or at the end. Returns (new text, what happened):
+    "inserted", "present" (every line is already there: nothing changes, so a
+    rebuild doesn't add them twice) or "no match"."""
+    have = {l.rstrip() for l in text.splitlines()}
+    if all(l.rstrip() in have for l in lines):
+        return text, "present"
+    old = text.splitlines(keepends=True)
+    if old and not old[-1].endswith("\n"):
+        old[-1] += "\n"
+    block = [l.rstrip("\n") + "\n" for l in lines]
+    if where == "end":
+        return "".join(old + block), "inserted"
+    rx = re.compile(pattern, re.IGNORECASE)
+    for i, line in enumerate(old):
+        if rx.search(line):
+            at = i if where == "before" else i + 1
+            return "".join(old[:at] + block + old[at:]), "inserted"
+    return text, "no match"
+
+
+@builtin("buildhdf-insertlines")
+def _insertlines(it, nodes):
+    """buildhdf's own, for the insert: action (no Installer has it):
+    (buildhdf-insertlines FILE LINES WHERE PATTERN OPTIONAL), WHERE being
+    "before", "after" or "end". With OPTIONAL, no matching line appends them."""
+    a = it.args(nodes)
+    path, text, where, pattern, optional = (list(a.pos) + ["", "", "end", "", 0])[:5]
+    path, where, pattern = _p(it, path), _p(it, where), _p(it, pattern)
+    lines = to_str(text).splitlines()
+    what = f"insert {len(lines)} line(s) into {path}" + (f" {where} /{pattern}/" if where != "end" else "")
+    if not _acting(it, a, what):
+        return 1
+    vfs = it.need_vfs()
+    try:
+        old = vfs.read(path, it.cwd).decode("latin-1")
+        new, done = insert_lines(old, lines, where, pattern)
+        if done == "no match":
+            if not to_int(optional):
+                raise ScriptAbort(f"{path}: no line matches {pattern!r}, so the lines can't go {where} it "
+                                  f"(optional: true appends them instead)")
+            new, done = insert_lines(old, lines)
+            done = "appended (no line matches)"
+        if done == "present":
+            it.emit("action", f"{path}: the lines are already there")
+            return 1
+        vfs.write(path, new.encode("latin-1"), it.cwd)
+    except AmigaFSError as e:
+        raise it.dos_error(e)
+    it.emit("action", f"{what}: {done}")
+    return 1
+
+
 @builtin("startup")
 def _startup(it, nodes):
     a = it.args(nodes)

@@ -668,3 +668,52 @@ def test_delete_empty_path_is_skipped(tmp_path):
     it, res, vfs = run_script('(delete unset_variable)')
     assert res.status == "ok", res.message
     assert any(k == "warning" and "empty path" in t for k, t in it.events)
+
+
+def test_insert_lines():
+    from buildhdf.builtins_fs import insert_lines
+
+    seq = "C:SetPatch QUIET\nRun > NIL: \"Work:VisualPrefs/VisualPrefs\"\nC:IPrefs\n"
+    new, done = insert_lines(seq, ["Run <>NIL: SYS:C/TitleShadow"], "before", "visualprefs")
+    assert done == "inserted" and new.splitlines() == [
+        "C:SetPatch QUIET", "Run <>NIL: SYS:C/TitleShadow", 'Run > NIL: "Work:VisualPrefs/VisualPrefs"', "C:IPrefs"]
+    assert insert_lines(new, ["Run <>NIL: SYS:C/TitleShadow"], "before", "visualprefs") == (new, "present")
+    new, _ = insert_lines(seq, ["A", "B"], "after", r"^C:IPrefs$")
+    assert new.endswith("C:IPrefs\nA\nB\n")
+    assert insert_lines("x", ["y"]) == ("x\ny\n", "inserted")  # at the end, newline added
+    assert insert_lines(seq, ["y"], "before", "nothing")[1] == "no match"
+
+
+def test_insert_action(tmp_path):
+    """insert: puts lines before or after a matching line (TitleShadow before
+    VisualPrefs in the Startup-Sequence), once; no match fails unless optional."""
+    from buildhdf.amigafs.adfs import AdfsBackend
+    from buildhdf.job import Job
+
+    hdf, target = _system(tmp_path)
+
+    def run(*actions):
+        return Job({"actions": list(actions), "settings": {"sys": "DH0:"}, "volume": target}, str(tmp_path)).run()[1]
+
+    def seq():
+        b = AdfsBackend(str(hdf), part="DH0")
+        try:
+            return b.read(["S", "Startup-Sequence"]).decode()
+        finally:
+            b.close()
+
+    ts = {"insert": "Run <>NIL: SYS:C/TitleShadow", "into": "S:Startup-Sequence", "before": r"LoadWB\b"}
+    assert run(ts).status == "ok" and seq() == "Run <>NIL: SYS:C/TitleShadow\nC:LoadWB\n"
+    assert run(ts).status == "ok" and seq() == "Run <>NIL: SYS:C/TitleShadow\nC:LoadWB\n"  # not twice
+    assert run({"insert": ["EndCLI >NIL:"], "into": "S:Startup-Sequence", "after": "loadwb"}).status == "ok"
+    assert seq().endswith("C:LoadWB\nEndCLI >NIL:\n")
+    res = run({"insert": "X", "into": "S:Startup-Sequence", "before": "VisualPrefs"})
+    assert res.status == "abort" and "no line matches 'VisualPrefs'" in res.message
+    assert run({"insert": "X", "into": "S:Startup-Sequence", "before": "VisualPrefs", "optional": True}).status == "ok"
+    assert seq().endswith("EndCLI >NIL:\nX\n")
+    with pytest.raises(ValueError, match="needs into"):
+        run({"insert": "X"})
+    with pytest.raises(ValueError, match="not both"):
+        run({"insert": "X", "into": "S:Startup-Sequence", "before": "a", "after": "b"})
+    with pytest.raises(ValueError, match="not a valid regex"):
+        run({"insert": "X", "into": "S:Startup-Sequence", "before": "("})

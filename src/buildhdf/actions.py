@@ -42,6 +42,11 @@ drawer icon so Workbench shows it (not below system assigns such as ``LIBS:``).
       stack: 16384
     - textfile: "ENVARC:SomeTool.prefs"
       text: "MODE=1\\n"
+    - insert: "Run <>NIL: SYS:C/TitleShadow"   # lines into a text file: before or after
+      into: "S:Startup-Sequence"              # the first line matching a regex (any
+      before: VisualPrefs                     # case), or at the end without either;
+      optional: false                         # true: no match appends them. Lines
+                                              # already there aren't added again.
     - run: 'C:Protect "Work:SomeTool/SomeTool" +e'   # an AmigaDOS command line
     - unsnapshot: "Work:"         # clear the icon positions in a drawer, so Workbench
       all: true                   # places them (no overlaps); all: also in its drawers.
@@ -51,9 +56,10 @@ drawer icon so Workbench shows it (not below system assigns such as ``LIBS:``).
 from __future__ import annotations
 
 import os
+import re
 
-ACTION_KEYS = ("copy", "makedir", "delete", "protect", "startup", "assign", "tooltype", "textfile", "run",
-               "unsnapshot")
+ACTION_KEYS = ("copy", "makedir", "delete", "protect", "startup", "assign", "tooltype", "textfile", "insert",
+               "run", "unsnapshot")
 
 
 class ActionError(ValueError):
@@ -229,6 +235,29 @@ class ScriptWriter:
     def textfile(self, a: dict):
         text = a.get("text", "")
         self.emit(f"(textfile (dest {q(a['textfile'])}) (append {q(text)}))")
+
+    def insert(self, a: dict):
+        """Lines into an existing text file, before or after the first line matching
+        a regex: what startup: can't do when the order matters (TitleShadow before
+        VisualPrefs in S:Startup-Sequence)."""
+        into = str(a.get("into") or "")
+        if not _is_amiga(into):
+            raise ActionError("insert: needs into: an Amiga path, such as S:Startup-Sequence")
+        lines = a["insert"]
+        lines = [lines] if isinstance(lines, str) else list(lines or [])
+        if not lines:
+            raise ActionError(f"insert into {into}: no lines")
+        if "before" in a and "after" in a:
+            raise ActionError(f"insert into {into}: before: or after:, not both")
+        where = "before" if "before" in a else "after" if "after" in a else "end"
+        pattern = str(a.get(where, ""))
+        try:
+            re.compile(pattern)
+        except re.error as e:
+            raise ActionError(f"insert into {into}: {where}: {pattern!r} is not a valid regex ({e})") from None
+        text = "".join(str(l).rstrip("\n") + "\n" for l in lines)
+        self.emit(f"(buildhdf-insertlines {q(into)} {q(text)} {q(where)} {q(pattern)} "
+                  f"{1 if a.get('optional') else 0})")
 
     def run(self, a: dict):
         self.emit(f"(run {q(a['run'])})")
