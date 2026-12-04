@@ -38,14 +38,9 @@ def _bad(function, value, why):
     raise ScriptError(ERR_BADPARM, f"{function}: invalid answer {value!r}: {why}")
 
 
-@builtin("askbool")
-def _askbool(it, nodes):
-    a, q = _base(it, nodes, "askbool", 0)
-    labels = q.choices or ["Yes", "No"]
-    value = it.ask(q)
-    if isinstance(value, bool):
-        return 1 if value else 0
-    if isinstance(value, int):
+def yes_no(function, value, labels=("Yes", "No")) -> int:
+    """An askbool-style answer as 1 or 0: true/false, 1/0, yes/no or a label."""
+    if isinstance(value, (bool, int)):
         return 1 if value else 0
     if isinstance(value, str):
         idx = _label_index(labels, value)
@@ -56,8 +51,14 @@ def _askbool(it, nodes):
             return 1
         if low in ("no", "n", "false", "0", ""):
             return 0
-        _bad("askbool", value, f"expected yes/no or one of {labels}")
+        _bad(function, value, f"expected yes/no or one of {list(labels)}")
     return 1 if to_int(value) else 0
+
+
+@builtin("askbool")
+def _askbool(it, nodes):
+    a, q = _base(it, nodes, "askbool", 0)
+    return yes_no("askbool", it.ask(q), q.choices or ["Yes", "No"])
 
 
 @builtin("askchoice")

@@ -19,6 +19,8 @@ from .amigafs.backend import (
     FIBF_DELETE,
     FIBF_WRITE,
 )
+from .answers import Question
+from .builtins_ask import yes_no
 from .builtins_core import fileonly, tackon
 from .errors import ERR_BADPARM, ScriptAbort, ScriptError
 from .interp import PENDING, builtin
@@ -542,6 +544,16 @@ def _startup(it, nodes):
     a = it.args(nodes)
     app = _p(it, a.pos[0]) if a.pos else to_str(it.vars.get("@app-name"))
     commands = "".join(to_str(v) for t in a.all("command") for v in t.values)
+    if a.has("prompt"):
+        # startup is a statement, not an ask function: its prompt and help are for
+        # the display where the user confirms the User-Startup change, which the
+        # Installer shows only in expert mode. Unattended it's a yes/no question
+        # like askbool, named "startup", so an answer can decline the change.
+        q = Question(function="startup", prompt=a.text("prompt"), help=a.text("help"), default=1,
+                     shown=it.user_level >= 2)
+        if not yes_no("startup", it.ask(q)):
+            it.emit("action", f"startup section {app} not written (answered no)")
+            return 0
     if not _acting(it, a, f"startup {app}"):
         return 1
     vfs = it.need_vfs()

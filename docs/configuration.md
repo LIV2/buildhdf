@@ -460,8 +460,8 @@ read-only).
 
 | Key | Meaning |
 |---|---|
-| `value` | The answer (required). askbool: true/false, 1/0 or a choice label; askchoice: an index or label; askoptions: a bitmask or a list of labels; askstring/askdir/askfile: text; asknumber: a number. |
-| `function` | Only this ask function, e.g. `askoptions`. |
+| `value` | The answer (required). askbool and startup: true/false, 1/0 or a choice label; askchoice: an index or label; askoptions: a bitmask, or a list of labels and indexes; askstring/askdir/askfile: text; asknumber: a number. |
+| `function` | Only this ask function, e.g. `askoptions`, or `startup` (below). |
 | `prompt` | A regex, searched case-insensitively in the prompt. |
 | `nth` | Only the nth matching question. |
 | `always` | Also answer it when the user level hides the question (default `false`). |
@@ -473,6 +473,18 @@ askbool and an askdir that both mention a partition (see `examples/os32.yaml`).
 
 The first matching entry wins. `buildhdf questions SCRIPT --yaml` prints a complete
 list, with `function` in every entry.
+
+`startup` is an Installer statement, not an ask function, but in expert mode the
+Installer shows its `prompt` and lets the user confirm the change to
+`S:User-Startup`. buildhdf makes that a yes/no question with the function name
+`startup`, default yes; answer `false` to leave User-Startup alone. Below expert
+level the change is made without asking, so the answer needs `always: true` (as
+for TitleShadow, whose script sets the level to average with `(user 1)`):
+
+```yaml
+answer:
+  - {function: startup, prompt: TitleShadow needs to be installed, value: false, always: true}
+```
 
 #### `command` entries
 

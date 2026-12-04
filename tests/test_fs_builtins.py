@@ -148,6 +148,25 @@ def test_user_startup_editing():
     assert b"execute S:User-Startup" in vfs.read("S:Startup-Sequence")
 
 
+def test_startup_confirmation_can_be_declined():
+    """With a (prompt), startup's change is confirmed in expert mode only (Installer
+    1.24 docs): an answer of no leaves S:User-Startup alone; below expert it needs
+    always: true."""
+    script = '(startup "App" (prompt "Add App to your User-Startup?") (help "h") (command "Run App\\n"))'
+    for level, rules, written in ((2, [], True), (2, [{"function": "startup", "value": False}], False),
+                                  (1, [{"function": "startup", "value": "no"}], True),
+                                  (1, [{"function": "startup", "value": "no", "always": True}], False)):
+        vfs = make_env()
+        vfs.mkdir("Work:S")
+        vfs.assign("S", "Work:S")
+        it = Interpreter(parse(script), vfs=vfs, cwd="Src:",
+                         answers=Answers.from_dict({"answer": rules, "settings": {"user-level": level}}))
+        res = it.run()
+        assert res.status == "ok", res.message
+        assert vfs.exists("S:User-Startup") == written, (level, rules)
+        assert [(q.function, q.shown) for q in it.questions] == [("startup", level >= 2)]
+
+
 def test_getversion_and_copylib():
     vfs = make_env()
     it, res, _ = run("""

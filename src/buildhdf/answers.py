@@ -19,9 +19,10 @@ Example::
         always: false                           # also apply when not shown (novice)
         value: 1
 
-Values: askbool takes true/false, 1/0 or a choice label. askchoice takes an index or
-a label. askoptions takes a bitmask or a list of labels and indexes. askstring,
-askdir and askfile take a string, asknumber an integer.
+Values: askbool takes true/false, 1/0 or a choice label, and so does startup (the
+expert-mode confirmation of its S:User-Startup change, when it has a prompt). askchoice
+takes an index or a label. askoptions takes a bitmask or a list of labels and
+indexes. askstring, askdir and askfile take a string, asknumber an integer.
 """
 
 from __future__ import annotations

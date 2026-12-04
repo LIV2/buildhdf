@@ -28,7 +28,9 @@ from .rawdofmt import rawdofmt
 
 ASK_FUNCTIONS = ("askbool", "askchoice", "askoptions", "askstring", "asknumber", "askdir", "askfile", "askdisk")
 TYPE_DEFAULTS = {"askbool": 0, "askchoice": 0, "askoptions": -1, "askstring": "", "asknumber": 0,
-                 "askdir": "", "askfile": "", "askdisk": None}
+                 "askdir": "", "askfile": "", "askdisk": None, "startup": 1}
+# yes/no questions; startup's prompt is the confirmation of its S:User-Startup change (expert mode)
+BOOL_FUNCTIONS = ("askbool", "startup")
 
 
 class Unknown:
@@ -79,7 +81,7 @@ class FoundQuestion:
             return f"{d} ({', '.join(on) if on else 'none'})"
         if self.function == "askchoice" and isinstance(d, int) and 0 <= d < len(self.choices):
             return f"{d} ({self.choices[d]})"
-        if self.function == "askbool" and isinstance(d, int):
+        if self.function in BOOL_FUNCTIONS and isinstance(d, int):
             labels = self.choices or ["Yes", "No"]
             return f"{d} ({labels[0] if d else labels[1] if len(labels) > 1 else 'No'})"
         return show(d)
@@ -102,6 +104,7 @@ class Scanner:
         self.questions: list[FoundQuestion] = []
         self.assigned: dict[str, set] = {}
         self.runtime: set[str] = set()
+        self.language_vars = {"@language"}  # and variables set from it or from $Language
 
     # --------------------------------------------------------- evaluation
 
@@ -211,17 +214,42 @@ class Scanner:
     def _language_only(self, node) -> bool:
         """A condition that depends on nothing but @language (and constants)."""
         if isinstance(node, P.Sym):
-            return node.key == "@language"
+            return node.key in self.language_vars
         if isinstance(node, P.List):
             return any(self._language_only(i) for i in node.items) and all(
-                not isinstance(i, P.Sym) or i.key in ("@language", "=", "<>", "or", "and", "not")
+                not isinstance(i, P.Sym) or i.key in self.language_vars or i.key in ("=", "<>", "or", "and", "not")
                 for i in node.items)
         return False
 
-    def census(self, nodes, depth=0):
+    @staticmethod
+    def _is_language(node) -> bool:
+        """@language, or (getenv "Language"): the Locale prefs' language."""
+        if isinstance(node, P.Sym):
+            return node.key == "@language"
+        return (isinstance(node, P.List) and len(node.items) == 2 and isinstance(node.items[0], P.Sym)
+                and node.items[0].key == "getenv" and isinstance(node.items[1], P.Str)
+                and node.items[1].value.lower() == "language")
+
+    def find_language_vars(self, nodes, depth=0):
+        """Variables that hold the language, such as (set #language (getenv "Language")):
+        their (if (= #language "deutsch") ...) blocks are language blocks too."""
+        for node in nodes:
+            if not isinstance(node, P.List) or not node.items or depth > 80:
+                continue
+            head, args = node.items[0], node.items[1:]
+            if isinstance(head, P.Sym) and head.key == "set":
+                for i in range(0, len(args) - 1, 2):
+                    if isinstance(args[i], P.Sym) and self._is_language(args[i + 1]):
+                        self.language_vars.add(args[i].key)
+                        self.vars[args[i].key] = self.vars["@language"]
+            self.find_language_vars(node.items, depth + 1)
+
+    def census(self, nodes, depth=0, language=False):
         """Record every assignment, following all branches except the @language
         ones that don't match. A variable assigned different expressions (FALSE
-        here, TRUE there) is a runtime value: unknown during the scan."""
+        here, TRUE there) is a runtime value: unknown during the scan. In the
+        matching language block an assignment replaces the ones before it (the
+        English text set first, then (if (= #language "deutsch") (set ...)))."""
         for node in nodes:
             if not isinstance(node, P.List) or not node.items or depth > 80:
                 continue
@@ -229,13 +257,17 @@ class Scanner:
             args = node.items[1:]
             if isinstance(head, P.Sym) and head.key == "if" and args and self._language_only(args[0]):
                 c = self.cond(args[0])
-                self.census(args[1:2] if c else args[2:3], depth + 1)
+                self.census(args[1:2] if c else args[2:3], depth + 1, language=True)
                 continue
             if isinstance(head, P.Sym) and head.key in ("set", "symbolset"):
                 for i in range(0, len(args) - 1, 2):
                     if isinstance(args[i], P.Sym):
-                        self.assigned.setdefault(args[i].key, set()).add(unparse(args[i + 1]))
-            self.census(node.items, depth + 1)
+                        expr = unparse(args[i + 1])
+                        if language:
+                            self.assigned[args[i].key] = {expr}
+                        else:
+                            self.assigned.setdefault(args[i].key, set()).add(expr)
+            self.census(node.items, depth + 1, language)
         if depth == 0:
             self.runtime = {k for k, exprs in self.assigned.items() if len(exprs) > 1}
 
@@ -317,7 +349,7 @@ class Scanner:
                         self._find(b, procedure, depth + 1)
                     self._find(args[0], procedure, depth + 1)
                     return
-            if key in ASK_FUNCTIONS:
+            if key in ASK_FUNCTIONS or (key == "startup" and "prompt" in self._tags(args)):
                 self.questions.append(self._question(key, node, procedure))
         for item in node.items:
             self._find(item, procedure, depth + 1)
@@ -358,6 +390,10 @@ class Scanner:
             extra["volume"] = text("dest")
             if "newname" in tags:
                 extra["assign"] = text("newname")
+        if function == "startup":
+            default, source = 1, "script"  # the Installer's Proceed
+            extra["section"] = show(self.ev(node.items[1])) if len(node.items) > 1 and not self._is_tag(node.items[1]) else "<@app-name>"
+            extra["command"] = text("command").strip()
         if function == "asknumber" and "range" in tags:
             extra["range"] = [show(self.ev(n)) for n in tags["range"]]
         for flag in ("newpath", "disk", "assigns"):
@@ -367,6 +403,7 @@ class Scanner:
                              default, source, extra)
 
     def run(self) -> list[FoundQuestion]:
+        self.find_language_vars(self.nodes)
         self.census(self.nodes)
         self.collect_vars(self.nodes)
         self.find_questions(self.nodes)
@@ -429,7 +466,7 @@ def format_yaml(questions: list[FoundQuestion]) -> str:
             value = [c for i, c in enumerate(q.choices) if c and (value == -1 or value & (1 << i))]
         elif q.function == "askchoice" and isinstance(value, int) and 0 <= value < len(q.choices):
             value = q.choices[value]
-        elif q.function == "askbool" and isinstance(value, int):
+        elif q.function in BOOL_FUNCTIONS and isinstance(value, int):
             value = bool(value)
         rule = {"function": q.function, "prompt": prompt_regex(q.prompt), "value": value}
         where = f"line {q.line}" + (f", {q.procedure}" if q.procedure else "")

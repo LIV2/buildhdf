@@ -111,6 +111,29 @@ def test_text_output():
     assert "askbool (line" in text and "in P_ASK" in text and "[no (default) given]" in text
 
 
+STARTUP_SCRIPT = r"""
+(set #language (getenv "Language"))
+(set #ask "Add MyApp to your User-Startup?")
+(if (= #language "deutsch") (set #ask "MyApp zur User-Startup hinzufügen?"))
+(startup "MyApp" (prompt #ask) (help "h") (command "Run <>NIL: C:MyApp"))
+(startup "Quiet" (command "Assign Quiet: SYS:"))
+"""
+
+
+def test_scan_lists_startup_confirmations():
+    """startup's prompt is the expert-mode confirmation of its S:User-Startup change
+    (TitleShadow's "Would you like the installer to add TitleShadow...?"), so the scan
+    lists it; one without a prompt asks nothing. A variable set from $Language picks
+    the language's strings."""
+    (q,) = scan(parse(STARTUP_SCRIPT))
+    assert (q.function, q.prompt, q.default_text) == ("startup", "Add MyApp to your User-Startup?", "1 (Yes)")
+    assert q.extra == {"section": "MyApp", "command": "Run <>NIL: C:MyApp"}
+    assert "[no (default) given]" not in format_text([q])
+    assert scan(parse(STARTUP_SCRIPT), language="deutsch")[0].prompt == "MyApp zur User-Startup hinzufügen?"
+    rule = yaml.safe_load(format_yaml([q]))["answer"][0]
+    assert rule == {"function": "startup", "prompt": r"Add MyApp to your User\-Startup\?", "value": True}
+
+
 def test_os31_install_script_questions(os31_install_script):
     from buildhdf.parser import parse_bytes
 
