@@ -42,33 +42,22 @@ step:
       mount: ["AmigaOS3.2CD:ADF/Storage3.2.adf"]
       sources: ["Storage3.2:Keymaps"]
 
-  - name: AmigaOS 3.2.2
+  - name: AmigaOS 3.2.3
     settings:
-      script: "Update3.2.2:Install/Install"
-      icon: "Update3.2.2:Install/English.info"
+      script: "Update3.2.3:Install/Install"
+      icon: "Update3.2.3:Install/English.info"
       app-name: Workbench 3.2.2
       boot-dev: "DH0:"
       language: english
       user-level: 0
     volume:
-      - {url: ../../media/Hotfix3.2.2.1.lha, name: OS322}
-      - {image: "OS322:Update3.2.2/ADFs/Update/Update3.2.2.adf", device: DA0}
+      - {url: ../../media/AmigaOS-3.2.3.lha, name: OS323}
+      - {image: "OS323:Update3.2.3/ADFs/Update3.2.3.adf", device: DA0}
     answer:
       - {function: askoptions, prompt: Which languages should be updated, value: [English]}
       # S:Startup-Sequence is replaced; the old one is kept in Workbench:OLD
       - {function: askbool, prompt: moved to the, value: true}
 
-  - name: AmigaOS 3.2.2.1 hotfix
-    settings:
-      script: "Update3.2.2.1:Install/Install"
-      icon: "Update3.2.2.1:Install/English.info"
-      app-name: Workbench 3.2.2.1
-      boot-dev: "DH0:"
-      language: english
-      user-level: 0
-    volume:
-      - {url: ../../media/Hotfix3.2.2.1.lha, name: OS322}
-      - {image: "OS322:Update3.2.2/ADFs/Hotfix/Update3.2.2.1.adf", device: DA0}
   - url: http://aminet.net/util/libs/MMULib.lha
     settings:
       user-level: 2

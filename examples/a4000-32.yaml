@@ -1,4 +1,4 @@
-# AmigaOS 3.2.2.1 for an A4000 with a 68040, plus MMULib, xSysInfo and Picasso96 (uaegfx).
+# AmigaOS 3.2.3 for an A4000 with a 68040, plus MMULib, xSysInfo and Picasso96 (uaegfx).
 #   The packages are downloaded from their URLs (cached in ~/.cache/buildhdf).
 #   buildhdf build examples/a4000-32.yaml
 
@@ -35,8 +35,8 @@ volume:                           # mounted in every step (a step's own volume w
     name: Downloads
 
 step:
-  # AmigaOS 3.2 from the CD, then 3.2.2 and the 3.2.2.1 hotfix (media/Hotfix3.2.2.1.lha)
-  - include: include/os322.yaml
+  # AmigaOS 3.2 from the CD, then 3.2.3
+  - include: include/os323.yaml
 
   # The packages: downloaded and extracted; script, icon, app-name and user level
   # come from each archive's installer icon, and sys: defaults to DH0:.

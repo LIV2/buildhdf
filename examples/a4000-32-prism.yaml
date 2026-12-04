@@ -1,4 +1,4 @@
-# AmigaOS 3.2 for an A4000 with a 68040, plus MMULib, xSysInfo and PrismRTG (UAE RTG card).
+# AmigaOS 3.2.3 for an A4000 with a 68040, plus MMULib, xSysInfo and PrismRTG (UAE RTG card).
 #   The packages are downloaded from their URLs (cached in ~/.cache/buildhdf).
 #   buildhdf build examples/a4000-32-prism.yaml
 
@@ -35,34 +35,10 @@ volume:                           # mounted in every step (a step's own volume w
     name: Downloads
 
 step:
-  - name: AmigaOS 3.2
-    settings:
-      script: "Install3.2:Install/Install"
-      icon: "Install3.2:Install/English.info"
-      app-name: Workbench 3.2
-      sys: "AmigaOS3.2CD:"
-      boot-dev: "DH0:"
-      language: english
-      user-level: 0
-    volume:
-      - iso: ../media/AmigaOS3.2CD.iso
-        device: CD0
-      - image: "AmigaOS3.2CD:ADF/Install3.2.adf"
-        device: DA0
-    answer:
-      - {function: askchoice, prompt: Please select one of the following, value: Install Release 3.2}
-      - {function: askoptions, prompt: Which languages, value: [English]}
-      - {function: askbool, prompt: install GlowIcons, value: false}
-      - {function: askoptions, prompt: Which keymaps, always: true, value: []}
-    keymaps:
-      install: []
-      active: usa
-      mount: ["AmigaOS3.2CD:ADF/Storage3.2.adf"]
-      sources: ["Storage3.2:Keymaps"]
-
+  # AmigaOS 3.2 from the CD, then 3.2.3
+  - include: include/os323.yaml
   # The packages: downloaded and extracted; script, icon, app-name and user level
   # come from each archive's installer icon, and sys: defaults to DH0:.
-  - url: http://au.aminet.net/util/libs/MMULib.lha
   - url: http://au.aminet.net/util/moni/xSysInfo.lha
 
   # PrismSetup DETECT really runs (under vamos; its Picasso96 checks are real), but
