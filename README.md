@@ -9,11 +9,11 @@ partitions and the software you want; buildhdf creates the hardfile (or writes a
 card), runs each installer with your answers, and leaves you a disk ready to boot.
 
 The **AmigaOS 3.1** install (six floppies) and the **AmigaOS 3.2** install (from the CD
-ISO, plus the 3.2.2 update and 3.2.2.1 hotfix) both run end to end, with nothing skipped.
+ISO, plus the 3.2.3 update) both run end to end, with nothing skipped.
 
 ## What it's for
 
-- **Reproducible emulator setups.** Rebuild the same Workbench 3.2.2.1 hardfile for
+- **Reproducible emulator setups.** Rebuild the same Workbench 3.2.3 hardfile for
   your emulator whenever you like, with the same answers, packages and keymaps every
   time.
 - **Preparing a card for a real Amiga.** Partition a CF or SD card, put the PFS3
@@ -43,7 +43,7 @@ system:                                               # the machine, for every s
   cpu: 68040
 
 step:
-  - include: include/os322.yaml                       # AmigaOS 3.2, 3.2.2 and hotfix 3.2.2.1
+  - include: include/os323.yaml                       # AmigaOS 3.2, 3.2.3
   - url: http://au.aminet.net/util/libs/MMULib.lha    # its installer runs, found from its icon
   - url: http://au.aminet.net/util/moni/SnoopDos.lha  # no installer: copied to a drawer
     to: "Work:SnoopDos"
@@ -122,7 +122,7 @@ and the tests expect your own copies in a `media/` folder in a clone of the proj
 | `media/adf/amiga-os-310-*.adf` | the 3.1 floppies: `examples/os31.yaml`, `examples/include/os31.yaml` | `BUILDHDF_ADF_DIR` |
 | `media/AmigaOS3.2CD.iso` | the 3.2 CD: `examples/os32.yaml`, `a4000-32*.yaml` | `BUILDHDF_OS32_ISO` |
 | `media/workbench-322.hdf` | an installed 3.2.2 hardfile (`base:` steps, the pfs3aio driver) | `BUILDHDF_WB322_HDF` |
-| `media/Hotfix3.2.2.1.lha` | Hyperion's 3.2.2 update and 3.2.2.1 hotfix: `examples/include/os322.yaml` | `BUILDHDF_OS322_LHA` |
+| `media/AmigaOS-3.2.3.lha` | Hyperion's 3.2.3 update: `examples/include/os323.yaml` | `BUILDHDF_OS323_LHA` |
 
 ## Usage
 

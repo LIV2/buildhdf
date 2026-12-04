@@ -18,7 +18,7 @@ This page explains both, then lists every key in the [reference](#reference).
 - [Packages without an installer](#packages-without-an-installer)
 - [Building onto a real disk](#building-onto-a-real-disk)
 - [Recipe: AmigaOS 3.1](#recipe-amigaos-31)
-- [Recipe: AmigaOS 3.2.2.1](#recipe-amigaos-3221)
+- [Recipe: AmigaOS 3.2.3](#recipe-amigaos-323)
 - [Reference](#reference)
 
 ## Command line
@@ -158,7 +158,7 @@ and write PFS3 through amitools; FFS and OFS (`DOS0`–`DOS7`) work as before.
 ## Packages from a URL
 
 A volume can be an LHA archive's URL: `{url: http://aminet.net/util/libs/MMULib.lha}`,
-or an archive on your computer: `{url: ../media/Hotfix3.2.2.1.lha}` (relative to the
+or an archive on your computer: `{url: ../media/AmigaOS-3.2.3.lha}` (relative to the
 file that names it; not copied to the cache).
 buildhdf downloads it (once, cached in `~/.cache/buildhdf/downloads`), checks that
 it really is an LHA archive (not an error page), extracts it into a temporary
@@ -354,17 +354,17 @@ step:
 3.1 is installed in English with no printer drivers and no extra keymaps; for other
 choices, copy the include and change its `answer:` and `keymaps:`.
 
-## Recipe: AmigaOS 3.2.2.1
+## Recipe: AmigaOS 3.2.3
 
-`examples/include/os322.yaml` installs AmigaOS on a new disk in three steps: 3.2
-from `media/AmigaOS3.2CD.iso`, then the 3.2.2 update and the 3.2.2.1 hotfix from
-Hyperion's `media/Hotfix3.2.2.1.lha` (which holds the 3.2.2 update's ADFs as well as
-the hotfix's). Make it the build's first step, as `examples/a4000-32.yaml` does:
+`examples/include/os323.yaml` installs AmigaOS on a new disk: 3.2 from
+`media/AmigaOS3.2CD.iso`, then the 3.2.3 update from Hyperion's
+`media/AmigaOS-3.2.3.lha`, then MMULib with the libraries for every CPU. Make it the
+build's first step, as `examples/a4000-32.yaml` does:
 
 ```yaml
 step:
-  - include: include/os322.yaml
-  - url: http://au.aminet.net/util/libs/MMULib.lha
+  - include: include/os323.yaml
+  - url: http://au.aminet.net/util/moni/xSysInfo.lha
   ...
 ```
 
@@ -372,11 +372,11 @@ The build's `system:` describes the machine. 3.2 is installed in English with
 GlowIcons and no extra keymaps; for other choices, copy the include and change its
 first step's `answer:` and `keymaps:`.
 
-Each update runs from its ADF mounted as `DA0:`, as when you double-click it on the
-Amiga. The 3.2.2 script reads `DAControl INFO` to find the ADF's drawer and loads the
-Classes, DiskDoctor, Locale and Modules ADFs from there itself. Whether it installs
-the 3.2.2 Kickstart modules depends on the ROM (`system: kickstart:` or `rom:`, see
-[`system`](#system)), and the Modules ADF on `system: model:`.
+The update runs from `Update3.2.3.adf` mounted as `DA0:`, as when you double-click
+it on the Amiga. Its script reads `DAControl INFO` to find the ADF's drawer and loads
+the Classes, DiskDoctor, Extras, Locale and Modules ADFs from there itself. Whether
+it installs the 3.2.3 Kickstart modules depends on the ROM (`system: kickstart:` or
+`rom:`, see [`system`](#system)), and the Modules ADF on `system: model:`.
 
 ## Reference
 
@@ -435,10 +435,11 @@ of a `url:` archive, or `icon` given without `script`.
 | `boards` | none | `"manufacturer/product"` entries for `FindBoard`, e.g. `"2011/96"` (uaegfx). |
 
 Install scripts tell ROMs apart by their modules, not by the Kickstart version. The
-3.2.2 update installs Kickstart modules (softkicked with `LoadModule`) when
-`exec.library` is below 47.10 or `strap` below 47. The 3.2 ROM (Kickstart 47.96) has
-exec 47.7 and strap 45.1, so it gets them; the 3.2.2 ROM (47.111: exec 47.10, strap
-47.2) doesn't. For those two Kickstarts `kickstart:` is enough. For any other ROM,
+3.2.3 update installs Kickstart modules (softkicked with `LoadModule`) when
+`exec.library` is below 47.11 or `strap` below 47 (the 3.2.2 update's limit was exec
+47.10). The 3.2 ROM (Kickstart 47.96) has exec 47.7 and strap 45.1, and the 3.2.2 ROM
+(47.111) exec 47.10 and strap 47.2, so both get them. For those two Kickstarts
+`kickstart:` is enough. For any other ROM,
 point `rom:` at its image, e.g. `rom: ../media/kick.rom`, or list the modules under
 `resident:`; otherwise every module reports the Kickstart version.
 

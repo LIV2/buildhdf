@@ -1,21 +1,22 @@
-# AmigaOS 3.2.2.1 on a new disk: 3.2 from the CD, then the 3.2.2 update and the
-# 3.2.2.1 hotfix. Make it the build's first step, in place of a 3.2 step:
+# AmigaOS 3.2.3 on a new disk: 3.2 from the CD, then the 3.2.3 update, then MMULib
+# with the libraries for every CPU. Make it the build's first step, in place of a
+# 3.2 step:
 #   step:
-#     - include: include/os322.yaml
+#     - include: include/os323.yaml
 #
-# Needs media/AmigaOS3.2CD.iso and Hyperion's media/Hotfix3.2.2.1.lha, which holds
-# both the 3.2.2 update's ADFs (ADFs/Update) and the hotfix's (ADFs/Hotfix), so
-# Update3.2.2.lha isn't needed. The build's system: describes the machine.
+# Needs media/AmigaOS3.2CD.iso and Hyperion's media/AmigaOS-3.2.3.lha. The build's
+# system: describes the machine.
 #
 # 3.2 installs as the CD does it: Install3.2.adf from the CD as DA0:, and the script
-# loads the other ADFs itself. Each update runs from its own ADF as DA0:, as when you
-# double-click it on the Amiga; the 3.2.2 script finds the ADF's drawer with
-# DAControl INFO and loads the Classes, DiskDoctor, Locale and Modules ADFs from it.
+# loads the other ADFs itself. The update runs from Update3.2.3.adf as DA0:, as when
+# you double-click it on the Amiga; its script finds the ADF's drawer with DAControl
+# INFO and loads the Classes, DiskDoctor, Extras, Locale and Modules ADFs from it.
 #
-# The ROM decides whether the 3.2.2 Kickstart modules are installed (softkicked by
-# LoadModule in the Startup-Sequence): system: kickstart "47.96" (the 3.2 ROM) gets
-# them, "47.111" (3.2.2) doesn't; system: rom: reads a ROM image instead. The
-# Modules ADF follows system: model (A4000 is "A4000 Desktop").
+# The ROM decides whether the 3.2.3 Kickstart modules are installed (softkicked by
+# LoadModule in the Startup-Sequence): they are when exec.library is below 47.11 or
+# strap below 47, so both system: kickstart "47.96" (the 3.2 ROM) and "47.111"
+# (3.2.2, exec 47.10) get them; system: rom: reads a ROM image instead. The Modules
+# ADF follows system: model (A4000 is "A4000 Desktop").
 
 step:
   - name: AmigaOS 3.2
@@ -46,7 +47,7 @@ step:
     settings:
       script: "Update3.2.3:Install/Install"
       icon: "Update3.2.3:Install/English.info"
-      app-name: Workbench 3.2.2
+      app-name: Workbench 3.2.3
       boot-dev: "DH0:"
       language: english
       user-level: 0

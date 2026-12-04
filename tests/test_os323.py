@@ -1,6 +1,6 @@
-"""The AmigaOS 3.2.2 update and 3.2.2.1 hotfix (examples/include/os322.yaml), and
-what they need: local url: archives, level-1 drawer headers, DAControl INFO,
-Version RES and the ROM's module versions, AmigaModel's names."""
+"""The AmigaOS 3.2.3 update (examples/include/os323.yaml), and what it needs:
+local url: archives, level-1 drawer headers, DAControl INFO, Version RES and the
+ROM's module versions, AmigaModel's names."""
 
 import os
 import struct
@@ -17,7 +17,7 @@ from buildhdf.job import Job
 
 ROOT = Path(__file__).resolve().parent.parent
 ISO = Path(os.environ.get("BUILDHDF_OS32_ISO", ROOT / "media" / "AmigaOS3.2CD.iso"))
-HOTFIX = Path(os.environ.get("BUILDHDF_OS322_LHA", ROOT / "media" / "Hotfix3.2.2.1.lha"))
+UPDATE = Path(os.environ.get("BUILDHDF_OS323_LHA", ROOT / "media" / "AmigaOS-3.2.3.lha"))
 
 
 def _tool(name):
@@ -56,14 +56,14 @@ def _adf(path: Path, label: str):
 
 
 def test_level1_drawers_in_extended_headers(tmp_path):
-    data = lha1_with_drawers([("Update3.2.2/ADFs/Update3.2.2.adf", b"adf"), ("Update3.2.2.info", b"icon")])
-    assert fetch.lha_entries(data) == [("Update3.2.2/ADFs/Update3.2.2.adf", False), ("Update3.2.2.info", False)]
+    data = lha1_with_drawers([("Update3.2.3/ADFs/Update3.2.3.adf", b"adf"), ("Update3.2.3.info", b"icon")])
+    assert fetch.lha_entries(data) == [("Update3.2.3/ADFs/Update3.2.3.adf", False), ("Update3.2.3.info", False)]
     (tmp_path / "u.lha").write_bytes(data)
     try:
         dest = Path(fetch.extract(str(tmp_path / "u.lha"), str(tmp_path / "u"), log=lambda m: None))
     except fetch.FetchError as e:
         pytest.skip(str(e))  # no extractor
-    assert (dest / "Update3.2.2" / "ADFs" / "Update3.2.2.adf").read_bytes() == b"adf"
+    assert (dest / "Update3.2.3" / "ADFs" / "Update3.2.3.adf").read_bytes() == b"adf"
 
 
 def test_url_takes_a_local_archive(tmp_path):
@@ -136,26 +136,26 @@ def test_amigamodel_prints_what_the_real_one_does(tmp_path):
 
 def test_dacontrol_info_columns(tmp_path):
     """The real DAControl's INFO table ("%-06s  %-7s  " "%-6s  %-10s  %s"): the
-    3.2.2 update skips its 42-character header line, takes the device from the
-    first 7 characters of a row and the image file from column 37."""
+    3.2.3 update (like 3.2.2's) skips its 42-character header line, takes the
+    device from the first 7 characters of a row and the image file from column 37."""
     (tmp_path / "media" / "ADFs").mkdir(parents=True)
-    _adf(tmp_path / "media" / "ADFs" / "Update3.2.2.adf", "Update3.2.2")
-    _adf(tmp_path / "media" / "ADFs" / "Locale3.2.2-EN.adf", "Locale3.2.2-EN")
+    _adf(tmp_path / "media" / "ADFs" / "Update3.2.3.adf", "Update3.2.3")
+    _adf(tmp_path / "media" / "ADFs" / "Locale3.2.3-EN.adf", "Locale3.2.3-EN")
     it, res = _job(tmp_path,
                    '(run "DAControl INFO > ENV:I1")\n'
-                   '(run "DAControl LOAD \\"Media:ADFs/Locale3.2.2-EN.adf\\" WRITEPROTECTED=YES")\n'
-                   '(set dev (getdevice "Locale3.2.2-EN:"))\n'
+                   '(run "DAControl LOAD \\"Media:ADFs/Locale3.2.3-EN.adf\\" WRITEPROTECTED=YES")\n'
+                   '(set dev (getdevice "Locale3.2.3-EN:"))\n'
                    '(run "DAControl INFO > ENV:I2")\n'
                    '(run (cat "DAControl EJECT DEVICE " dev))\n'
                    '(run "DAControl INFO > ENV:I3")\n',
                    {}, [{"host": str(tmp_path / "media"), "name": "Media"},
-                        {"image": "Media:ADFs/Update3.2.2.adf", "device": "DA0"}])
+                        {"image": "Media:ADFs/Update3.2.3.adf", "device": "DA0"}])
     assert res.status == "ok", res.message
     env = {k: it.vfs.read(f"ENV:{k}").decode() for k in ("I1", "I2", "I3")}
     header, *rows = env["I2"].splitlines(keepends=True)
     assert header == "Device  Type     Active  Access      File\n" and len(header) == 42
     assert [(r[:7].split(" ")[0], r[37:].rstrip("\n")) for r in rows] == [
-        ("DA0", "Media:ADFs/Update3.2.2.adf"), ("DA1", "Media:ADFs/Locale3.2.2-EN.adf")]
+        ("DA0", "Media:ADFs/Update3.2.3.adf"), ("DA1", "Media:ADFs/Locale3.2.3-EN.adf")]
     assert rows[0][8:15] == '3.5" DD' and rows[1][25:35] == "read-only "
     assert env["I3"] == env["I1"] and len(env["I1"].splitlines()) == 2  # DA1 ejected again
 
@@ -163,20 +163,33 @@ def test_dacontrol_info_columns(tmp_path):
 # --------------------------------------------------------- the real update
 
 
-def test_install_32_update_322_and_hotfix(tmp_path):
-    """examples/include/os322.yaml on a new disk: 3.2 from the CD, then 3.2.2 and
-    3.2.2.1 from the archive. The 3.2 ROM (exec 47.7, strap 45.1) gets the 3.2.2
+def _md5_list(path: Path) -> dict[str, str]:
+    """Hyperion's InstallCheck list: "md5  SYS:path" lines -> {path: md5}."""
+    out = {}
+    for line in path.read_text("latin-1").splitlines():
+        if line.strip():
+            md5, name = line.split(None, 1)
+            out[name.strip()] = md5
+    return out
+
+
+def test_install_32_and_update_323(tmp_path):
+    """examples/include/os323.yaml on a new disk: 3.2 from the CD, then the 3.2.3
+    update from the archive. The 3.2 ROM (exec 47.7, strap 45.1) gets the 3.2.3
     modules from the A4000D Modules ADF, which the script loads itself through
-    DAControl."""
-    if not ISO.exists() or not HOTFIX.exists():
-        pytest.skip(f"{ISO} or {HOTFIX} not found (set BUILDHDF_OS32_ISO, BUILDHDF_OS322_LHA)")
+    DAControl. Every file is then checked against the MD5 lists the archive
+    ships (Update3.2.3/InstallCheck)."""
+    if not ISO.exists() or not UPDATE.exists():
+        pytest.skip(f"{ISO} or {UPDATE} not found (set BUILDHDF_OS32_ISO, BUILDHDF_OS323_LHA)")
+    import hashlib
+
+    from buildhdf.amigafs import AmigaFSError
     from buildhdf.config import load
 
-    steps = load(str(ROOT / "examples" / "include" / "os322.yaml"))["step"][:3]  # the OS; not what follows
-    assert [s["name"] for s in steps] == ["AmigaOS 3.2", "AmigaOS 3.2.2", "AmigaOS 3.2.2.1 hotfix"]
+    steps = load(str(ROOT / "examples" / "include" / "os323.yaml"))["step"][:2]  # the OS; not what follows
+    assert [s["name"] for s in steps] == ["AmigaOS 3.2", "AmigaOS 3.2.3"]
     steps[0]["volume"][0]["iso"] = str(ISO)  # the media, wherever the test variables put them
-    for step in steps[1:]:
-        step["volume"][0]["url"] = str(HOTFIX)
+    steps[1]["volume"][0]["url"] = str(UPDATE)
     cfg = {
         "target": {"image": "t.hdf", "size": "200Mi", "partition": [{"name": "DH0", "label": "Workbench",
                                                                       "size": "rest", "bootable": True}]},
@@ -184,14 +197,37 @@ def test_install_32_update_322_and_hotfix(tmp_path):
         "step": steps,
     }
     results = Build(cfg, str(tmp_path)).run(log=lambda *a: None)
-    assert [r.status for r in results] == ["ok", "ok", "ok"], [r.message for r in results]
+    assert [r.status for r in results] == ["ok", "ok"], [r.message for r in results]
     update = "\n".join(text for _, text in results[1].events)
-    assert "OS322:Update3.2.2/ADFs/Update/ModulesA4000D_3.2.2.adf mounted as DA1" in update
+    assert "OS323:Update3.2.3/ADFs/ModulesA4000D_3.2.3.adf mounted as DA1" in update
+
+    check = Path(fetch.extract(str(UPDATE), str(tmp_path / "u"), log=lambda m: None)) / "Update3.2.3" / "InstallCheck"
     b = AdfsBackend(str(tmp_path / "t.hdf"), part="DH0")
     try:
-        assert b.read(["Prefs", "Env-Archive", "Versions", "Release"]) == b"Release 3.2.2.1\n"
+        assert b.read(["Prefs", "Env-Archive", "Versions", "Release"]) == b"Release 3.2.3\n"
         assert [e.name for e in b.listdir(["Libs", "A4000D"])] == ["exec.library"]
-        assert b"layout.gadget 47.57" in b.read(["Classes", "Gadgets", "layout.gadget"])  # the hotfix's
         assert "LoadModule" in b.read(["S", "Startup-Sequence"]).decode("latin-1")
+
+        def compare(listing):
+            same, differ, missing = [], [], []
+            for name, md5 in _md5_list(check / listing).items():
+                try:
+                    data = b.read(name.split(":", 1)[1].split("/"))
+                except AmigaFSError:
+                    missing.append(name)
+                    continue
+                (same if hashlib.md5(data).hexdigest() == md5 else differ).append(name)
+            return same, differ, missing
+
+        same, differ, missing = compare("AOS_FILES_MD5")
+        assert len(same) > 300 and not differ, differ
+        # no keymaps chosen (keymaps: install: []); PAL went to Devs/Monitors, as
+        # it does on a PAL machine; T/ed-backup is a leftover on Hyperion's system
+        assert [m for m in missing if not m.startswith("SYS:Devs/Keymaps/")] == [
+            "SYS:Storage/Monitors/PAL", "SYS:T/ed-backup"], missing
+        assert b.stat(["Devs", "Monitors", "PAL"]) is not None
+        # the modules list covers every model; the A4000D's are the ones installed
+        same, differ, _ = compare("AOS_MODULES_MD5")
+        assert "SYS:Libs/A4000D/exec.library" in same and not differ, differ
     finally:
         b.close()

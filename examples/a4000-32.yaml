@@ -40,7 +40,6 @@ step:
 
   # The packages: downloaded and extracted; script, icon, app-name and user level
   # come from each archive's installer icon, and sys: defaults to DH0:.
-  - url: http://au.aminet.net/util/libs/MMULib.lha
   - url: http://au.aminet.net/util/moni/xSysInfo.lha
 
   - url: http://au.aminet.net/driver/video/Picasso96.lha
