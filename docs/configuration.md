@@ -450,7 +450,7 @@ Each entry is one of:
 | Key | Meaning |
 |---|---|
 | `image` | An `.adf`/`.hdf`, or an Amiga path to one on a volume listed earlier (`"AmigaOS3.2CD:ADF/Install3.2.adf"`, copied to a temporary file). `part: DH0` picks an RDB partition. OFS, FFS and PFS3. |
-| `iso` | An ISO 9660 CD image (read-only). |
+| `iso` | An ISO 9660 CD image (read-only). Rock Ridge names are used when the CD has them, and the Amiga protection bits and comments some CDs carry (the AmigaOS 3.9 CD). |
 | `host` | A host directory, or a single file (a volume holding just it). `package: true` makes it the job's package, as the `host:` shorthand does; then `icon` names its installer icon. |
 | `url` | An LHA archive to download and extract (read-only), or a local `.lha` file. Options: `sha256`, `cache: false`, `icon` (the installer icon's path inside the archive). |
 

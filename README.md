@@ -123,6 +123,7 @@ and the tests expect your own copies in a `media/` folder in a clone of the proj
 | `media/AmigaOS3.2CD.iso` | the 3.2 CD: `examples/os32.yaml`, `a4000-32*.yaml` | `BUILDHDF_OS32_ISO` |
 | `media/workbench-322.hdf` | an installed 3.2.2 hardfile (`base:` steps, the pfs3aio driver) | `BUILDHDF_WB322_HDF` |
 | `media/AmigaOS-3.2.3.lha` | Hyperion's 3.2.3 update: `examples/include/os323.yaml` | `BUILDHDF_OS323_LHA` |
+| `media/AmigaOS39.iso` | the AmigaOS 3.9 CD: its Rock Ridge names and Amiga protection bits | `BUILDHDF_OS39_ISO` |
 
 ## Usage
 
