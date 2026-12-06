@@ -47,7 +47,8 @@ drawer icon so Workbench shows it (not below system assigns such as ``LIBS:``).
       before: VisualPrefs                     # case), or at the end without either;
       optional: false                         # true: no match appends them. Lines
                                               # already there aren't added again.
-    - run: 'C:Protect "Work:SomeTool/SomeTool" +e'   # an AmigaDOS command line
+    - run: 'C:Protect "Work:SomeTool/SomeTool" +e'   # an AmigaDOS command line; a return
+      failat: 10                  # code of failat (default 10, an error) or more fails the step
     - unsnapshot: "Work:"         # clear the icon positions in a drawer, so Workbench
       all: true                   # places them (no overlaps); all: also in its drawers.
                                   # An icon ("Work:SnoopDos.info") does just that one.
@@ -260,7 +261,13 @@ class ScriptWriter:
                   f"{1 if a.get('optional') else 0})")
 
     def run(self, a: dict):
-        self.emit(f"(run {q(a['run'])})")
+        """An AmigaDOS command line. A return code of failat or more fails the step:
+        10 (ERROR) by default, as in an AmigaDOS script, so warnings (5) don't."""
+        line = str(a["run"])
+        failat = a.get("failat", 10)
+        if isinstance(failat, bool) or not isinstance(failat, int) or failat < 1:
+            raise ActionError(f"run {line!r}: failat must be a whole number, 1 or more (got {failat!r})")
+        self.emit(f"(buildhdf-run {q(line)} {failat})")
 
     def unsnapshot(self, a: dict):
         """Workbench's Unsnapshot: the icons get no saved position, so Workbench

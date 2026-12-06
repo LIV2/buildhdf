@@ -648,7 +648,10 @@ def _with_execute_dir(it, fn):
 @builtin("run")
 def _run(it, nodes):
     a = it.args(nodes)
-    line = "".join(to_str(v) for v in a.pos)
+    return _run_line(it, a, "".join(to_str(v) for v in a.pos))
+
+
+def _run_line(it, a, line: str) -> int:
     if not _acting(it, a, f"run {line.strip()}"):
         return 0
     it.need_vfs()
@@ -659,6 +662,28 @@ def _run(it, nodes):
         raise it.dos_error(e)
     it.vars["@ioerr"] = 0
     return rc
+
+
+_ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
+@builtin("buildhdf-run")
+def _buildhdf_run(it, nodes):
+    """buildhdf's own, for the run: action (no Installer has it):
+    (buildhdf-run LINE FAILAT) runs LINE as (run) does; a return code of FAILAT
+    or more aborts, with the last lines the command (or a script it executed)
+    printed, which are otherwise only in the verbose log."""
+    a = it.args(nodes)
+    line = to_str(a.pos[0]) if a.pos else ""
+    failat = to_int(a.pos[1]) if len(a.pos) > 1 else 10
+    start = len(it.events)
+    rc = _run_line(it, a, line)
+    if rc < failat:
+        return rc
+    said = [s.strip() for k, t in it.events[start:] if k in ("output", "warning")
+            for s in _ANSI.sub("", t).splitlines() if s.strip()]
+    why = "; ".join(s[:200] for s in said[-2:])
+    raise ScriptAbort(f"{line.strip()}: failed, return code {rc}" + (f" ({why})" if why else ""))
 
 
 @builtin("execute")

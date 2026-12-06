@@ -717,3 +717,37 @@ def test_insert_action(tmp_path):
         run({"insert": "X", "into": "S:Startup-Sequence", "before": "a", "after": "b"})
     with pytest.raises(ValueError, match="not a valid regex"):
         run({"insert": "X", "into": "S:Startup-Sequence", "before": "("})
+
+
+def test_run_action_fails_the_step(tmp_path):
+    """run: fails the step on a return code of failat (default 10, an error) or
+    more, with what the command printed; a warning (5) passes unless failat: 5."""
+    from buildhdf.amigafs.adfs import AdfsBackend
+    from buildhdf.job import Job
+
+    hdf, target = _system(tmp_path)
+    b = AdfsBackend(str(hdf), part="DH0", read_only=False)
+    b.write(["S", "Fails"], b"MakeDir SYS:Work/Before\nExecute S:Missing\nMakeDir SYS:Work/After\n")
+    b.close()
+
+    def run(*actions):
+        return Job({"actions": list(actions), "settings": {"sys": "DH0:"}, "volume": target}, str(tmp_path)).run()[1]
+
+    res = run({"run": "Execute S:Installer"}, {"makedir": "SYS:Work/NotReached"})
+    assert res.status == "abort"
+    assert res.message == "Execute S:Installer: failed, return code 20 (Execute: System:S/Installer not found)"
+    res = run({"run": "Execute S:Fails"})
+    assert res.status == "abort" and "return code 20" in res.message
+    assert "S:Fails: 'Execute S:Missing' failed returncode 20" in res.message
+    assert run({"run": "Execute S:Installer", "failat": 21}).status == "ok"
+    assert run({"run": "Delete SYS:Nothing"}).status == "ok"  # 5, a warning
+    res = run({"run": "Delete SYS:Nothing", "failat": 5})
+    assert res.status == "abort" and "return code 5 (SYS:Nothing: object not found)" in res.message
+    with pytest.raises(ValueError, match="failat must be a whole number"):
+        run({"run": "Echo x", "failat": "high"})
+    b = AdfsBackend(str(hdf), part="DH0")
+    try:
+        assert b.stat(["Work", "Before"]) is not None and b.stat(["Work", "After"]) is None
+        assert b.stat(["Work", "NotReached"]) is None
+    finally:
+        b.close()

@@ -536,7 +536,7 @@ names, which must match exactly one drawer.
 | `tooltype: ICON` | `set` (`{KEY: value}`; `null` removes), `default-tool`, `stack` | Edits an icon. |
 | `textfile: PATH` | `text` | Writes a text file. |
 | `insert: LINES` | `into` (required), `before` or `after`, `optional` | Inserts a line, or a list of lines, into an existing text file, before or after the first line that matches a regex (case-insensitive); with neither, at the end. A line that matches nothing fails the step, unless `optional: true` (then the lines go at the end). When every line is already in the file, nothing changes, so rebuilding onto an image doesn't add them twice. For lines whose place matters, such as `S:Startup-Sequence`; `startup:` always appends a section to `S:User-Startup`. |
-| `run: LINE` | none | Runs an AmigaDOS command line. |
+| `run: LINE` | `failat` | Runs an AmigaDOS command line. A return code of `failat` or more fails the step: 10 by default, as in an AmigaDOS script, so a warning (5, e.g. `Search` finding nothing) doesn't. A higher `failat` lets more through (`failat: 21`: everything up to AmigaDOS's FAIL, 20); `failat: 5` fails on warnings too. |
 | `unsnapshot: DRAWER` | `all` | Clears the saved positions of the icons in a drawer, so Workbench places them; `all: true` includes its drawers, all the way down. An icon path (`Work:X.info`) does just that icon. `disk.info` is left alone. |
 
 ### Build file
