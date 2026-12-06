@@ -144,6 +144,7 @@ class Interpreter:
         self._asked: dict[tuple, int] = {}  # repeated identical questions (loop guard)
         self.residents: dict[str, str] = {}  # Resident command name -> file
         self.local_vars: dict[str, str] = {}  # Shell local variables (Set/Get)
+        self.dos_scripts: list = []  # AmigaDOS scripts running, outermost first (Execute nests)
 
         if user_level is None:
             user_level = int(settings.get("user-level", 0))

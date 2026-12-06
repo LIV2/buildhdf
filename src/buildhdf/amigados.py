@@ -490,50 +490,156 @@ def _expand_wild(ctx, path) -> list[str]:
     return [tackon(d, e.name) for e in entries if patterns.match(name, e.name)]
 
 
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def protection_string(bits: int) -> str:
+    """HSPARWED as List shows it ("----rwed"): RWED are allowed when their bit is clear."""
+    hspa = "".join(c if bits & (1 << b) else "-" for c, b in (("h", 7), ("s", 6), ("p", 5), ("a", 4)))
+    rwed = "".join("-" if bits & (1 << b) else c for c, b in (("r", 3), ("w", 2), ("e", 1), ("d", 0)))
+    return hspa + rwed
+
+
 def cmd_list(ctx, cl):
-    """List with PAT, ALL, FILES, DIRS and LFORMAT (%p path, %n name, %s/%l size, %%)."""
-    from .builtins_core import tackon
+    """List DIR/M with PAT, SUB, ALL, FILES, DIRS, TO and LFORMAT; the switches that
+    only change the columns (NOHEAD, NODATES, ...) are accepted.
 
-    pos, sw, kv = _keywords(cl.args, switches=("ALL", "FILES", "DIRS", "QUICK", "NOHEAD"), keys=("PAT", "LFORMAT"))
-    pat = kv.get("PAT", "#?")
+    A pattern in a path's last part filters that directory ("SYS:System/#?.info"),
+    and a file is listed by itself. LFORMAT: %N name, %P the path as given, %F the
+    full path (with the volume name), %S the name (of two, the first is the path),
+    %L size, %B blocks, %A protection, %C comment, %E extension, %M the name
+    without it, %D date, %T time, %K key (0), %% a percent sign."""
+    import time
+
+    from .builtins_core import fileonly, pathonly, tackon
+
+    pos, sw, kv = _keywords(
+        cl.args,
+        switches=("ALL", "FILES", "DIRS", "QUICK", "NOHEAD", "NODATES", "DATES", "NOPROT", "BLOCK", "SHORT", "KEYS"),
+        keys=("PAT", "SUB", "LFORMAT", "TO"),
+    )
     lformat = kv.get("LFORMAT")
-    roots = pos or [ctx.cwd]
+    two_s = lformat is not None and lformat.lower().count("%s") >= 2
+    sub = kv.get("SUB", "").lower()
 
-    def fmt(path_prefix, e):
+    def fmt(prefix, full, e):
         if lformat is None:
             return f"{e.name:<24} {'Dir' if e.is_dir else e.size}\n"
-        out = []
-        i = 0
+        t = time.localtime(e.date)
+        stem, dot, ext = e.name.rpartition(".")
+        if not dot:
+            stem, ext = e.name, ""
+        subs = {
+            "n": e.name, "p": prefix, "f": full, "l": str(e.size), "b": str((e.size + 511) // 512),
+            "a": protection_string(e.protect), "c": e.comment, "e": ext, "m": stem, "k": "0", "%": "%",
+            "d": f"{t.tm_mday:02d}-{_MONTHS[t.tm_mon - 1]}-{t.tm_year % 100:02d}",
+            "t": f"{t.tm_hour:02d}:{t.tm_min:02d}:{t.tm_sec:02d}",
+        }
+        out, i, seen_s = [], 0, 0
         while i < len(lformat):
             c = lformat[i]
             if c == "%" and i + 1 < len(lformat):
                 k = lformat[i + 1].lower()
-                out.append({"p": path_prefix, "n": e.name, "s": str(e.size), "l": str(e.size), "%": "%"}.get(k, "%" + lformat[i + 1]))
+                if k == "s":
+                    out.append(prefix if two_s and seen_s == 0 else e.name)
+                    seen_s += 1
+                else:
+                    out.append(subs.get(k, "%" + lformat[i + 1]))
                 i += 2
             else:
                 out.append(c)
                 i += 1
         return "".join(out) + "\n"
 
-    def walk(d):
+    def prefixes(d):
+        """The directory as given and in full, each ending in ':' or '/' ("" for the
+        current directory when no path was given)."""
+        prefix = d if not d or d.endswith((":", "/")) else d + "/"
         try:
-            entries = ctx.vfs.listdir(d, ctx.cwd)
+            full = ctx.vfs.expand(d or ctx.cwd, ctx.cwd)
+        except AmigaFSError:
+            full = prefix
+        return prefix, full if full.endswith((":", "/")) else full + "/"
+
+    def wanted(pat, e):
+        return (
+            patterns.match(pat, e.name)
+            and sub in e.name.lower()
+            and not ("FILES" in sw and e.is_dir)
+            and not ("DIRS" in sw and not e.is_dir)
+        )
+
+    def walk(d, pat):
+        try:
+            entries = ctx.vfs.listdir(d, ctx.cwd) if d else ctx.vfs.listdir(ctx.cwd)
         except AmigaFSError:
             return False
-        prefix = d if d.endswith((":", "/")) else d + "/"
+        prefix, full = prefixes(d)
         for e in entries:
-            if patterns.match(pat, e.name) and not ("FILES" in sw and e.is_dir) and not ("DIRS" in sw and not e.is_dir):
-                ctx.print(fmt(prefix, e))
+            if wanted(pat, e):
+                ctx.print(fmt(prefix, full, e))
             if e.is_dir and "ALL" in sw:
-                walk(tackon(d, e.name))
+                walk(tackon(d, e.name), pat)
         return True
 
     rc = RETURN_OK
-    for r in roots:
-        if not walk(r):
+    for r in pos or [ctx.cwd]:
+        name = fileonly(r)
+        if patterns.is_wild(name):
+            ok = walk(pathonly(r), name)
+        else:
+            e = ctx.vfs.stat(r, ctx.cwd)
+            if e is not None and not e.is_dir:
+                ctx.print(fmt(*prefixes(pathonly(r)), e))
+                continue
+            ok = walk(r, kv.get("PAT", "#?"))
+        if not ok:
             ctx.print(f"{r}: object not found\n")
             rc = RETURN_WARN
+    if "TO" in kv:
+        ctx.it.fs_write(kv["TO"], "".join(ctx.out).encode("latin-1", "replace"))
+        ctx.out.clear()
     return rc
+
+
+def cmd_assign(ctx, cl):
+    """Assign NAME: [TARGET ...] with ADD, REMOVE, DEFER, PATH, EXISTS. Done here
+    because an Assign run under vamos ends with that process: here later commands,
+    vamos ones included, see it. "" is the current directory. Listing the assigns
+    is left to the real command (vamos is given buildhdf's)."""
+    pos, sw, _ = _keywords(
+        cl.args, switches=("LIST", "EXISTS", "DISMOUNT", "DEFER", "PATH", "ADD", "REMOVE", "VOLS", "DIRS", "DEVICES")
+    )
+    if not pos or not pos[0].endswith(":") or sw & {"LIST", "VOLS", "DIRS", "DEVICES"}:
+        return NOT_HERE
+    vfs, name, targets = ctx.vfs, pos[0][:-1], pos[1:]
+    if "EXISTS" in sw:
+        return RETURN_OK if vfs.exists(pos[0], ctx.cwd) else RETURN_WARN
+    if "DISMOUNT" in sw:
+        ctx.it.emit("action", f"assign {name}: DISMOUNT (ignored)")
+        return RETURN_OK
+    resolved = []
+    for t in targets:
+        path = t or ctx.cwd
+        if not sw & {"DEFER", "PATH", "REMOVE"} and vfs.exists(path, ctx.cwd) != 2:
+            ctx.print(f"Can't find {t}\n" if not vfs.exists(path, ctx.cwd) else f"{t} is not a directory\n")
+            return RETURN_ERROR
+        try:
+            resolved.append(vfs.expand(path, ctx.cwd))
+        except AmigaFSError:
+            if "REMOVE" not in sw:
+                ctx.print(f"Can't find {t}\n")
+                return RETURN_ERROR
+    key = name.lower()
+    if "REMOVE" in sw or not targets:
+        drop = {r.lower() for r in resolved}
+        left = [t for t in vfs.assigns.get(key, []) if t.lower() not in drop] if drop else []
+        vfs.assign(name, left or None)
+        ctx.it.emit("action", f"assign {name}: {' '.join(left) if left else 'removed'}")
+        return RETURN_OK
+    vfs.assign(name, resolved, add="ADD" in sw)
+    ctx.it.emit("action", f"assign {name}: {' '.join(vfs.assigns[key])}")
+    return RETURN_OK
 
 
 def cmd_makedir(ctx, cl):
@@ -711,7 +817,7 @@ def cmd_execute(ctx, cl):
         ctx.print("Execute: required argument missing\n")
         return RETURN_FAIL
     try:
-        return execute_script(ctx.it, cl.args[0], cl.args[1:])
+        return execute_script(ctx.it, cl.args[0], cl.args[1:], nested=True)
     except AmigaFSError as e:
         ctx.print(f"Execute: {e.msg}\n")
         return RETURN_FAIL
@@ -748,6 +854,7 @@ INTERNAL = {
     # file commands done natively (faster, and avoids vamos 0.10.0 bugs)
     "delete": cmd_delete,
     "list": cmd_list,
+    "assign": cmd_assign,  # an Assign run under vamos would end with that process
     "makedir": cmd_makedir,
     "echo": cmd_echo,
     "setenv": cmd_setenv,
@@ -1101,6 +1208,21 @@ class ScriptRunner:
         # anything else starting with "." is a comment
 
 
-def execute_script(it, path: str, args: list[str]) -> int:
+def execute_script(it, path: str, args: list[str], nested: bool = False) -> int:
+    """Run an AmigaDOS script. nested: by the Execute command. From a running
+    script, AmigaDOS joins the new script and the rest of the running one into
+    one command sequence, so its FailAt level carries in and back out (MagicWB
+    sets "FailAt 21" before "Execute ram:MWB" so that one icon can fail)."""
     text = it.vfs.read(path, it.cwd).decode("latin-1")
-    return ScriptRunner(it, text, args, path).run()
+    stack = it.dos_scripts
+    parent = stack[-1] if nested and stack else None
+    runner = ScriptRunner(it, text, args, path)
+    if parent is not None:
+        runner.failat = parent.failat
+    stack.append(runner)
+    try:
+        return runner.run()
+    finally:
+        stack.pop()
+        if parent is not None:
+            parent.failat = runner.failat

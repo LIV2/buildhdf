@@ -196,6 +196,67 @@ def test_run_internal_commands_and_redirection():
     assert vfs.exists("Work:Prefs") == 0
 
 
+def test_assign_command_is_kept():
+    """An Assign in a script changes buildhdf's assigns, so later commands (vamos
+    ones too) see it: under vamos it would end with that process (MagicWB's
+    'Assign Magic: ""' then 'Magic:Programs/IconUpdate')."""
+    vfs = make_env()
+    vfs.write("T:s", b'Assign Magic: ""\nAssign Both: Src:C\nAssign Both: Src:Prefs ADD\n'
+                     b"Assign Gone: Src:\nAssign Gone:\n")
+    it, res, _ = run("""
+        (set a (run "Execute T:s"))
+        (set b (run "Assign Magic: EXISTS"))
+        (set c (run "Assign Nope: EXISTS"))
+        (set d (run "Assign Nope: Src:Missing"))
+        (set e (exists "Magic:C/Dir"))
+        (run "Assign Both: Src:C REMOVE")
+    """, vfs)
+    assert res.status == "ok", res.message
+    assert (it.vars["a"], it.vars["b"], it.vars["c"], it.vars["d"], it.vars["e"]) == (0, 0, 5, 10, 1)
+    assert vfs.assigns["magic"] == ["Src:"]  # "" is the current directory
+    assert vfs.assigns["both"] == ["Src:Prefs"]
+    assert "gone" not in vfs.assigns and "nope" not in vfs.assigns
+
+
+def test_list_patterns_files_and_lformat():
+    """A pattern in the path, a single file, %S%S (path then name), %F (the full
+    path) and the other LFORMAT codes; NODATES is a switch, not a path."""
+    vfs = make_env()
+    vfs.assign("Prf", "Src:Prefs")
+    it, res, _ = run("""
+        (run "List >T:a Src:Prefs/#?.info LFORMAT \\"IU %n *\\"%s%s*\\"\\"")
+        (run "List >T:b Src:Prefs/Printer NOHEAD NODATES")
+        (run "List >T:c Prf: LFORMAT %p%n|%f%n PAT=S#?")
+        (run "List Src:Prefs/Pr#? LFORMAT \\"%a %l %m %e %s\\" TO T:d")
+    """, vfs)
+    assert res.status == "ok", res.message
+    assert vfs.read("T:a") == b'IU Printer.info "Src:Prefs/Printer.info"\n'
+    assert vfs.read("T:b").split() == [b"Printer", b"1"]
+    assert vfs.read("T:c") == b"Prf:Serial|Src:Prefs/Serial\n"
+    assert sorted(vfs.read("T:d").decode().splitlines()) == ["----rwed 1 Printer  Printer", "----rwed 2 Printer info Printer.info"]
+
+
+def test_execute_from_a_script_shares_failat():
+    """Execute from a script joins the two into one command sequence: the FailAt
+    level carries in (MagicWB: "FailAt 21", then "Execute ram:MWB", whose lines
+    may fail) and back out."""
+    vfs = make_env()
+    vfs.write("T:inner", b"Assign Bad: Work:Missing\nMakeDir Work:AfterFailure\n")
+    vfs.write("T:outer", b"FailAt 21\nExecute T:inner\nMakeDir Work:Outer\n")
+    vfs.write("T:strict", b"Execute T:inner\nMakeDir Work:NotReached\n")
+    vfs.write("T:setfa", b"FailAt 21\n")
+    vfs.write("T:back", b"Execute T:setfa\nAssign Bad: Work:Missing\nMakeDir Work:Carried\n")
+    it, res, _ = run("""
+        (set a (run "Execute T:outer"))
+        (set b (run "Execute T:strict"))
+        (set c (run "Execute T:back"))
+    """, vfs)
+    assert res.status == "ok", res.message
+    assert vfs.exists("Work:AfterFailure") == 2 and vfs.exists("Work:Outer") == 2 and it.vars["a"] == 0
+    assert vfs.exists("Work:NotReached") == 0 and it.vars["b"] == 10
+    assert vfs.exists("Work:Carried") == 2 and it.vars["c"] == 0
+
+
 def test_execute_runs_lines_and_skips_unknown():
     vfs = make_env()
     vfs.write("T:script", b"; comment\nMakeDir Work:FromScript\nUpdateWBFiles\n")

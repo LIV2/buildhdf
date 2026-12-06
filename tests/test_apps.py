@@ -124,7 +124,61 @@ def test_launcher_additions_whatever_the_version(monkeypatch):
         monkeypatch.setattr(vamos_launcher, "needs_patches", lambda: needed)
         assert vamos_launcher.main([]) == 0
         assert "_patch_global_vars" in applied and "_patch_device_images" in applied
+        assert "_patch_icon_files" in applied and "_patch_double_colon" in applied
         assert ("_patch_same_lock" in applied) is needed
+
+
+def test_launcher_double_colon_is_the_volume_root():
+    """C:Edit's work file is "<volume>:" + ":T/E00-WK1"; in AmigaDOS a colon after
+    the volume's is its root."""
+    pytest.importorskip("machine68k")
+    from buildhdf import vamos_launcher
+
+    vamos_launcher._patch_double_colon()
+    from amitools.vamos.path.amipath import AmiPath
+
+    assert str(AmiPath("Workbench::T/E00-WK1")) == "Workbench:T/E00-WK1"
+    assert str(AmiPath("::T")) == ":T"
+    assert str(AmiPath("a:b/c")) == "a:b/c" and str(AmiPath("")) == ""
+
+
+MAGICWB = Path(os.environ.get("BUILDHDF_MAGICWB_DIR", Path(__file__).resolve().parent.parent / "media" / "MagicWB"))
+
+
+def test_icon_library_on_an_image(tmp_path):
+    """MagicWB's IconUpdate (icon.library GetDiskObject/PutDiskObject) changes an
+    icon on a disk image: vamos's icon.library used host paths, which a volume on
+    an image doesn't have ("ToFile: ... does not exist")."""
+    if not (MAGICWB / "Programs" / "IconUpdate").exists():
+        pytest.skip(f"{MAGICWB} not found (set BUILDHDF_MAGICWB_DIR)")
+    from buildhdf.amigafs import VFS, HostDirBackend, RamBackend
+    from buildhdf.amigafs.adfs import AdfsBackend
+    from buildhdf.vamos import VamosRunner, find_vamos
+
+    exe = find_vamos()
+    if exe is None:
+        pytest.skip("vamos not available")
+    work = tmp_path / "work.hdf"
+    make_rdb(work, "4Mi", "Work")
+    before = (MAGICWB / "XEN-Icons" / "Prefs.info").read_bytes()
+    vfs = VFS()
+    vfs.mount(RamBackend(), "RAM").mkdir(["T"])
+    vfs.mount(AdfsBackend(str(work), part="DH0", read_only=False), "DH0").write(["Target.info"], before)
+    vfs.mount(HostDirBackend(str(MAGICWB), "MagicWB", read_only=True))
+    vfs.assign("C", "RAM:")
+    it = Interpreter(parse('(set rc (run "MagicWB:Programs/IconUpdate tsd XEN-Icons/System/FixFonts.info Work:Target"))'),
+                     vfs=vfs, cwd="MagicWB:")
+    runner = VamosRunner(exe)
+    it.external_runner = runner
+    try:
+        res = it.run()
+    finally:
+        runner.close()
+    assert res.status == "ok", res.message
+    assert it.vars["rc"] == 0, [t for k, t in it.events if k in ("output", "vamos")]
+    after = vfs.read("Work:Target.info")
+    assert after != before and after[:2] == b"\xe3\x10"  # rewritten, still an icon
+    vfs.close()
 
 
 WB322 =Path(os.environ.get("BUILDHDF_WB322_HDF", Path(__file__).resolve().parent.parent / "media" / "workbench-322.hdf"))

@@ -29,6 +29,13 @@ Whatever the version:
   back to it.
 - vamos opens a ``-V`` source as an image only when it is a regular file; a
   disk (``target: disk:``) is a device, so devices count too.
+- vamos's icon.library (0.10.1) reads and writes ``.info`` files through their
+  host path, which a volume on an image doesn't have: every icon there was
+  "not found" (MagicWB's IconUpdate). They go through the volume's DOS handler
+  instead, as ``Open()`` does.
+- A colon right after the volume's (``Workbench::T/x``) is that volume's root,
+  as in AmigaDOS. C:Edit names its work file that way ("Can't open
+  Workbench::T/E00-WK1").
 """
 
 from __future__ import annotations
@@ -229,7 +236,7 @@ def apply_patches():
 
 def apply_additions():
     """What buildhdf needs and vamos does not do; for every version."""
-    _apply((_patch_global_vars, _patch_device_images))
+    _apply((_patch_global_vars, _patch_device_images, _patch_icon_files, _patch_double_colon))
 
 
 def _patch_device_images():
@@ -251,6 +258,93 @@ def _patch_device_images():
         return stat.S_ISBLK(mode) or stat.S_ISCHR(mode)
 
     HostFileSystem.is_file = is_file_or_disk
+
+
+def _patch_icon_files():
+    """GetDiskObject, PutDiskObject and DeleteDiskObject (and the calls built on
+    them) through the DOS handler of the icon's volume, not its host path."""
+    import struct
+
+    from amitools.vamos.lib.IconLibrary import IconLibrary as Icon
+
+    if not all(hasattr(Icon, n) for n in ("_path", "_import", "_export", "_error")):
+        return
+
+    def open_info(ctx, name, f_mode):
+        dos = ctx.dos_lib
+        return dos.file_mgr.open(dos.get_current_dir(ctx), ctx.mem.r_cstr(name) + ".info", f_mode)
+
+    def read_info(ctx, name):
+        fh = open_info(ctx, name, "rb")
+        if fh is None:
+            return None
+        chunks = []
+        try:
+            while True:
+                data = fh.read(65536)
+                if data == -1:
+                    return None
+                if not data:
+                    return b"".join(chunks)
+                chunks.append(bytes(data))
+        finally:
+            ctx.dos_lib.file_mgr.close(fh)
+
+    def get_disk_object(self, ctx, name):
+        if not name:
+            return 0
+        raw = read_info(ctx, name)
+        if raw is None:
+            return self._error(ctx, 205)  # ERROR_OBJECT_NOT_FOUND
+        try:
+            return self._import(ctx, raw)
+        except MemoryError:
+            return self._error(ctx, 103)  # ERROR_NO_FREE_STORE
+        except (ValueError, IndexError, struct.error):
+            return self._error(ctx, 212)  # ERROR_OBJECT_WRONG_TYPE
+
+    def put_disk_object(self, ctx, name, obj):
+        if not name or not obj:
+            return 0
+        try:
+            data = self._export(ctx, obj)
+        except ValueError:
+            return self._error(ctx, 212)
+        fh = open_info(ctx, name, "wb")
+        if fh is None:
+            return self._error(ctx, 205)
+        try:
+            written = fh.write(data)
+        finally:
+            ctx.dos_lib.file_mgr.close(fh)
+        return 1 if written == len(data) else self._error(ctx, 221)  # ERROR_DISK_FULL
+
+    def delete_disk_object(self, ctx, name):
+        if not name:
+            return self._error(ctx, 205)
+        dos = ctx.dos_lib
+        code = dos.file_mgr.delete(dos.get_current_dir(ctx), ctx.mem.r_cstr(name) + ".info")
+        return 1 if code == 0 else self._error(ctx, code)
+
+    Icon.GetDiskObject = get_disk_object
+    Icon.PutDiskObject = put_disk_object
+    Icon.DeleteDiskObject = delete_disk_object
+
+
+def _patch_double_colon():
+    """"vol::a/b" is "vol:a/b": after the volume, ':' means its root, which it is."""
+    from amitools.vamos.path.amipath import AmiPath
+
+    init = AmiPath.__init__
+
+    def init_root(self, pstr=""):
+        if isinstance(pstr, str):
+            pos = pstr.find(":")
+            while pos >= 0 and pstr[pos + 1 : pos + 2] == ":":
+                pstr = pstr[: pos + 1] + pstr[pos + 2 :]
+        init(self, pstr)
+
+    AmiPath.__init__ = init_root
 
 
 def main(argv=None) -> int:
