@@ -45,3 +45,9 @@ step:
       install: []                   # e.g. [gb, d]
       active: usa                   # e.g. gb, written to input.prefs
       sources: ["Storage3.1:Keymaps", "Workbench3.1:Devs/Keymaps"]
+
+  - url: http://aminet.net/util/libs/MMULib.lha
+    settings:
+      user-level: 2
+    answer:
+      - {function: askoptions, prompt: 'Replace which processor', value: ['68020', '68030', '68040', '68060']}
