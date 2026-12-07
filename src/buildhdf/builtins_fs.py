@@ -717,7 +717,12 @@ def _tooltype(it, nodes):
     a = it.args(nodes)
     dest = _p(it, a.value("dest"))
     if not dest:
-        raise ScriptError(ERR_BADPARM, "tooltype needs (dest)")
+        # e.g. Janus 2.1: (foreach "SYS:PC" "#?.info" (tooltype (swapcolors))).
+        # Installer 1.12, which Janus ships and runs, does no dest check here:
+        # GetDiskObject fails and the statement does nothing. Installer 47.19
+        # (OS 3.2) rejects it ("Icon name string argument expected").
+        it.emit("warning", "tooltype without (dest): ignored")
+        return 0
     path = _icon_path(dest)
     vfs = it.need_vfs()
     e = vfs.stat(path, it.cwd)
