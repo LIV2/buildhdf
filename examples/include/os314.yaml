@@ -1,0 +1,54 @@
+# AmigaOS 3.1.4 on a new disk, from the seven floppies. Make it the build's first step:
+#   step:
+#     - include: include/os314.yaml
+#
+# Needs the 3.1.4 ADFs in media/adf/3.1.4:
+# The install runs as from the Install floppy in DF0:,
+# and the script asks for the other floppies by name; they are all mounted, so it
+# finds them.
+
+# 3.1.4 is installed in English with no printer drivers and no extra keymaps; for other
+# choices, copy this file and change answer: and keymaps:.
+
+step:
+  - name: AmigaOS 3.1.4
+    settings:
+      script: "Install3.1.4:Install/Install"
+      icon: "Install3.1.4:Install/English.info"
+      app-name: Workbench 3.1.4
+      sys: "Install3.1.4:"          # booted from the Install floppy
+      boot-dev: "DH0:"              # what C:GuessBootDev reports
+      language: english
+      user-level: 0                 # DEFUSER=NOVICE, as in the icon
+    volume:
+      - {image: ../../media/adf/3.1.4/Install3_1_4.adf, device: DF0}
+      - {image: ../../media/adf/3.1.4/Workbench3_1_4.adf}
+      - {image: ../../media/adf/3.1.4/Extras3_1_4.adf}
+      - {image: ../../media/adf/3.1.4/ModulesA2000_3.1.4.adf}
+      - {image: ../../media/adf/3.1.4/Fonts.adf}
+      - {image: ../../media/adf/3.1.4/Storage3_1_4.adf}
+      - {image: ../../media/adf/3.1.4/Locale.adf}
+    answer:
+      # The first question defaults to "Update Languages": answer it explicitly.
+      - {prompt: 'Select "Install Release', value: "Install Release 3.1.4"}
+      - {prompt: "Which languages", value: "English"}       # e.g. [English, Deutsch]
+      - {prompt: Which printer drivers, value: []}        # e.g. [HP Printers]
+      # Keymaps are chosen under keymaps: below, so the script's own question copies none.
+      - {prompt: Which keymaps, value: []}
+    # The Workbench floppy carries every keymap in Devs/Keymaps; only these are kept.
+    # US ("usa") is built into Kickstart and needs no file. Keymap files: cdn ch1 ch2
+    # d dk e f gb i n po s usa2
+    keymaps:
+      install: []                   # e.g. [gb, d]
+      active: usa                   # e.g. gb, written to input.prefs
+      sources: ["Storage3.1.4:Keymaps", "Workbench3.1.4:Devs/Keymaps"]
+  - name: GlowIcons
+    volume:
+      - {image: ../../media/adf/3.1.4/Storage3_1_4.adf}
+    actions:
+      - {copy: "Storage3.1.4:GlowIcons/#?", to: "DH0:", contents: true}
+  - url: http://aminet.net/util/libs/MMULib.lha
+    settings:
+      user-level: 2
+    answer:
+      - {function: askoptions, prompt: 'Replace which processor', value: ['68020', '68030', '68040', '68060']}
