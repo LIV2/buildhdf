@@ -442,6 +442,16 @@ def find_installer(root: str):
     return script, icon, tt
 
 
+def check_installer_icon(icon, name: str):
+    """A drawer's (or disk's) icon opens a window and starts no script: say so,
+    rather than reading the drawer as the script."""
+    from .icons import WB_DISK, WB_DRAWER, WB_GARBAGE
+
+    if icon.type in (WB_DISK, WB_DRAWER, WB_GARBAGE):
+        raise ValueError(f"installer icon {name} is a drawer's icon: give the icon of the installer "
+                         f"inside it, or the script's path")
+
+
 def settings_from_tooltypes(tt: dict) -> dict:
     """Installer tooltypes as job settings (APPNAME, MINUSER/DEFUSER)."""
     levels = {"NOVICE": 0, "AVERAGE": 1, "EXPERT": 2}

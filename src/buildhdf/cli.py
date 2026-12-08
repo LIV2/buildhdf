@@ -102,8 +102,13 @@ def _script_from_url(args) -> bytes:
             from .icons import Icon
 
             icon = args.icon if args.icon.lower().endswith(".info") else args.icon + ".info"
-            tt = fetch._tooltypes(Icon.parse(open(os.path.join(tmp, icon), "rb").read()))
+            parsed = Icon.parse(open(os.path.join(tmp, icon), "rb").read())
+            fetch.check_installer_icon(parsed, icon)
+            tt = fetch._tooltypes(parsed)
             path = os.path.join(tmp, os.path.dirname(icon), tt.get("SCRIPT") or os.path.basename(icon)[:-5])
+            if not os.path.isfile(path):
+                raise ValueError(f"installer icon {icon}: its script {os.path.relpath(path, tmp)} is not in "
+                                 f"the archive (default tool {parsed.default_tool}); give the script's path")
             print(f"# {args.url}: installer {os.path.relpath(path, tmp)} (icon {icon})", file=sys.stderr)
         else:
             hit = fetch.find_installer(tmp)

@@ -352,6 +352,50 @@ def test_installer_icon_can_be_chosen(server, tmp_path):
     assert cfg["volume"][0] == {"url": url, "icon": icon}
 
 
+def test_drawer_icon_is_not_an_installer(tmp_path, capsys):
+    """An icon naming a drawer's icon (ViNCEd's Install.info, the Install drawer)
+    says so, rather than reading the drawer as the script; so does an icon whose
+    script isn't there (ViNCEd's English.info starts CLICon, not Installer)."""
+    from buildhdf.amigafs import build_vfs
+    from buildhdf.cli import main
+    from buildhdf.icons import WB_PROJECT, Icon, build_drawer_icon
+    from buildhdf.job import Job
+
+    project = Icon.parse(build_drawer_icon())
+    project.head[48] = WB_PROJECT
+    project.default_tool = "/Extras/CLICon"
+    pkg = tmp_path / "Pkg.zip"
+    pkg.write_bytes(zip_archive([("Pkg/Install.info", build_drawer_icon()),
+                                 ("Pkg/Install/English.info", project.serialize()),
+                                 ("Pkg/Install/Install_Pkg", b"(exit (quiet))\n")]))
+    assert main(["questions", "--url", str(pkg), "--icon", "Pkg/Install.info"]) == 2
+    assert "Pkg/Install.info is a drawer's icon" in capsys.readouterr().err
+    assert main(["questions", "--url", str(pkg), "--icon", "Pkg/Install/English"]) == 2
+    assert "Pkg/Install/English is not in the archive (default tool /Extras/CLICon)" in capsys.readouterr().err
+    assert main(["questions", "--url", str(pkg), "Pkg/Install/Install_Pkg"]) == 0
+
+    job = Job({"volume": [{"url": str(pkg), "icon": "Pkg/Install"}]}, str(tmp_path))
+    vfs = build_vfs(job.config, str(tmp_path))
+    try:
+        with pytest.raises(ValueError, match="Pkg:Pkg/Install.info is a drawer's icon"):
+            job.find_installer(vfs)
+    finally:
+        vfs.close()
+
+
+def test_settings_script_inside_the_package(tmp_path):
+    """settings: script without a volume is a path inside the url:/host: package,
+    as settings: icon is (ViNCEd's Install_VNC, which no Installer icon starts)."""
+    from buildhdf.job import Job
+
+    pkg = tmp_path / "Pkg.zip"
+    pkg.write_bytes(zip_archive([("Pkg/Install/Install_Pkg", b'(exit (pathonly @icon) (quiet))\n')]))
+    it, result = Job({"url": str(pkg), "settings": {"script": "Pkg/Install/Install_Pkg"}}, str(tmp_path)).run()
+    assert result.status == "exit" and result.message == "Pkg:Pkg/Install", result.message
+    with pytest.raises(ValueError, match="no url: or host: package"):
+        Job({"settings": {"script": "Nowhere/Install"}}, str(tmp_path)).run()
+
+
 def _system(tmp_path):
     from test_apps import make_rdb
     from buildhdf.amigafs.adfs import AdfsBackend

@@ -320,6 +320,11 @@ class Icon:
     def position(self, xy):
         struct.pack_into(">II", self.head, _CURRENT_X, xy[0] & 0xFFFFFFFF, xy[1] & 0xFFFFFFFF)
 
+    @property
+    def type(self) -> int:
+        """WB_DISK, WB_DRAWER, WB_TOOL, WB_PROJECT or WB_GARBAGE."""
+        return self.head[_OFF_TYPE]
+
     def get_tooltype(self, name: str) -> str | None:
         for t in self.tooltypes or []:
             key, eq, value = t.partition("=")

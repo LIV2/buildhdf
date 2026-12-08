@@ -87,6 +87,7 @@ class Job:
             parsed = Icon.parse(vfs.read(icon))
         except (AmigaFSError, ValueError) as e:
             raise ValueError(f"installer icon {icon}: {getattr(e, 'msg', e)}") from None
+        fetch.check_installer_icon(parsed, icon)
         tt = fetch._tooltypes(parsed)
         for key, value in fetch.settings_from_tooltypes(tt).items():
             self.settings.setdefault(key, value)
@@ -159,6 +160,12 @@ class Job:
         if os.path.isfile(host):
             with open(host, "rb") as f:
                 return P.parse_bytes(f.read()), host
+        if ":" not in script:  # a path inside the url:/host: package, as settings: icon is
+            label, _ = self.package(vfs)
+            if not label:
+                raise ValueError(f"script {script}: no such host file, and the job has no url: or host: "
+                                 f"package; give an Amiga path (Volume:Drawer/Install)")
+            script = f"{label}:{script.lstrip('/')}"
         try:
             return P.parse_bytes(vfs.read(script)), script
         except AmigaFSError as e:

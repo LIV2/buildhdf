@@ -414,7 +414,7 @@ it installs the 3.2.3 Kickstart modules depends on the ROM (`system: kickstart:`
 
 | Key | Default | Meaning |
 |---|---|---|
-| `script` | the installer icon of the `url:` archive | The Installer script: an Amiga path or a host file. |
+| `script` | the installer icon of the `url:` archive | The Installer script: an Amiga path, a host file, or a path inside the step's `url:`/`host:` package (`ViNCEd/Install/Install_VNC`, for an archive whose installer no Installer icon starts). |
 | `icon` | the script's path + `.info` | `@icon`. With no `script`, this icon's `SCRIPT=` tooltype picks the script. An Amiga path (`Install3.2:Install/English.info`), or a path inside the step's `url:`/`host:` package (`MUI/Install-MUI`), the same as `icon:` beside `url:`. |
 | `cwd` | the icon's drawer | The current directory. |
 | `sys` | none (in builds: the first target partition) | The running system: assigns `SYS:`, and `C:`, `S:`, `L:`, `LIBS:`, `DEVS:`, `FONTS:`, `LOCALE:`, `ENVARC:`… wherever those drawers exist. |
