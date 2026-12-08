@@ -60,7 +60,7 @@ See `examples/a4000-32.yaml` for the full version, and `examples/` for the rest.
   `buildhdf questions` lists everything a script can ask and prints a starting
   `answer:` list.
 - **Many kinds of volume**: `.adf`/`.hdf` images (OFS, FFS, PFS3), ISO 9660 CDs, host
-  folders, LHA archives from a URL or disk, and `RAM:`. An image can live on another
+  folders, LHA and zip archives from a URL or disk, and `RAM:`. An image can live on another
   volume, such as an ADF on the CD.
 - **Packages without an installer**: copy drawers with their icons, add assigns and
   `User-Startup` sections, edit tooltypes, set protection bits, and unsnapshot icons so
@@ -102,7 +102,8 @@ the m68k programs that installers call.
 **LHA archives.** The `[lha]` extra installs `lhafile`, a Python LHA extractor.
 On Linux, install [Lhasa](https://fragglet.github.io/lhasa/) as well
 (`sudo apt install lhasa`). buildhdf tries it first and falls back to `lhafile` for
-the archives it can't extract. On macOS, nothing else is needed.
+the archives it can't extract. On macOS, nothing else is needed. Zip archives need
+nothing extra.
 
 **Other platforms.** vamos's m68k emulator (`machine68k`) comes ready-built for macOS
 and x86-64 Linux. Elsewhere, for example on ARM Linux, pip compiles it, which needs a C

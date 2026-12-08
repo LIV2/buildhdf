@@ -29,8 +29,8 @@ def build_vfs(config: dict, base_dir: str = ".") -> VFS:
     ``volume:`` entries: ``image`` (.adf/.hdf, optional ``part``), ``iso``
     (an ISO 9660 CD image, read-only), ``host`` (a directory, or a file: a volume
     holding just that file; ``package: true`` makes it the job's package, like a
-    url: archive, with an optional installer ``icon``) or ``url`` (an LHA
-    archive, downloaded and extracted: see fetch.py; optional ``sha256``,
+    url: archive, with an optional installer ``icon``) or ``url`` (an LHA or
+    zip archive, downloaded and extracted: see fetch.py; optional ``sha256``,
     ``cache: false``, ``icon`` = the installer icon's path inside the archive; the
     volume name defaults to the archive's name), plus optional
     ``name`` (default: the volume label), ``device`` (e.g. "DH0") and ``write``

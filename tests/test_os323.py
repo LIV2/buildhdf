@@ -71,7 +71,7 @@ def test_url_takes_a_local_archive(tmp_path):
     (tmp_path / "media" / "x.lha").write_bytes(lha1_with_drawers([("a/b", b"x")]))
     (tmp_path / "media" / "notes.txt").write_text("not an archive")
     assert fetch.archive("media/x.lha", str(tmp_path)) == str(tmp_path / "media" / "x.lha")
-    with pytest.raises(fetch.FetchError, match="not an LHA archive"):
+    with pytest.raises(fetch.FetchError, match="not an LHA or zip archive"):
         fetch.archive("media/notes.txt", str(tmp_path))
     with pytest.raises(fetch.FetchError, match="No such file"):
         fetch.archive("media/none.lha", str(tmp_path))

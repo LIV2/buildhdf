@@ -26,7 +26,7 @@ This page explains both, then lists every key in the [reference](#reference).
 ```sh
 buildhdf questions SCRIPT                      # every question the script can ask, no system needed
     --image FILE.adf|.hdf|.iso [--part DH0]    #   read SCRIPT from inside an image
-    --url URL [--icon PATH]                    #   download an LHA archive and use its installer
+    --url URL [--icon PATH]                    #   download an LHA or zip archive and use its installer
     --language deutsch                         #   use that language's strings
     --yaml                                     #   print an answer: list with the defaults
 buildhdf run -c JOB.yaml [SCRIPT]              # run (script from the job if omitted)
@@ -157,12 +157,13 @@ and write PFS3 through amitools; FFS and OFS (`DOS0`–`DOS7`) work as before.
 
 ## Packages from a URL
 
-A volume can be an LHA archive's URL: `{url: http://aminet.net/util/libs/MMULib.lha}`,
+A volume can be an LHA or zip archive's URL: `{url: http://aminet.net/util/libs/MMULib.lha}`,
 or an archive on your computer: `{url: ../media/AmigaOS-3.2.3.lha}` (relative to the
 file that names it; not copied to the cache).
 buildhdf downloads it (once, cached in `~/.cache/buildhdf/downloads`), checks that
-it really is an LHA archive (not an error page), extracts it into a temporary
-directory, and mounts it read-only under the archive's name. Optional: `sha256:`,
+it really is an LHA or zip archive (not an error page), extracts it into a temporary
+directory, and mounts it read-only under the archive's name (`Package.zip` becomes
+`Package:`). Optional: `sha256:`,
 `cache: false`, `name:`.
 
 Without `settings: script`, the archive's installer is found from its icons: the
@@ -202,6 +203,17 @@ archive's Latin-1 names as Japanese: `Catalogs/español` arrives misspelled and
 headers in what was extracted, and when one is missing or `lha` failed it uses the
 Python `lhafile` package instead (`pip install -e '.[lha]'`), or stops with an error
 if that isn't installed. On macOS, install `lhafile`.
+
+### Zip extraction
+
+Zip archives are told apart from LHA by their contents, not their names, and are
+extracted with Python's own `zipfile`, so nothing needs to be installed. Names
+without the zip's UTF-8 flag are read as UTF-8 when they are valid UTF-8, as
+CP437 when an MS-DOS or Windows program made the zip, and otherwise as Latin-1,
+which Amiga zip programs write. Files keep their dates, but not Amiga protection bits
+or comments. macOS's `__MACOSX` drawer and `.DS_Store` files are left out.
+Python can't extract the oldest compression methods (shrink, implode) or Deflate64,
+and buildhdf stops with an error that names the file.
 
 ## Packages from the host
 
@@ -452,7 +464,7 @@ Each entry is one of:
 | `image` | An `.adf`/`.hdf`, or an Amiga path to one on a volume listed earlier (`"AmigaOS3.2CD:ADF/Install3.2.adf"`, copied to a temporary file). `part: DH0` picks an RDB partition. OFS, FFS and PFS3. |
 | `iso` | An ISO 9660 CD image (read-only). Rock Ridge names are used when the CD has them, and the Amiga protection bits and comments some CDs carry (the AmigaOS 3.9 CD). |
 | `host` | A host directory, or a single file (a volume holding just it). `package: true` makes it the job's package, as the `host:` shorthand does; then `icon` names its installer icon. |
-| `url` | An LHA archive to download and extract (read-only), or a local `.lha` file. Options: `sha256`, `cache: false`, `icon` (the installer icon's path inside the archive). |
+| `url` | An LHA or zip archive to download and extract (read-only), or a local `.lha` or `.zip` file. Options: `sha256`, `cache: false`, `icon` (the installer icon's path inside the archive). |
 
 Options for all of them: `name` (the volume name; default: the volume label, or the
 archive's name), `device` (e.g. `DH0`), and `write: true` to allow changes (default:

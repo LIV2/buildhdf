@@ -1,8 +1,10 @@
-"""Download LHA archives and extract them, and find an archive's installer.
+"""Download LHA and zip archives and extract them, and find an archive's installer.
 
 A job or build volume ``{url: https://…/Package.lha}`` is downloaded (cached in
 ``~/.cache/buildhdf/downloads``), extracted into a temporary directory with Lhasa
-(the ``lha`` command), and mounted read-only. A step without ``settings: script``
+(the ``lha`` command), and mounted read-only. A zip archive (``Package.zip``; the
+contents decide, not the name) is extracted with Python's ``zipfile``: see
+``extract_zip``. A step without ``settings: script``
 then uses the archive's installer icon: the shallowest ``.info`` whose default tool
 is ``Installer``, its ``SCRIPT=`` tooltype (default: the icon's own name) and its
 ``APPNAME``/``MINUSER``/``DEFUSER`` tooltypes.
@@ -31,7 +33,9 @@ import re
 import shutil
 import struct
 import subprocess
+import time
 import urllib.request
+import zipfile
 
 USER_AGENT = "buildhdf/0.1"
 
@@ -52,9 +56,17 @@ def is_lha(data: bytes) -> bool:
     return len(data) > 7 and data[2:4] == b"-l" and data[6:7] == b"-"
 
 
+def is_zip(data: bytes) -> bool:
+    return data[:4] == b"PK\x03\x04"
+
+
+def is_archive(data: bytes) -> bool:
+    return is_lha(data) or is_zip(data)
+
+
 def download(url: str, use_cache: bool = True, sha256: str | None = None, timeout: int = 120, log=None) -> str:
     """Download ``url`` (once; later runs use the cache) and return the local file."""
-    name = os.path.basename(url.split("?", 1)[0]) or "download.lha"
+    name = os.path.basename(url.split("?", 1)[0]) or "download"
     key = hashlib.sha1(url.encode()).hexdigest()[:12]
     target = os.path.join(cache_dir(), f"{key}-{name}")
     if use_cache and os.path.isfile(target):
@@ -76,9 +88,9 @@ def download(url: str, use_cache: bool = True, sha256: str | None = None, timeou
                     log(f"download {url} failed ({e}), retrying")
         else:
             raise FetchError(f"cannot download {url}: {last}")
-        if not is_lha(data):
+        if not is_archive(data):
             hint = " (the server sent a web page, perhaps an error: try a mirror)" if data[:15].lower().lstrip().startswith((b"<!doctype", b"<html")) else ""
-            raise FetchError(f"{url} is not an LHA archive{hint}")
+            raise FetchError(f"{url} is not an LHA or zip archive{hint}")
         os.makedirs(cache_dir(), exist_ok=True)
         tmp = target + ".part"
         with open(tmp, "wb") as f:
@@ -104,8 +116,8 @@ def archive(url: str, base_dir: str = ".", use_cache: bool = True, sha256: str |
             data = f.read()
     except OSError as e:
         raise FetchError(f"{url}: {e.strerror}") from None
-    if not is_lha(data):
-        raise FetchError(f"{url} is not an LHA archive")
+    if not is_archive(data):
+        raise FetchError(f"{url} is not an LHA or zip archive")
     if sha256 and hashlib.sha256(data).hexdigest().lower() != sha256.lower():
         raise FetchError(f"{url}: SHA-256 mismatch")
     return path
@@ -271,7 +283,14 @@ def display_name(archive: str) -> str:
 
 
 def extract(archive: str, dest: str, log=None) -> str:
-    """Extract an LHA archive into ``dest`` and return it."""
+    """Extract an LHA or zip archive into ``dest`` and return it."""
+    with open(archive, "rb") as f:
+        if is_zip(f.read(4)):
+            return extract_zip(archive, dest)
+    return extract_lha(archive, dest, log)
+
+
+def extract_lha(archive: str, dest: str, log=None) -> str:
     os.makedirs(dest, exist_ok=True)
     entries = lha_entries(open(archive, "rb").read())
     named_files = sum(1 for name, is_dir in entries if name and not is_dir and not name.endswith("/"))
@@ -312,6 +331,68 @@ def extract(archive: str, dest: str, log=None) -> str:
     n = _extract_lhafile(archive, dest, log)
     if log:
         log(f"{display_name(archive)}: extracted {n} files with lhafile" + (f" ({why})" if why else ""))
+    return dest
+
+
+# ------------------------------------------------------------------- zip
+
+# what macOS adds when it zips a folder: Finder data, never Amiga files
+_MAC_JUNK = ("__MACOSX", ".DS_Store")
+
+
+def zip_name(info: zipfile.ZipInfo) -> str:
+    """An entry's name, with "/" separators. Without the UTF-8 flag a name is raw
+    bytes, which ``zipfile`` reads as CP437: right for MS-DOS and Windows zips, but
+    Amiga zips write Latin-1 ("Catalogs/español"), and Unix zips the system's
+    encoding, which is UTF-8 now. A name that is valid UTF-8 is taken as UTF-8."""
+    name = info.orig_filename
+    if not info.flag_bits & 0x800:
+        raw = name.encode("cp437")
+        try:
+            name = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            if info.create_system != 0:  # 0: MS-DOS (and Windows)
+                name = raw.decode("latin-1")
+    return name.split("\0", 1)[0].replace("\\", "/")
+
+
+def extract_zip(archive: str, dest: str) -> str:
+    """Extract a zip archive into ``dest``, with the entries' dates. macOS's
+    ``__MACOSX`` drawer and ``.DS_Store`` files are left out: a drawer copied with
+    ``to:`` would take them along. Amiga protection bits and comments aren't kept
+    (a host directory has none)."""
+    name = display_name(archive)
+    try:
+        zf = zipfile.ZipFile(archive)
+    except (zipfile.BadZipFile, OSError) as e:
+        raise FetchError(f"{name}: {e}") from None
+    with zf:
+        entries = [(zip_name(info), info) for info in zf.infolist()]
+        for path, _ in entries:  # all of them before writing anything
+            parts = path.split("/")
+            if path.startswith("/") or ".." in parts or ":" in parts[0]:  # also C:/x
+                raise FetchError(f"{archive}: unsafe path {path!r} in the archive")
+        os.makedirs(dest, exist_ok=True)
+        for path, info in entries:
+            parts = [p for p in path.split("/") if p not in ("", ".")]
+            if not parts or parts[0] in _MAC_JUNK or parts[-1] in _MAC_JUNK:
+                continue
+            target = os.path.join(dest, *parts)
+            if path.endswith("/"):
+                os.makedirs(target, exist_ok=True)
+                continue
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            try:
+                with zf.open(info) as src, open(target, "wb") as out:
+                    shutil.copyfileobj(src, out)
+            except (NotImplementedError, RuntimeError, zipfile.BadZipFile) as e:
+                # an old method (implode, shrink), Deflate64, a password, a bad CRC
+                raise FetchError(f"{name}: cannot extract {path}: {e}") from None
+            try:
+                t = time.mktime(info.date_time + (0, 0, -1))  # local time, as on the Amiga
+                os.utime(target, (t, t))
+            except (OverflowError, ValueError):
+                pass
     return dest
 
 

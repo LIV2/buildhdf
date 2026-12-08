@@ -1,12 +1,15 @@
-"""url: volumes: download (served locally), LHA extraction, installer detection."""
+"""url: volumes: download (served locally), LHA and zip extraction, installer detection."""
 
 import functools
 import http.server
+import io
 import os
 import shutil
 import struct
 import sys
 import threading
+import time
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -42,6 +45,35 @@ def lha_archive(files) -> bytes:
                 + name + struct.pack("<H", _crc16(data)) + b"A" + b"\0\0")
         out += bytes([len(body), sum(body) & 0xFF]) + body + data
     return out + b"\0"
+
+
+class _RawName(zipfile.ZipInfo):
+    """A name written as it is given, as bytes, without the UTF-8 flag (zipfile
+    itself writes every non-ASCII name as flagged UTF-8)."""
+
+    raw = b""
+
+    def _encodeFilenameFlags(self):
+        return self.raw, self.flag_bits
+
+
+def zip_archive(files, encoding="latin-1", create_system=1) -> bytes:
+    """A zip archive of [(name, bytes)]; a name ending in / is a drawer. Names are
+    encoded with ``encoding`` and not flagged as UTF-8, as Amiga zip writes them
+    (Latin-1, made on an Amiga: ``create_system`` 1); encoding None lets zipfile
+    flag them as UTF-8."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, data in files:
+            if encoding is None:
+                info = zipfile.ZipInfo(name, date_time=(1996, 5, 4, 12, 30, 0))
+            else:
+                info = _RawName(name, date_time=(1996, 5, 4, 12, 30, 0))
+                info.raw = name.encode(encoding)
+            info.create_system = create_system
+            info.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(info, data)
+    return buf.getvalue()
 
 
 @pytest.fixture
@@ -167,6 +199,75 @@ def test_missing_names(tmp_path):
     assert fetch._missing(str(tmp_path), entries) == ["Catalogs/español", utf8]
     (tmp_path / "Catalogs" / "dansk-æ").mkdir()  # Lhasa keeps a UTF-8 name as it is
     assert fetch._missing(str(tmp_path), entries) == ["Catalogs/español"]
+
+
+def test_zip_extract(tmp_path):
+    data = zip_archive([
+        ("Tool/", b""),
+        ("Tool/Install", b"script"),
+        ("Tool\\Docs\\Readme", b"readme"),  # a Windows zip program's separators
+        ("Catalogs/español/x.catalog", b"es"),  # Latin-1, as Amiga zip writes it
+        ("Catalogs/dansk-æ".encode().decode("latin-1") + "/x.catalog", b"da"),  # UTF-8, unflagged
+        ("Empty/", b""),
+        ("__MACOSX/Tool/._Install", b"finder"),
+        ("Tool/.DS_Store", b"finder"),
+    ])
+    archive = tmp_path / "Tool.zip"
+    archive.write_bytes(data)
+    dest = Path(fetch.extract(str(archive), str(tmp_path / "x")))
+    assert (dest / "Tool" / "Install").read_bytes() == b"script"
+    assert (dest / "Tool" / "Docs" / "Readme").read_bytes() == b"readme"
+    assert (dest / "Catalogs" / "español" / "x.catalog").read_bytes() == b"es"
+    assert (dest / "Catalogs" / "dansk-æ" / "x.catalog").read_bytes() == b"da"
+    assert (dest / "Empty").is_dir()
+    assert not (dest / "__MACOSX").exists() and not (dest / "Tool" / ".DS_Store").exists()
+    assert os.path.getmtime(dest / "Tool" / "Install") == time.mktime((1996, 5, 4, 12, 30, 0, 0, 0, -1))
+    # flagged UTF-8, and CP437 from an MS-DOS zip program
+    for encoding, system in ((None, 3), ("cp437", 0)):
+        archive.write_bytes(zip_archive([("Catalogs/français/x.catalog", b"fr")], encoding, system))
+        dest = Path(fetch.extract(str(archive), str(tmp_path / f"{encoding}")))
+        assert (dest / "Catalogs" / "français" / "x.catalog").read_bytes() == b"fr"
+
+
+@pytest.mark.parametrize("name", ["../evil", "/etc/evil", "Tool/../../evil", "C:\\evil", "Work:evil"])
+def test_zip_unsafe_paths(tmp_path, name):
+    archive = tmp_path / "x.zip"
+    archive.write_bytes(zip_archive([("Tool/Install", b"ok"), (name, b"evil")]))
+    with pytest.raises(fetch.FetchError, match="unsafe path"):
+        fetch.extract(str(archive), str(tmp_path / "x"))
+    assert not (tmp_path / "x").exists()  # checked before anything is written
+
+
+def test_zip_unsupported_method(tmp_path):
+    archive = tmp_path / "x.zip"
+    archive.write_bytes(zip_archive([("Tool/Install", b"ok")]))
+    data = bytearray(archive.read_bytes())
+    for magic in (b"PK\x03\x04", b"PK\x01\x02"):  # local header and central directory
+        at = data.index(magic)
+        compress_at = at + (8 if magic == b"PK\x03\x04" else 10)
+        data[compress_at:compress_at + 2] = struct.pack("<H", 6)  # implode, PKZIP 1.x
+    archive.write_bytes(bytes(data))
+    with pytest.raises(fetch.FetchError, match="x.zip: cannot extract Tool/Install"):
+        fetch.extract(str(archive), str(tmp_path / "x"))
+
+
+def test_zip_download_and_volume(server, tmp_path):
+    from buildhdf.amigafs import build_vfs
+
+    www, base = server
+    (www / "Tool.zip").write_bytes(zip_archive([("Tool/Install", b"script")]))
+    (www / "error.zip").write_text("<!DOCTYPE html><html><title>404</title></html>")
+    assert Path(fetch.download(f"{base}/Tool.zip")).read_bytes() == (www / "Tool.zip").read_bytes()
+    with pytest.raises(fetch.FetchError, match="not an LHA or zip archive.*web page"):
+        fetch.download(f"{base}/error.zip")
+    with pytest.raises(fetch.FetchError, match="not an LHA or zip archive"):
+        fetch.archive("error.zip", str(www))
+    for url in (f"{base}/Tool.zip", "www/Tool.zip"):  # downloaded, and a local file
+        vfs = build_vfs({"volume": [{"url": url}]}, str(tmp_path))
+        try:
+            assert vfs.read("Tool:Tool/Install") == b"script"  # the volume is named after the zip
+        finally:
+            vfs.close()
 
 
 def test_find_installer(tmp_path):

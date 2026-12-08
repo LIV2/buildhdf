@@ -172,7 +172,7 @@ def main(argv=None) -> int:
 
     q = sub.add_parser("questions", help="list every question a script can ask, without running it")
     q.add_argument("script", nargs="?", help="script file, or a path inside --image or --url")
-    q.add_argument("--url", help="download and extract this LHA archive and use its installer")
+    q.add_argument("--url", help="download and extract this LHA or zip archive and use its installer")
     q.add_argument("--icon", help="with --url: the installer icon's path inside the archive")
     q.add_argument("--image", help="read the script from this .adf/.hdf/.iso")
     q.add_argument("--part", help="partition of an RDB --image (e.g. DH0)")
