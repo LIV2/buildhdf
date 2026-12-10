@@ -55,7 +55,7 @@ drawer icon so Workbench shows it (not below system assigns such as ``LIBS:``).
       failat: 10                  # code of failat (default 10, an error) or more fails the step
     - unsnapshot: "Work:"         # clear the icon positions in a drawer, so Workbench
       all: true                   # places them (no overlaps); all: also in its drawers.
-                                  # An icon ("Work:SnoopDos.info") does just that one.
+                                  # A file ("Work:SnoopDos", or SnoopDos.info) does its icon.
 """
 
 from __future__ import annotations
@@ -316,8 +316,10 @@ class ScriptWriter:
                       # is the subdrawer, so put the parent back
                       '(if (and #all (= @each-type 2)) ((P_UNSNAPSHOT (tackon #dir @each-name) #all) '
                       '(set #dir (pathonly #dir)))))))')
+        # not a drawer (a program, a prefs editor): its own icon
         self.emit(f"(if (= (exists {q(path)}) 2) (P_UNSNAPSHOT {q(path)} {1 if a.get('all') else 0}) "
-                  f"(abort {q('unsnapshot: ' + path + ' is not a drawer')}))")
+                  f"(if (exists {q(path + '.info')}) (tooltype (dest {q(path)}) (noposition)) "
+                  f"(abort {q('unsnapshot: ' + path + ' is not a drawer, and has no icon')})))")
 
     # ------------------------------------------------------------- drawers
 

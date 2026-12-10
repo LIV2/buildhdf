@@ -677,13 +677,15 @@ def test_unsnapshot_action(tmp_path):
 
     hdf, target = _system(tmp_path)
     snapped = set_positions(build_drawer_icon(), x=10, y=20)
-    icons = [["disk.info"], ["A.info"], ["Work.info"], ["Work", "B.info"], ["Work", "Sub.info"],
+    icons = [["disk.info"], ["A.info"], ["Prog.info"], ["Work.info"], ["Work", "B.info"], ["Work", "Sub.info"],
              ["Work", "Sub", "C.info"], ["Work", "Zed.info"], ["Work", "Sub", "Deep", "D.info"]]
     b = AdfsBackend(str(hdf), part="DH0", read_only=False)
     b.mkdir(["Work", "Sub"])
     b.mkdir(["Work", "Sub", "Deep"])
     for p in icons:
         b.write(p, snapped, date=1000000000.0)
+    b.write(["Prog"], b"\0\0\x03\xf3")  # a program, beside its icon
+    b.write(["NoIcon"], b"\0\0\x03\xf3")
     b.close()
 
     def positions():
@@ -704,6 +706,12 @@ def test_unsnapshot_action(tmp_path):
     assert snap["Work/Sub/C.info"] and snap["A.info"] and snap["Work.info"]
     run({"unsnapshot": "SYS:A.info"})
     assert not positions()["A.info"]
+    run({"unsnapshot": "SYS:Prog"})  # a program: its icon
+    snap = positions()
+    assert not snap["Prog.info"] and snap["Work.info"]
+    res = Job({"actions": [{"unsnapshot": "SYS:NoIcon"}], "settings": {"sys": "DH0:"}, "volume": target},
+              str(tmp_path)).run()[1]
+    assert res.status == "abort" and "not a drawer, and has no icon" in res.message
     run({"unsnapshot": "SYS:", "all": True})
     snap = positions()
     assert snap == {k: k == "disk.info" for k in snap}, snap
