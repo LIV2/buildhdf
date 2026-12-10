@@ -593,6 +593,60 @@ def _insertlines(it, nodes):
     return 1
 
 
+def replace_lines(text: str, pattern: str, lines: list[str]) -> tuple[str, str]:
+    """Every line of ``text`` matching ``pattern`` (a case-insensitive regex)
+    swapped for ``lines`` (none: the matching lines go). Returns (new text, what
+    happened): "replaced N line(s)", "present" (nothing changes: the matching
+    lines already read so, or none match and the new lines are already there,
+    so a rebuild finds the file done) or "no match"."""
+    rx = re.compile(pattern, re.IGNORECASE)
+    block = [l.rstrip("\n") + "\n" for l in lines]
+    out, n = [], 0
+    for line in text.splitlines(keepends=True):
+        if rx.search(line):
+            out += block
+            n += 1
+        else:
+            out.append(line)
+    new = "".join(out)
+    if n:
+        return (text, "present") if new == text else (new, f"replaced {n} line(s)")
+    have = {l.rstrip() for l in text.splitlines()}
+    return text, "present" if all(l.rstrip() in have for l in lines) else "no match"
+
+
+@builtin("buildhdf-replacelines")
+def _replacelines(it, nodes):
+    """buildhdf's own, for the replace: action (no Installer has it):
+    (buildhdf-replacelines FILE PATTERN LINES OPTIONAL). With OPTIONAL, no
+    matching line leaves the file as it is."""
+    a = it.args(nodes)
+    path, pattern, text, optional = (list(a.pos) + ["", "", "", 0])[:4]
+    path, pattern = _p(it, path), _p(it, pattern)
+    lines = to_str(text).splitlines()
+    what = f"replace lines matching /{pattern}/ in {path}"
+    if not _acting(it, a, what):
+        return 1
+    vfs = it.need_vfs()
+    try:
+        old = vfs.read(path, it.cwd).decode("latin-1")
+        new, done = replace_lines(old, pattern, lines)
+        if done == "no match":
+            if not to_int(optional):
+                raise ScriptAbort(f"{path}: no line matches {pattern!r}, so there is nothing to replace "
+                                  f"(optional: true allows that)")
+            it.emit("action", f"{path}: no line matches {pattern!r}, nothing replaced")
+            return 1
+        if done == "present":
+            it.emit("action", f"{path}: the lines are already there")
+            return 1
+        vfs.write(path, new.encode("latin-1"), it.cwd)
+    except AmigaFSError as e:
+        raise it.dos_error(e)
+    it.emit("action", f"{what}: {done}")
+    return 1
+
+
 @builtin("startup")
 def _startup(it, nodes):
     a = it.args(nodes)

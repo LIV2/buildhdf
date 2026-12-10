@@ -47,6 +47,10 @@ drawer icon so Workbench shows it (not below system assigns such as ``LIBS:``).
       before: VisualPrefs                     # case), or at the end without either;
       optional: false                         # true: no match appends them. Lines
                                               # already there aren't added again.
+    - replace: "^C:SetPatch"                  # every line matching a regex (any case)
+      in: "S:Startup-Sequence"                # becomes the with: line, or lines ([]
+      with: "C:SetPatch QUIET SKIPROMUPDATES" # removes it). No match fails, unless
+      optional: false                         # true or the with: lines are there.
     - run: 'C:Protect "Work:SomeTool/SomeTool" +e'   # an AmigaDOS command line; a return
       failat: 10                  # code of failat (default 10, an error) or more fails the step
     - unsnapshot: "Work:"         # clear the icon positions in a drawer, so Workbench
@@ -60,7 +64,7 @@ import os
 import re
 
 ACTION_KEYS = ("copy", "makedir", "delete", "protect", "startup", "assign", "tooltype", "textfile", "insert",
-               "run", "unsnapshot")
+               "replace", "run", "unsnapshot")
 
 
 class ActionError(ValueError):
@@ -259,6 +263,28 @@ class ScriptWriter:
         text = "".join(str(l).rstrip("\n") + "\n" for l in lines)
         self.emit(f"(buildhdf-insertlines {q(into)} {q(text)} {q(where)} {q(pattern)} "
                   f"{1 if a.get('optional') else 0})")
+
+    def replace(self, a: dict):
+        """Every line of an existing text file matching a regex swapped for other
+        lines, as sed's c command does: a line changed in place (SetPatch's options
+        in S:Startup-Sequence)."""
+        file = str(a.get("in") or "")
+        if not _is_amiga(file):
+            raise ActionError("replace: needs in: an Amiga path, such as S:Startup-Sequence")
+        pattern = str(a["replace"] or "")
+        if not pattern:
+            raise ActionError(f"replace in {file}: no regex (it would match every line)")
+        try:
+            re.compile(pattern)
+        except re.error as e:
+            raise ActionError(f"replace in {file}: {pattern!r} is not a valid regex ({e})") from None
+        if "with" not in a:
+            raise ActionError(f"replace {pattern!r} in {file}: needs with: a line, a list of lines, "
+                              f"or [] to remove the line")
+        lines = a["with"]
+        lines = list(lines) if isinstance(lines, list) else [] if lines is None else [lines]
+        text = "".join(str(l).rstrip("\n") + "\n" for l in lines)
+        self.emit(f"(buildhdf-replacelines {q(file)} {q(pattern)} {q(text)} {1 if a.get('optional') else 0})")
 
     def run(self, a: dict):
         """An AmigaDOS command line. A return code of failat or more fails the step:

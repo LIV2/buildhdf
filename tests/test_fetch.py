@@ -864,6 +864,58 @@ def test_insert_action(tmp_path):
         run({"insert": "X", "into": "S:Startup-Sequence", "before": "("})
 
 
+def test_replace_lines():
+    from buildhdf.builtins_fs import replace_lines
+
+    seq = "C:SetPatch QUIET\nC:IPrefs\nC:LoadWB\nC:IPrefs\n"
+    new, done = replace_lines(seq, r"^c:setpatch", ["C:SetPatch QUIET SKIPROMUPDATES"])
+    assert (new, done) == ("C:SetPatch QUIET SKIPROMUPDATES\nC:IPrefs\nC:LoadWB\nC:IPrefs\n", "replaced 1 line(s)")
+    assert replace_lines(new, r"^c:setpatch", ["C:SetPatch QUIET SKIPROMUPDATES"]) == (new, "present")
+    new, done = replace_lines(seq, "IPrefs", ["A", "B"])  # every match, each by every line
+    assert done == "replaced 2 line(s)" and new == "C:SetPatch QUIET\nA\nB\nC:LoadWB\nA\nB\n"
+    assert replace_lines(new, "IPrefs", ["A", "B"]) == (new, "present")  # matches gone, lines there
+    assert replace_lines(seq, "IPrefs", [])[0] == "C:SetPatch QUIET\nC:LoadWB\n"
+    assert replace_lines(seq, "nothing", ["y"]) == (seq, "no match")
+
+
+def test_replace_action(tmp_path):
+    """replace: swaps every matching line for the with: lines, and finds the file
+    done on a rebuild; no match fails unless optional."""
+    from buildhdf.amigafs.adfs import AdfsBackend
+    from buildhdf.job import Job
+
+    hdf, target = _system(tmp_path)
+
+    def run(*actions):
+        return Job({"actions": list(actions), "settings": {"sys": "DH0:"}, "volume": target}, str(tmp_path)).run()[1]
+
+    def seq():
+        b = AdfsBackend(str(hdf), part="DH0")
+        try:
+            return b.read(["S", "Startup-Sequence"]).decode()
+        finally:
+            b.close()
+
+    wb = {"replace": r"^C:LoadWB\b", "in": "S:Startup-Sequence", "with": "C:LoadWB DELAY"}
+    assert run(wb).status == "ok" and seq() == "C:LoadWB DELAY\n"
+    assert run(wb).status == "ok" and seq() == "C:LoadWB DELAY\n"
+    assert run({"replace": "loadwb", "in": "S:Startup-Sequence", "with": ["A", "B"]}).status == "ok"
+    assert seq() == "A\nB\n"
+    res = run({"replace": "VisualPrefs", "in": "S:Startup-Sequence", "with": "X"})
+    assert res.status == "abort" and "no line matches 'VisualPrefs'" in res.message
+    assert run({"replace": "VisualPrefs", "in": "S:Startup-Sequence", "with": "X", "optional": True}).status == "ok"
+    assert seq() == "A\nB\n"
+    assert run({"replace": "^B$", "in": "S:Startup-Sequence", "with": []}).status == "ok" and seq() == "A\n"
+    with pytest.raises(ValueError, match="needs in"):
+        run({"replace": "X", "with": "Y"})
+    with pytest.raises(ValueError, match="needs with"):
+        run({"replace": "X", "in": "S:Startup-Sequence"})
+    with pytest.raises(ValueError, match="no regex"):
+        run({"replace": "", "in": "S:Startup-Sequence", "with": "Y"})
+    with pytest.raises(ValueError, match="not a valid regex"):
+        run({"replace": "(", "in": "S:Startup-Sequence", "with": "Y"})
+
+
 def test_run_action_fails_the_step(tmp_path):
     """run: fails the step on a return code of failat (default 10, an error) or
     more, with what the command printed; a warning (5) passes unless failat: 5."""
