@@ -327,6 +327,13 @@ def test_makedir_infos_creates_drawer_icon():
     assert len(build_drawer_icon()) == 78 + 56 + 20 + 2 * 16 * 4 + 6
 
 
+def test_makedir_infos_of_a_volume_makes_no_icon():
+    """(makedir "Work:" (infos)): a volume's icon is Disk.info, not Work:.info."""
+    it, res, vfs = run('(makedir "Work:" (infos))\n(makedir "Work:Net/" (infos))')
+    assert res.status == "ok", res.message
+    assert vfs.exists("Work:.info") == 0 and vfs.exists("Work:Net.info") == 1
+
+
 @pytest.mark.parametrize("line,cmd,args,out", [
     ('IconPos >NIL: "Work:a b" 1 2\n', "IconPos", ["Work:a b", "1", "2"], "NIL:"),
     ('C:GuessBootDev >ENV:BootDev Install3.1:', "C:GuessBootDev", ["Install3.1:"], "ENV:BootDev"),

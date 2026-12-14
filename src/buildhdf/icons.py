@@ -193,7 +193,11 @@ def default_drawer_icon(it) -> tuple[bytes, str]:
 
 
 def ensure_drawer_icon(it, path: str) -> bool:
-    """Write a default drawer icon for ``path`` unless it already has one."""
+    """Write a default drawer icon for ``path`` unless it already has one. A volume
+    (or assign) itself has none: its icon is Disk.info."""
+    path = path.rstrip("/")
+    if path.endswith(":"):
+        return False
     info = path + ".info"
     if it.vfs.stat(info, it.cwd) is not None:
         return False
