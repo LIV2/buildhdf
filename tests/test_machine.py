@@ -376,6 +376,20 @@ def test_url_inside_another_archive(tmp_path):
     assert _names(tmp_path)["readme"] == b"inner"
 
 
+def test_example_includes_load():
+    """Every example build and include loads, with its options and checks."""
+    import glob
+    import os
+
+    root = os.path.join(os.path.dirname(__file__), "..", "examples")
+    for path in glob.glob(os.path.join(root, "include", "*.yaml")):
+        b = Build({"step": [{"include": os.path.relpath(path, root)}]}, root)
+        assert isinstance(b.config.get("options", {}), dict)
+    b = Build({"options": {"network": "genet"},
+               "step": [{"include": f"include/{n}.yaml"} for n in ("os323", "aminetxduo", "whdload")]}, root)
+    assert b.config["options"]["network"] == "genet" and b.unused_options() == []
+
+
 def test_option_path_is_the_build_files(tmp_path):
     """url: "{archive}" in an include, with the build's option archive: a path: it
     is relative to the build file, which set it, not to the include."""
