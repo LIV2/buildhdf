@@ -374,3 +374,25 @@ def test_url_inside_another_archive(tmp_path):
     results = Build(cfg, str(tmp_path)).run(log=lambda *a: None)
     assert [r.status for r in results] == ["ok"], [r.message for r in results]
     assert _names(tmp_path)["readme"] == b"inner"
+
+
+def test_option_path_is_the_build_files(tmp_path):
+    """url: "{archive}" in an include, with the build's option archive: a path: it
+    is relative to the build file, which set it, not to the include."""
+    import io
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("Tool/readme", b"from media")
+    (tmp_path / "media").mkdir()
+    (tmp_path / "media" / "Tool.zip").write_bytes(buf.getvalue())
+    (tmp_path / "inc").mkdir()
+    (tmp_path / "inc" / "tool.yaml").write_text(
+        'options:\n  archive: ""\n'
+        'step:\n  - url: "{archive}"\n    actions:\n      - {copy: Tool/readme, to: "Work:"}\n')
+    cfg = {"target": _target(), "options": {"archive": "media/Tool.zip"},
+           "step": [{"include": "inc/tool.yaml"}]}
+    results = Build(cfg, str(tmp_path)).run(log=lambda *a: None)
+    assert [r.status for r in results] == ["ok"], [r.message for r in results]
+    assert _names(tmp_path)["readme"] == b"from media"

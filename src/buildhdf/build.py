@@ -54,6 +54,7 @@ from __future__ import annotations
 
 import copy
 import os
+import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -211,6 +212,7 @@ class Build:
         self.config = dict(config)
         self.base_dir = base_dir
         build_options = machine.check_options(self.config.get("options"), "options")
+        self.build_options = dict(build_options or {})  # the build file's own, without its includes'
         self.included_options: set = set()
         if self.config.get("step"):
             systems: list = []
@@ -443,6 +445,29 @@ class Build:
         return sorted(n for n in (self.config.get("options") or {})
                       if n not in used and n not in self.included_options)
 
+    _PATH_KEYS = ("url", "host", "iso", "image")
+
+    def _option_paths(self, value, key=None):
+        """A host path one of the build's options gives, as the whole of a url:,
+        host:, iso: or image: (url: "{picasso96}" in an include, with options:
+        picasso96: media/Picasso96.lha), is relative to the build file that set
+        it, not to the include: made absolute here, before the placeholder is
+        filled in. URLs and Amiga paths are left alone."""
+        from .fetch import is_url
+
+        if isinstance(value, dict):
+            return {k: v if k in (STEP_DIR, "system", "options") else
+                    self._option_paths(v, k if k in self._PATH_KEYS else None) for k, v in value.items()}
+        if isinstance(value, list):
+            return [self._option_paths(v, key) for v in value]
+        if key and isinstance(value, str):
+            m = re.fullmatch(r"\{([a-z][a-z0-9_-]*)\}", value.strip())
+            if m and isinstance(self.build_options.get(m.group(1)), str):
+                path = os.path.expanduser(self.build_options[m.group(1)])
+                if path and not is_url(path) and not (":" in path and not os.path.isabs(path)):
+                    return os.path.join(self.base_dir, path)
+        return value
+
     def _absolute(self, vol: dict) -> dict:
         """A build-level volume with host paths made absolute, so they mean the same
         in steps loaded from job files in other directories. Amiga paths (an image
@@ -517,8 +542,8 @@ class Build:
                     log(f"[{i}/{total}] {name}: skipped (not for this machine)")
                     results.append(StepResult(name, "skipped", "when: does not hold for this machine"))
                     continue
-                step = machine.apply({k: v for k, v in step.items() if k not in ("when", STEP_WHEN)}, m,
-                                     f"step {i}", skip=("system", "options", STEP_DIR))
+                step = self._option_paths({k: v for k, v in step.items() if k not in ("when", STEP_WHEN)})
+                step = machine.apply(step, m, f"step {i}", skip=("system", "options", STEP_DIR))
             except (ConfigError, ValueError) as e:  # a bad ROM or a CPU choice with nothing for this CPU
                 name = self.step_name(step, i)
                 log(f"[{i}/{total}] {name} ...\n    error: {e}")

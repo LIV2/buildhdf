@@ -298,6 +298,10 @@ step:
   at the same depth with different defaults are an error, which an entry in the
   build's `options:` settles.
 - A file included with a `when:` still gives its defaults.
+- A path in the build's options is relative to the build file. That holds when an
+  include uses it as the whole of a `url:`, `host:`, `iso:` or `image:`
+  (`url: "{picasso96}"` with `picasso96: media/Picasso96-3.6.2.lha`), although the
+  include's own paths start at the include's folder.
 - An option in the build that no step uses and no included file offers gets a
   warning, since it is most likely misspelt (`glowicon`).
 
