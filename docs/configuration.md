@@ -87,6 +87,11 @@ Examples:
 
 - `examples/a4000-32.yaml` installs AmigaOS 3.2 for an A4000/040 from the CD ISO, then
   MMULib, xSysInfo and Picasso96 (uaegfx), onto `Workbench` (DH0) and `Work` (DH1).
+- `examples/a1200.yaml` puts an A1200 together from include files: its CPU comes from
+  `include/68060.yaml`, AmigaOS 3.2.3 (with MMULib's library for that CPU) from
+  `include/os323.yaml`, and xSysInfo from `include/xsysinfo.yaml`. See
+  [Sharing steps](#sharing-steps-with-include) and
+  [Choosing by the machine](#choosing-by-the-machine).
 - `examples/a4000-32-prism.yaml` is the same with PrismRTG instead of Picasso96.
   PrismRTG's own m68k setup tools (`PrismSetup`, `PrismPrefs`) run under vamos, and one
   `command:` rule supplies the card (`run: true` runs the real `DETECT` first, `env` then
@@ -127,9 +132,10 @@ image with `image`, `part` and `path`). See [`step` entries](#step-entries) for 
 ### Sharing steps with `include:`
 
 A step `include: file.yaml` (or a list of files) is replaced by that file's steps, so
-several builds can share them. The included file has only a `step:` list, and can
-include others. Paths in its steps (`host:`, `job:`, `base:` images, volumes) are
-relative to the included file, so it works from builds in any folder:
+several builds can share them. The included file has a `step:` list and perhaps a
+`system:` (below), and can include others. Paths in its steps (`host:`, `job:`,
+`base:` images, volumes) are relative to the included file, so it works from builds
+in any folder:
 
 ```yaml
 # common/apps.yaml
@@ -146,6 +152,108 @@ step:
   - url: http://au.aminet.net/util/moni/SnoopDos.lha
     to: "Work:SnoopDos"
 ```
+
+So a build can be put together like this, each file pulling in what it needs:
+
+```yaml
+# a1200.yaml: the disk and the machine
+target: {image: a1200.hdf, size: 2Gi, partition: [...]}
+system: {kickstart: "47.96", model: A1200}
+step:
+  - include: boards/tf1260.yaml     # the CPU, and the board's tools
+  - include: include/os323.yaml
+  - include: apps/xsysinfo.yaml
+
+# boards/tf1260.yaml
+system: {cpu: 68060, fpu: "68060"}
+step:
+  - url: ...                        # the board's tools
+  - include: ../apps/mmu060.yaml
+```
+
+An included file's `system:` adds to the build's. The machine is described once:
+a key the build or another include sets to a different value is an error (`cpu:
+68040` in the build and `cpu: 68060` in the board's file); the same value, also
+written differently (`68060` and `"68060"`), is fine. Its `rom:` is relative to the
+included file.
+
+An include step can have a `when:` (see
+[Choosing by the machine](#choosing-by-the-machine)): its steps, and those of the
+files it includes, then run only on a machine it matches. A file with a `system:`
+can't be included that way, since the machine would then depend on itself.
+
+### Choosing by the machine
+
+The build's `system:` (with what included files add) decides what is installed.
+Installer scripts see it already: `(database "cpu")`, `C:CPU`, MMULib's `TestCPU`
+and so on. The build and job files can choose by it too, in three ways.
+
+**`when:`** on a step, an include, an answer, an action, a volume or a command rule
+keeps it only on a machine it matches; on any other, a step is skipped (shown as
+`skipped` in the build output) and the other entries are left out:
+
+```yaml
+step:
+  - url: http://aminet.net/util/libs/MMULib.lha
+    when: {cpu: ">=68020"}
+    answer:
+      - {prompt: Install the FPU emulation, value: true, when: {fpu: false}}
+  - include: include/rtg.yaml
+    when: {model: [A3000, A4000]}
+  - actions:
+      - {copy: Tools/Fast, to: "C:", when: {cpu: ">=68040", kickstart: ">=47"}}
+```
+
+`when:` is a mapping, and every key in it must hold:
+
+| Key | Compared |
+|---|---|
+| `cpu` | In CPU order: 68000 < 68010 < 68020 < 68030 < 68040 < 68060 < 68080. `68040`, `"040"` and `68LC040` are all the 68040. |
+| `fpu` | `true` (has one) or `false` (`NOFPU`), or as text: `FPU40`, `68882`. |
+| `kickstart` | As versions: `">=47"` holds for 47.96 and 47.111; `"47"` matches every 47.x. With `rom:`, the ROM's version. |
+| `model`, `chiprev`, `os` | As text, ignoring case. |
+| `vblank`, `total-mem`, `graphics-mem` | As numbers. |
+| `not` | A mapping that must not hold: `not: {model: A4000}`. |
+| `any` | A list of mappings, one of which must hold: `any: [{cpu: 68060}, {model: A4000}]`. |
+
+A value is exact (`cpu: 68040`), a comparison (`">=68040"`, `"<68020"`, `"!=68060"`;
+`>`, `<=` and `=` too, for CPUs, versions and numbers), or a list of values, any
+of which may match (`cpu: [68040, 68060]`). A key the system doesn't set has the
+default the script sees (see [`system`](#system)): `cpu` 68020, `fpu` `NOFPU`,
+`model` A1200, `kickstart` 40.68.
+
+**Placeholders** in any text of a step or job: `{cpu}` (`68060`), `{cpu-short}`
+(`060`), `{fpu}`, `{model}`, `{kickstart}`, `{chiprev}` and `{vblank}` become the
+machine's values, so a package's files for each CPU can be named:
+
+```yaml
+actions:
+  - {copy: "bin/tool.{cpu-short}", to: "C:", newname: tool}
+answer:
+  - {prompt: Which processor, value: ["{cpu}"]}
+```
+
+**A choice by CPU**: a mapping whose keys are all CPUs (and perhaps `default`)
+becomes the value for the fastest CPU in it that is not faster than the machine's;
+`default` covers slower ones. It works for any value: a `copy:` path, an answer, a
+`url:`. With nothing for the CPU and no `default`, the step fails.
+
+```yaml
+actions:
+  # a 68060 or 68080 gets tool.060, a 68040 tool.040, a 68020/68030 tool.020,
+  # a 68000/68010 tool.000
+  - copy: {68060: bin/tool.060, 68040: bin/tool.040, 68020: bin/tool.020, default: bin/tool.000}
+    to: "C:"
+    newname: tool
+answer:
+  - prompt: Replace which processor          # MMULib, in include/os323.yaml
+    value: {68060: ['68060'], 68040: ['68040'], 68030: ['68030'], 68020: ['68020']}
+```
+
+All three work in a job file run on its own (`buildhdf run`) too, with that job's
+`system:`. `system:` itself is never changed by them. Mistakes in a step's `when:`
+(an unknown key, a CPU that doesn't exist) are reported before the build writes
+anything.
 
 ### File systems
 
@@ -371,8 +479,9 @@ choices, copy the include and change its `answer:` and `keymaps:`.
 
 `examples/include/os323.yaml` installs AmigaOS on a new disk: 3.2 from
 `media/AmigaOS3.2CD.iso`, then the 3.2.3 update from Hyperion's
-`media/AmigaOS-3.2.3.lha`, then MMULib with the libraries for every CPU. Make it the
-build's first step, as `examples/a4000-32.yaml` does:
+`media/AmigaOS-3.2.3.lha`, then MMULib with the processor library for the build's
+CPU (on a 68020 or later; see [Choosing by the machine](#choosing-by-the-machine)).
+Make it the build's first step, as `examples/a4000-32.yaml` does:
 
 ```yaml
 step:
@@ -480,6 +589,7 @@ read-only).
 | `prompt` | A regex, searched case-insensitively in the prompt. |
 | `nth` | Only the nth matching question. |
 | `always` | Also answer it when the user level hides the question (default `false`). |
+| `when` | Only on a machine this matches (see [Choosing by the machine](#choosing-by-the-machine)). |
 
 Only `value` is required. An entry without `function` matches every ask function, and
 one without `prompt` every question. A `prompt` alone is usually enough; add
@@ -536,7 +646,8 @@ MultiView, AmigaGuide, More, Ed and IconEdit are always skipped (return code 0).
 #### `actions` entries
 
 Each entry is named by its first key. Package paths may use wildcards (`#?`) in drawer
-names, which must match exactly one drawer.
+names, which must match exactly one drawer. Any entry can have a `when:`, and any path a
+`{cpu}` placeholder or a choice by CPU (see [Choosing by the machine](#choosing-by-the-machine)).
 
 | Action | Options | Does |
 |---|---|---|
@@ -558,7 +669,7 @@ names, which must match exactly one drawer.
 | Key | Type | Meaning |
 |---|---|---|
 | `target` | mapping | The hardfile to create (below). |
-| `system` | mapping | The machine, for every step. It overrides a step's own `system`. |
+| `system` | mapping | The machine, for every step. It overrides a step's own `system`. Included files can add to it (see [Sharing steps](#sharing-steps-with-include)). |
 | `volume` | list | Volumes mounted in every step. A step's volume with the same `name` or `device` replaces one. |
 | `step` | list | The jobs and base disks, in order. A failing step stops the build. |
 
@@ -598,8 +709,9 @@ sections of a job file inline, `include: file.yaml` (see
 | `url` | Shorthand: the step's package archive(s). |
 | `host` | Shorthand: the step's package as host folder(s) or file(s). |
 | `icon` | With one `url` or `host`: the installer icon inside that package. |
+| `when` | Only on a machine this matches; on others the step is skipped (see [Choosing by the machine](#choosing-by-the-machine)). Also on an `include:` step. |
 
-A step with `base:` (and at most `name:`) copies a source disk into the target
+A step with `base:` (and at most `name:` and `when:`) copies a source disk into the target
 instead of running a job. `base:` is one mapping or a list of them:
 
 | Key | Default | Meaning |

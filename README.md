@@ -49,7 +49,8 @@ step:
     to: "Work:SnoopDos"
 ```
 
-See `examples/a4000-32.yaml` for the full version, and `examples/` for the rest.
+See `examples/a4000-32.yaml` for the full version, `examples/a1200.yaml` for a build
+put together from include files, and `examples/` for the rest.
 
 ## Features
 
@@ -75,8 +76,11 @@ See `examples/a4000-32.yaml` for the full version, and `examples/` for the rest.
   RDB, and base disks copied in from an existing system.
 - **Real disks**: writes straight to a CF/SD card or USB disk, refusing internal,
   mounted or in-use disks.
-- **Extras**: AmigaOS 3.2 virtual floppies (`DAControl`), keymap selection, and shared
-  step files with `include:`.
+- **Builds from parts**: include files that include others, each adding steps and
+  perhaps the machine (a CPU board's file sets `cpu: 68060`). Steps, answers and
+  actions can depend on the machine (`when: {cpu: ">=68040"}`), and paths and answers
+  can pick the build for its CPU (`{cpu}`, or `{68060: x.060, default: x.000}`).
+- **Extras**: AmigaOS 3.2 virtual floppies (`DAControl`) and keymap selection.
 
 ## Installing
 

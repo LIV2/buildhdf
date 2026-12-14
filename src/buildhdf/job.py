@@ -187,7 +187,16 @@ class Job:
         """True for a script read from a volume ("Vol:dir/Install"), not a host file."""
         return ":" in name and not os.path.isfile(name)
 
+    def apply_machine(self):
+        """when:, {cpu} and CPU choices (machine.py), for the job's system:."""
+        from . import machine
+        from .kickstart import resolve
+
+        m = machine.facts(resolve(self.config.get("system") or {}, self.base_dir))
+        self.config = machine.apply(self.config, m, "job")
+
     def run(self, script: str | None = None, **overrides) -> tuple[Interpreter, Result]:
+        self.apply_machine()
         vols = package_volumes(self.config)
         for k in ("url", "host"):
             self.config.pop(k, None)

@@ -1,0 +1,252 @@
+"""Choosing by the machine: when:, {cpu} placeholders, CPU choices, and system:
+in included files."""
+
+import pytest
+
+from buildhdf import machine
+from buildhdf.amigafs.adfs import AdfsBackend
+from buildhdf.build import Build
+from buildhdf.config import ConfigError
+from buildhdf.job import Job
+
+
+def m(**system):
+    return machine.facts(system)
+
+
+def test_facts_defaults_and_cpu_spellings():
+    f = m()
+    assert (f["cpu"], f["cpu-short"], f["fpu"], f["model"], f["kickstart"]) == ("68020", "020", "NOFPU", "A1200", "40.68")
+    assert m(cpu=68060)["cpu"] == "68060"
+    assert [machine.cpu_name(c) for c in ("040", "68EC020", "68LC040", 68080, "68050", "default")] == \
+        ["68040", "68020", "68040", "68080", None, None]
+
+
+@pytest.mark.parametrize("when, system, holds", [
+    ({"cpu": 68040}, {"cpu": "68040"}, True),
+    ({"cpu": "68040"}, {"cpu": 68060}, False),
+    ({"cpu": ">=68040"}, {"cpu": "68060"}, True),
+    ({"cpu": ">=68040"}, {"cpu": "68030"}, False),
+    ({"cpu": "< 68020"}, {"cpu": "68010"}, True),
+    ({"cpu": "!=68060"}, {"cpu": "68080"}, True),
+    ({"cpu": [68040, 68060]}, {"cpu": "68060"}, True),
+    ({"cpu": [68040, 68060]}, {}, False),                        # default 68020
+    ({"fpu": True}, {"fpu": "68882"}, True),
+    ({"fpu": True}, {}, False),
+    ({"fpu": False}, {"fpu": "NOFPU"}, True),
+    ({"fpu": "fpu40"}, {"fpu": "FPU40"}, True),                   # text ignores case
+    ({"model": "a1200"}, {"model": "A1200"}, True),
+    ({"model": [A := "A3000", "A4000"]}, {"model": "A1200"}, False),
+    ({"kickstart": ">=47"}, {"kickstart": "47.96"}, True),
+    ({"kickstart": ">=47"}, {"kickstart": "40.68"}, False),
+    ({"kickstart": "47"}, {"kickstart": "47.111"}, True),          # 47 is every 47.x
+    ({"kickstart": ">47.96"}, {"kickstart": "47.111"}, True),     # compared as versions
+    ({"vblank": 60}, {"vblank": 60}, True),
+    ({"total-mem": ">=16777216"}, {"total-mem": 8388608}, False),
+    ({"cpu": ">=68020", "model": "A1200"}, {"cpu": "68030"}, True),   # all keys must hold
+    ({"cpu": ">=68020", "model": "A4000"}, {"cpu": "68030"}, False),
+    ({"not": {"model": "A4000"}}, {}, True),
+    ({"any": [{"cpu": 68060}, {"model": "A1200"}]}, {"cpu": "68000"}, True),
+    ({"any": [{"cpu": 68060}, {"model": "A4000"}]}, {"cpu": "68000"}, False),
+])
+def test_when(when, system, holds):
+    assert machine.check(when, m(**system)) is holds
+
+
+@pytest.mark.parametrize("when, match", [
+    ({"cpus": 68040}, "unknown key 'cpus'"),
+    ({"cpu": "68050"}, "not one of"),
+    ({"model": ">A1200"}, "compares numbers"),
+    ({"cpu": []}, "empty list"),
+    ({}, "expected a mapping"),
+    ("cpu", "expected a mapping"),
+    ({"any": {"cpu": 68040}}, "list of mappings"),
+])
+def test_when_mistakes(when, match):
+    with pytest.raises(ConfigError, match=match):
+        machine.check(when, m())
+
+
+def test_unknown_cpu_is_an_error_only_when_compared():
+    f = m(cpu="PPC")
+    assert machine.substitute("x.{cpu}", f) == "x.PPC"
+    with pytest.raises(ConfigError, match="'PPC' is not one of"):
+        machine.check({"cpu": ">=68040"}, f)
+
+
+def test_placeholders():
+    f = m(cpu=68060, fpu="68060", model="A1200", kickstart="47.96")
+    assert machine.substitute("bin/tool.{cpu-short} for {model} {cpu}/{fpu}, KS {kickstart} {other} {cpu", f) == \
+        "bin/tool.060 for A1200 68060/68060, KS 47.96 {other} {cpu"
+
+
+def test_cpu_choice():
+    choice = {68060: "x.060", "68040": "x.040", 68020: "x.020", "default": "x.000"}
+    assert [machine.apply(choice, m(cpu=c)) for c in ("68080", "68060", "68040", "68030", "68020", "68000")] == \
+        ["x.060", "x.060", "x.040", "x.020", "x.020", "x.000"]
+    with pytest.raises(ConfigError, match="nothing for a 68030"):
+        machine.apply({68040: "x.040", 68060: "x.060"}, m(cpu=68030))
+    # a mapping with other keys is not a choice (tooltypes, volumes)
+    assert machine.apply({"set": {"PUBSCREEN": "{model}"}, "68040": 1}, m()) == {"set": {"PUBSCREEN": "A1200"}, "68040": 1}
+    # a choice's value is filled in too, and can be a list
+    assert machine.apply({68020: ["{cpu}"], "default": []}, m(cpu=68030)) == ["68030"]
+
+
+def test_apply_filters_lists_and_keeps_system():
+    cfg = {
+        "system": {"cpu": 68040, "note": "{cpu}"},
+        "answer": [
+            {"prompt": "a", "value": 1, "when": {"cpu": 68060}},
+            {"prompt": "b", "value": "{cpu}", "when": {"cpu": ">=68040"}},
+            {"prompt": "c", "value": {68040: "fast", "default": "slow"}},
+        ],
+        "actions": [{"copy": "Tool.{cpu-short}", "to": "C:", "newname": "Tool"}],
+    }
+    out = machine.apply(cfg, m(cpu=68040), "job")
+    assert out["system"] == cfg["system"]
+    assert out["answer"] == [{"prompt": "b", "value": "68040"}, {"prompt": "c", "value": "fast"}]
+    assert out["actions"] == [{"copy": "Tool.040", "to": "C:", "newname": "Tool"}]
+    assert machine.apply(out, m(cpu=68040), "job") == out  # again: no change
+    with pytest.raises(ConfigError, match="works on list entries"):
+        machine.apply({"settings": {"when": {"cpu": 68040}}}, m(), "job")
+
+
+# --------------------------------------------------------------- builds
+
+def _package(tmp_path):
+    pkg = tmp_path / "pkg"
+    pkg.mkdir()
+    for suffix in ("000", "020", "040", "060"):
+        (pkg / f"tool.{suffix}").write_text(suffix)
+    return pkg
+
+
+def _target(**extra):
+    return {"image": "new.hdf", "size": "20Mi", "overwrite": True,
+            "partition": [{"name": "DH0", "label": "Work"}], **extra}
+
+
+def _names(tmp_path):
+    """{name: contents, or None for a drawer} at the root of the target."""
+    t = AdfsBackend(str(tmp_path / "new.hdf"), part="DH0")
+    try:
+        return {e.name: None if e.is_dir else t.read([e.name]) for e in t.listdir([])}
+    finally:
+        t.close()
+
+
+def test_build_steps_by_cpu(tmp_path):
+    _package(tmp_path)
+    cfg = {
+        "target": _target(),
+        "system": {"cpu": "68040"},
+        "step": [
+            # a CPU choice in an action, and a placeholder
+            {"name": "tool for {cpu}", "host": "pkg", "actions": [
+                {"copy": {68060: "tool.060", 68040: "tool.040", "default": "tool.000"}, "to": "Work:", "newname": "best"},
+                {"copy": "tool.{cpu-short}", "to": "Work:", "newname": "exact"},
+                {"textfile": "Work:only060", "text": "x", "when": {"cpu": 68060}},
+            ]},
+            {"name": "060 only", "when": {"cpu": 68060}, "actions": [{"makedir": "Work:Skipped"}]},
+            {"name": "040 or later", "when": {"cpu": ">=68040"}, "actions": [{"makedir": "Work:Ran"}]},
+        ],
+    }
+    logs = []
+    results = Build(cfg, str(tmp_path)).run(log=logs.append)
+    assert [(r.name, r.status) for r in results] == [
+        ("tool for 68040", "ok"), ("060 only", "skipped"), ("040 or later", "ok")], [r.message for r in results]
+    assert any("060 only: skipped" in line for line in logs)
+    names = _names(tmp_path)
+    assert names["best"] == b"040" and names["exact"] == b"040"
+    assert "Ran" in names and "Skipped" not in names and "only060" not in names
+
+
+def test_build_cpu_choice_with_nothing_for_the_cpu_stops(tmp_path):
+    _package(tmp_path)
+    cfg = {"target": _target(), "system": {"cpu": "68000"},
+           "step": [{"host": "pkg", "actions": [{"copy": {68040: "tool.040"}, "to": "Work:"}]},
+                    {"actions": [{"makedir": "Work:After"}]}]}
+    results = Build(cfg, str(tmp_path)).run(log=lambda *a: None)
+    assert len(results) == 1 and results[0].status == "error" and "nothing for a 68000" in results[0].message
+
+
+def test_build_bad_when_is_found_before_anything_is_written(tmp_path):
+    cfg = {"target": _target(), "step": [{"when": {"cpus": 68040}, "actions": [{"makedir": "Work:X"}]}]}
+    with pytest.raises(ConfigError, match="step 1: when: unknown key"):
+        Build(cfg, str(tmp_path))
+    assert not (tmp_path / "new.hdf").exists()
+
+
+def test_includes_with_when_and_system(tmp_path):
+    """An include's when: goes on its steps (nested too); an included file's system:
+    adds to the build's, and a different value for the same key is an error."""
+    inc = tmp_path / "include"
+    inc.mkdir()
+    (inc / "tf1260.yaml").write_text(
+        "system:\n  cpu: 68060\n  fpu: \"68060\"\n"
+        "step:\n"
+        "  - actions: [{makedir: \"Work:TF1260\"}]\n"
+        "  - include: fast.yaml\n"
+        "    when: {cpu: \">=68040\"}\n")
+    (inc / "fast.yaml").write_text(
+        "step:\n"
+        "  - actions: [{makedir: \"Work:Fast\"}]\n"
+        "  - when: {model: A4000}\n"
+        "    actions: [{makedir: \"Work:A4000\"}]\n")
+    (inc / "slow.yaml").write_text("step:\n  - actions: [{makedir: \"Work:Slow\"}]\n")
+    cfg = {"target": _target(), "system": {"model": "A1200"},
+           "step": [{"include": "include/tf1260.yaml"},
+                    {"include": "include/slow.yaml", "when": {"cpu": "<68040"}},
+                    {"actions": [{"textfile": "Work:cpu", "text": "{cpu}/{fpu}"}]}]}
+    build = Build(cfg, str(tmp_path))
+    assert build.config["system"] == {"model": "A1200", "cpu": 68060, "fpu": "68060"}
+    results = build.run(log=lambda *a: None)
+    assert [r.status for r in results] == ["ok", "ok", "skipped", "skipped", "ok"], [r.message for r in results]
+    names = _names(tmp_path)
+    assert "TF1260" in names and "Fast" in names and "A4000" not in names and "Slow" not in names
+    assert names["cpu"] == b"68060/68060"
+
+    # the build says otherwise
+    with pytest.raises(ConfigError, match="system: cpu: .*tf1260.yaml says 68060, but the build says '68040'"):
+        Build({"system": {"cpu": "68040"}, "step": [{"include": "include/tf1260.yaml"}]}, str(tmp_path))
+    # the same value, written differently, is no conflict
+    Build({"system": {"cpu": "68060", "fpu": 68060}, "step": [{"include": "include/tf1260.yaml"}]}, str(tmp_path))
+    # two includes disagree
+    (inc / "blizzard.yaml").write_text("system: {cpu: 68030}\nstep: []\n")
+    with pytest.raises(ConfigError, match="blizzard.yaml says 68030, but .*tf1260.yaml says 68060"):
+        Build({"step": [{"include": ["include/tf1260.yaml", "include/blizzard.yaml"]}]}, str(tmp_path))
+    # a machine that depends on itself
+    with pytest.raises(ConfigError, match="can't be included with a when:"):
+        Build({"step": [{"include": "include/tf1260.yaml", "when": {"model": "A1200"}}]}, str(tmp_path))
+    with pytest.raises(ConfigError, match="only include: and when:"):
+        Build({"step": [{"include": "include/slow.yaml", "name": "x"}]}, str(tmp_path))
+
+
+def test_included_rom_is_relative_to_its_file(tmp_path):
+    inc = tmp_path / "machines"
+    inc.mkdir()
+    (inc / "a1200.yaml").write_text("system: {rom: roms/kick.rom}\nstep: []\n")
+    build = Build({"step": [{"include": "../machines/a1200.yaml"}]}, str(tmp_path / "builds"))
+    assert build.config["system"]["rom"] == str(inc / "roms" / "kick.rom")
+
+
+def test_job_answers_by_cpu(tmp_path):
+    """A job file on its own: answers chosen by when: and CPU choices."""
+    script = tmp_path / "Install"
+    script.write_text(
+        '(set n (askoptions (prompt "Which libraries") (help "") (choices "68020" "68030" "68040" "68060") (default 15)))\n'
+        '(set b (askbool (prompt "Fast mode?") (help "") (default 0)))\n')
+    cfg = {"settings": {"script": str(script), "user-level": 2},
+           "system": {"cpu": "68030"},
+           "answer": [
+               {"prompt": "Which libraries", "value": {68060: ["68060"], 68040: ["68040"], 68020: ["{cpu}"]}},
+               {"prompt": "Fast mode", "value": True, "when": {"cpu": ">=68040"}},
+           ]}
+    it, res = Job(cfg, str(tmp_path)).run()
+    assert res.status == "ok", res.message
+    assert it.vars["n"] == 2 and it.vars["b"] == 0  # 68030 only; the fast-mode answer is not for a 68030
+    cfg["system"] = {"cpu": "68060"}
+    it, res = Job(cfg, str(tmp_path)).run()
+    assert it.vars["n"] == 8 and it.vars["b"] == 1
+    with pytest.raises(ConfigError, match="works on list entries"):
+        Job({**cfg, "when": {"cpu": 68060}}, str(tmp_path)).run()

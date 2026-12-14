@@ -1,0 +1,27 @@
+# An A1200 with a 68060 board, put together from include files:
+#   the machine here (partitions, Kickstart, model), the CPU from include/68060.yaml,
+#   AmigaOS 3.2.3 (with MMULib's 68060.library) from include/os323.yaml, then xSysInfo.
+#
+#   buildhdf build examples/a1200.yaml
+#
+# Swap include/68060.yaml for another board's file, or leave it out and set cpu:
+# below: the same includes then install what suits that CPU.
+
+target:
+  image: ../a1200.hdf
+  size: 2Gi
+  overwrite: true
+  partition:
+    - {name: DH0, label: Workbench, size: 500Mi, bootable: true}
+    - {name: DH1, label: Work, size: rest}
+
+system:                           # the machine; include/68060.yaml adds cpu and fpu
+  kickstart: "47.96"              # A1200 ROM on the 3.2 CD (kicka1200.rom)
+  model: A1200
+  vblank: 50
+  total-mem: 69206016             # 2 MiB chip + 64 MiB fast
+
+step:
+  - include: include/68060.yaml
+  - include: include/os323.yaml
+  - include: include/xsysinfo.yaml

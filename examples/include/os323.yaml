@@ -1,6 +1,6 @@
 # AmigaOS 3.2.3 on a new disk: 3.2 from the CD, then the 3.2.3 update, then MMULib
-# with the libraries for every CPU. Make it the build's first step, in place of a
-# 3.2 step:
+# with the processor library for the build's CPU (none on a 68000 or 68010). Make it
+# the build's first step, in place of a 3.2 step:
 #   step:
 #     - include: include/os323.yaml
 #
@@ -60,7 +60,11 @@ step:
       - {function: askbool, prompt: moved to the, value: true}
 
   - url: http://aminet.net/util/libs/MMULib.lha
+    when: {cpu: ">=68020"}          # MMULib needs a 68020 or later
     settings:
       user-level: 2
     answer:
-      - {function: askoptions, prompt: 'Replace which processor', value: ['68020', '68030', '68040', '68060']}
+      # the library for the build's CPU: a 68080 gets the 68060's
+      - function: askoptions
+        prompt: 'Replace which processor'
+        value: {68060: ['68060'], 68040: ['68040'], 68030: ['68030'], 68020: ['68020']}

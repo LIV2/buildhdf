@@ -1,0 +1,17 @@
+# A 68060 accelerator: include it in a build to make the machine a 68060 with
+# its FPU. Its system: adds to the build's; the build may repeat the same values
+# but not set others (cpu: 68030 there is an error).
+#
+# Everything that chooses by CPU then picks the 68060: installer scripts
+# ((database "cpu"), C:CPU, TestCPU), when: {cpu: ...} on steps, answers and
+# actions, {cpu} in paths, and CPU choices like {68060: x.060, default: x.000}.
+# A board's own tools go in its steps; a file for one board can include this one:
+#   step:
+#     - include: 68060.yaml
+#     - url: ...                      # the board's tools
+
+system:
+  cpu: 68060
+  fpu: "68060"                    # what (database "fpu") reports for the 68060's FPU
+
+step: []

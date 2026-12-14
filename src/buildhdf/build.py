@@ -39,6 +39,10 @@ Example (YAML)::
         # from its installer icon, and sys defaults to the first partition
       - base: {image: old.hdf}     # ... or an existing disk copied in, read-only (base.py)
 
+A step (or an include: step) with ``when: {cpu: ">=68040"}`` runs only on a
+machine that matches; ``{cpu}`` and CPU choices fill in its values (machine.py).
+An included file may add to system: (merge_systems).
+
 Every step gets the build's volume: list (a step's own volume with the same
 name or device replaces an entry) and the target partitions as writable
 volumes, which replace any volume the job declares with the same device name. A step that ends with an
@@ -65,6 +69,9 @@ def _tool(name: str) -> str:
     return cand if os.path.exists(cand) else name
 
 
+OK_STATUSES = ("ok", "exit", "skipped")  # a step that doesn't stop the build
+
+
 @dataclass
 class StepResult:
     name: str
@@ -75,6 +82,7 @@ class StepResult:
 
 
 STEP_DIR = "_dir"  # where an included step came from: its relative paths start there
+STEP_WHEN = "_when"  # the when: of the includes a step came from: all must hold
 
 
 def _dos_long(value, what: str) -> str:
@@ -89,20 +97,28 @@ def _dos_long(value, what: str) -> str:
     return f"{n:#x}"
 
 
-def expand_includes(steps: list, base_dir: str, _chain: tuple = ()) -> list:
+def expand_includes(steps: list, base_dir: str, _chain: tuple = (), systems: list | None = None,
+                    _when: tuple = ()) -> list:
     """Replace each ``- include: file.yaml`` (or a list of files) with that file's
     ``step:`` list, recursively. Paths inside included steps stay relative to the
-    file they are written in."""
+    file they are written in. An include's ``when:`` goes on each of its steps. An
+    included file's ``system:`` is appended to ``systems`` as (file, system), its
+    ``rom:`` made absolute."""
     from . import config
 
     out = []
     for i, step in enumerate(steps or [], 1):
         if not isinstance(step, dict) or "include" not in step:
+            if isinstance(step, dict) and _when:
+                step = dict(step)
+                step[STEP_WHEN] = list(_when) + list(step.get(STEP_WHEN, []))
             out.append(step)
             continue
-        extra = set(step) - {"include"}
+        extra = set(step) - {"include", "when"}
         if extra:
-            raise config.ConfigError(f"step {i}: an include: step has no other keys (not {', '.join(sorted(extra))})")
+            raise config.ConfigError(f"step {i}: an include: step has only include: and when: "
+                                     f"(not {', '.join(sorted(extra))})")
+        when = _when + ((step["when"],) if "when" in step else ())
         files = step["include"] if isinstance(step["include"], list) else [step["include"]]
         for f in files:
             path = os.path.abspath(os.path.join(base_dir, os.path.expanduser(str(f))))
@@ -111,12 +127,22 @@ def expand_includes(steps: list, base_dir: str, _chain: tuple = ()) -> list:
             if not os.path.isfile(path):
                 raise config.ConfigError(f"step {i}: include: {f} not found ({path})")
             data = config.load(path)
-            other = set(data) - {"step"}
+            other = set(data) - {"step", "system"}
             if other:
-                raise config.ConfigError(f"{path}: an included file has only a step: list "
+                raise config.ConfigError(f"{path}: an included file has only step: and system: "
                                          f"(not {', '.join(sorted(other))})")
             sub_dir = os.path.dirname(path)
-            for sub in expand_includes(data.get("step") or [], sub_dir, _chain + (path,)):
+            if data.get("system"):
+                if when:
+                    raise config.ConfigError(f"{path}: has a system:, so it can't be included with a when: "
+                                             f"(the machine would depend on itself)")
+                if systems is None:
+                    raise config.ConfigError(f"{path}: an included file's system: is for builds")
+                system = dict(data["system"])
+                if system.get("rom"):
+                    system["rom"] = os.path.join(sub_dir, os.path.expanduser(str(system["rom"])))
+                systems.append((path, system))
+            for sub in expand_includes(data.get("step") or [], sub_dir, _chain + (path,), systems, when):
                 if isinstance(sub, dict):
                     sub = dict(sub)
                     sub.setdefault(STEP_DIR, sub_dir)
@@ -124,12 +150,46 @@ def expand_includes(steps: list, base_dir: str, _chain: tuple = ()) -> list:
     return out
 
 
+def merge_systems(build_system: dict, included: list, build_path: str = "the build") -> dict:
+    """The build's system: with the included files' system: entries added. A key
+    set to different values (by the build and an include, or by two includes) is
+    an error: the machine is described once."""
+    from . import config
+
+    def same(a, b):
+        if isinstance(a, (dict, list)) or isinstance(b, (dict, list)):
+            return a == b
+        return str(a).strip().lower() == str(b).strip().lower()
+
+    out = dict(build_system)
+    source = {k: build_path for k in out}
+    for path, system in included:
+        for key, value in system.items():
+            if key in out and not same(out[key], value):
+                raise config.ConfigError(f"system: {key}: {path} says {value!r}, but {source[key]} says "
+                                         f"{out[key]!r}")
+            out.setdefault(key, value)
+            source.setdefault(key, path)
+    return out
+
+
 class Build:
     def __init__(self, config: dict, base_dir: str):
+        from . import machine
+
         self.config = dict(config)
         self.base_dir = base_dir
         if self.config.get("step"):
-            self.config["step"] = expand_includes(self.config["step"], base_dir)
+            systems: list = []
+            self.config["step"] = expand_includes(self.config["step"], base_dir, systems=systems)
+            if systems:
+                self.config["system"] = merge_systems(self.config.get("system") or {}, systems)
+        # a mistake in a step's when: shows before anything is written
+        m = machine.facts(self.config.get("system"))
+        for i, step in enumerate(self.config.get("step") or [], 1):
+            if isinstance(step, dict):
+                for when in list(step.get(STEP_WHEN, [])) + ([step["when"]] if "when" in step else []):
+                    machine.check(when, m, f"step {i}: when")  # kickstart from a rom: is checked later
 
     @classmethod
     def load(cls, path: str) -> "Build":
@@ -301,10 +361,7 @@ class Build:
         settings = cfg.setdefault("settings", {})
         settings.setdefault("sys", self.partitions()[0]["name"] + ":")
         # the build's machine profile wins; its rom: is relative to the build file
-        system = dict(self.config.get("system", {}))
-        if system.get("rom"):
-            system["rom"] = os.path.join(self.base_dir, os.path.expanduser(str(system["rom"])))
-        cfg["system"] = {**cfg.get("system", {}), **system}
+        cfg["system"] = {**cfg.get("system", {}), **self.system()}
         # volumes common to all steps (build-level volume:), unless the step has its
         # own with the same name or device
         def ident(v):
@@ -320,6 +377,20 @@ class Build:
         targets = [{"image": image, "part": p["name"], "device": p["name"], "write": True} for p in self.partitions()]
         cfg["volume"] = vols + targets  # sources first: images inside them may be referenced
         return cfg, base
+
+    def system(self, step: dict | None = None) -> dict:
+        """The build's system: (its rom: made absolute), over a step's own."""
+        system = dict(self.config.get("system", {}))
+        if system.get("rom"):
+            system["rom"] = os.path.join(self.base_dir, os.path.expanduser(str(system["rom"])))
+        return {**((step or {}).get("system") or {}), **system}
+
+    def machine(self, step: dict | None = None) -> dict:
+        """The machine a step is for, as machine.facts gives it."""
+        from . import machine
+        from .kickstart import resolve
+
+        return machine.facts(resolve(self.system(step), self.base_dir))
 
     def _absolute(self, vol: dict) -> dict:
         """A build-level volume with host paths made absolute, so they mean the same
@@ -342,7 +413,7 @@ class Build:
         """A base: step copies a read-only source disk into the target (base.py)."""
         from .base import BaseCopier, BaseError
 
-        extra = set(step) - {"name", "base", STEP_DIR}
+        extra = set(step) - {"name", "base", STEP_DIR, STEP_WHEN}
         if extra:
             return StepResult(name, "error", f"a base step has only name: and base: (not {', '.join(sorted(extra))})")
         try:
@@ -365,17 +436,43 @@ class Build:
                 os.sync()
                 log(f"{disk.description}: finished; eject it with: {disk.eject}")
 
+    @staticmethod
+    def step_name(step: dict, i: int) -> str:
+        url_name = ""
+        for key in ("url", "host"):
+            pkg = step.get(key)
+            first = pkg if isinstance(pkg, (str, dict)) else (pkg or [""])[0]
+            first = first.get(key, "") if isinstance(first, dict) else first
+            url_name = url_name or os.path.basename(str(first).split("?")[0].rstrip("/"))
+        return str(step.get("name") or step.get("job") or url_name or ("base" if "base" in step else f"step {i}"))
+
     def _run_steps(self, log) -> list[StepResult]:
+        from . import machine
+        from .config import ConfigError
+
         results = []
+        total = len(self.config.get("step", []))
         for i, step in enumerate(self.config.get("step", []), 1):
-            url_name = ""
-            for key in ("url", "host"):
-                pkg = step.get(key)
-                first = pkg if isinstance(pkg, (str, dict)) else (pkg or [""])[0]
-                first = first.get(key, "") if isinstance(first, dict) else first
-                url_name = url_name or os.path.basename(str(first).split("?")[0].rstrip("/"))
-            name = step.get("name") or step.get("job") or url_name or ("base" if "base" in step else f"step {i}")
-            log(f"[{i}/{len(self.config.get('step', []))}] {name} ...")
+            # the machine decides: when: (the step's and its includes'), {cpu} and
+            # CPU choices in the step
+            try:
+                m = self.machine(step)
+                whens = list(step.get(STEP_WHEN, [])) + ([step["when"]] if "when" in step else [])
+                if not all(machine.check(w, m, f"step {i}: when") for w in whens):
+                    name = machine.substitute(self.step_name(step, i), m)
+                    log(f"[{i}/{total}] {name}: skipped (not for this machine)")
+                    results.append(StepResult(name, "skipped", "when: does not hold for this machine"))
+                    continue
+                step = machine.apply({k: v for k, v in step.items() if k not in ("when", STEP_WHEN)}, m,
+                                     f"step {i}", skip=("system", STEP_DIR))
+            except (ConfigError, ValueError) as e:  # a bad ROM or a CPU choice with nothing for this CPU
+                name = self.step_name(step, i)
+                log(f"[{i}/{total}] {name} ...\n    error: {e}")
+                results.append(StepResult(name, "error", str(e)))
+                log(f"build stopped at step {i} ({name})")
+                break
+            name = self.step_name(step, i)
+            log(f"[{i}/{total}] {name} ...")
             if "base" in step:
                 results.append(self._base(step, name, log))
                 if results[-1].status != "ok":
@@ -396,7 +493,7 @@ class Build:
             for text in job.warnings:
                 log(f"    warning: {text}")
             log(f"    {res.status}" + (f": {res.message.splitlines()[0]}" if res.message else ""))
-            if res.status not in ("ok", "exit"):
+            if res.status not in OK_STATUSES:
                 log(f"build stopped at step {i} ({name})")
                 break
         return results
