@@ -246,7 +246,7 @@ actions:
     to: "C:"
     newname: tool
 answer:
-  - prompt: Replace which processor          # MMULib, in include/os323.yaml
+  - prompt: Replace which processor          # MMULib, in include/mmulib.yaml
     value: {68060: ['68060'], 68040: ['68040'], 68030: ['68030'], 68020: ['68020']}
 ```
 
@@ -479,8 +479,10 @@ choices, copy the include and change its `answer:` and `keymaps:`.
 
 `examples/include/os323.yaml` installs AmigaOS on a new disk: 3.2 from
 `media/AmigaOS3.2CD.iso`, then the 3.2.3 update from Hyperion's
-`media/AmigaOS-3.2.3.lha`, then MMULib with the processor library for the build's
-CPU (on a 68020 or later; see [Choosing by the machine](#choosing-by-the-machine)).
+`media/AmigaOS-3.2.3.lha`, then the latest MMULib from Aminet
+(`include/mmulib.yaml`, downloaded on every build with `cache: false`, over the much
+older `mmu.library` 3.2.3 installs) with the processor library for the build's CPU
+(on a 68020 or later; see [Choosing by the machine](#choosing-by-the-machine)).
 Make it the build's first step, as `examples/a4000-32.yaml` does:
 
 ```yaml

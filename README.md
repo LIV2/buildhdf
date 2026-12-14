@@ -43,8 +43,8 @@ system:                                               # the machine, for every s
   cpu: 68040
 
 step:
-  - include: include/os323.yaml                       # AmigaOS 3.2, 3.2.3
-  - url: http://au.aminet.net/util/libs/MMULib.lha    # its installer runs, found from its icon
+  - include: include/os323.yaml                       # AmigaOS 3.2, 3.2.3, latest MMULib
+  - url: http://au.aminet.net/util/moni/xSysInfo.lha  # its installer runs, found from its icon
   - url: http://au.aminet.net/util/moni/SnoopDos.lha  # no installer: copied to a drawer
     to: "Work:SnoopDos"
 ```

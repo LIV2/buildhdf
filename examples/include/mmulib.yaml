@@ -1,0 +1,21 @@
+# MMULib, the latest from Aminet: downloaded on every build (cache: false), so a
+# new release is picked up without clearing ~/.cache/buildhdf. It replaces the
+# much older mmu.library AmigaOS 3.2.3 installs; include it after the OS:
+#   step:
+#     - include: include/os323.yaml     # which includes this file already
+#     - include: include/mmulib.yaml    # or on its own, after another OS step
+#
+# Its installer probes the machine (TestCPU, FindResident…); buildhdf answers
+# those from the build's system:. Only on a 68020 or later, and only the
+# processor library for the build's CPU (a 68080 gets the 68060's).
+
+step:
+  - name: MMULib (latest from Aminet)
+    url: {url: https://aminet.net/util/libs/MMULib.lha, cache: false}
+    when: {cpu: ">=68020"}          # MMULib needs a 68020 or later
+    settings:
+      user-level: 2                 # expert: the processor library question is asked
+    answer:
+      - function: askoptions
+        prompt: 'Replace which processor'
+        value: {68060: ['68060'], 68040: ['68040'], 68030: ['68030'], 68020: ['68020']}
