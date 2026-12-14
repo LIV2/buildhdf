@@ -1,0 +1,78 @@
+# IBrowse 3.1 (https://www.ibrowse-dev.net), the web browser, with AmiSSL 6.2 for
+# HTTPS (include/amissl.yaml). It needs MUI (include/mui.yaml), such as Zune68:
+#   step:
+#     - include: include/zune68.yaml     # or MUI, and options: {mui: installed}
+#     - include: include/roadshow.yaml   # a TCP/IP stack
+#     - include: include/ibrowse.yaml
+#
+# IBrowse is shareware: without a key it is the demo (one window, 30 minutes).
+# The key file you got when you registered goes into the IBrowse drawer with:
+#   options:
+#     ibrowse-key: media/IBrowse3Key     # relative to the build file
+#
+# Its own installer, from ibrowse-dev.net. Options:
+#   ibrowse-drawer: "Work:"   the drawer the IBrowse drawer goes into; a drawer
+#                             below a volume ends in /: "Work:Internet/"
+#   ibrowse-colours: auto     the toolbar images and transfer animation: 32
+#                             (32 colours), 256 (256-colour images, which need
+#                             the PNG datatype, and animation) or truecolour
+#                             (256-colour images and a 24-bit animation); auto:
+#                             truecolour with a graphics card (include/rtg.yaml),
+#                             else 32
+#   ibrowse-amissl: true      false: no AmiSSL, so no HTTPS; or the build
+#                             includes include/amissl.yaml itself
+# The build of its image decoders and JavaScript for the CPU and FPU is chosen as
+# the installer does. Needs a 68020 or later.
+#
+# The archive's name has its version in it, so a newer release means changing the
+# URL below.
+
+options:
+  ibrowse-drawer: "Work:"          # where the IBrowse drawer goes: "SYS:", "Work:Internet/" ...
+  ibrowse-colours: auto            # auto, 32, 256 or truecolour
+  ibrowse-amissl: true             # false: no AmiSSL (no HTTPS), or the build includes it
+  ibrowse-key: ""                  # your key file: media/IBrowse3Key ("": the demo)
+
+step:
+  - include: mui.yaml
+  - include: rtg.yaml
+
+  - name: "Check: IBrowse needs a 68020"
+    when: {cpu: "<68020"}
+    fail: "IBrowse needs a 68020 or later; the build is for a {cpu}"
+
+  - name: "Check: IBrowse needs MUI"
+    when: {mui: none}
+    fail: "IBrowse needs MUI: include include/zune68.yaml before it, or set
+      options: mui: installed when MUI is on the disk already"
+
+  - include: amissl.yaml
+    when: {ibrowse-amissl: true}
+
+  # ibrowse-drawer: "Work:Internet/": the installer would make Work:Internet with
+  # no icon
+  - name: IBrowse drawer
+    actions:
+      - {makedir: "{ibrowse-drawer}", icon: true}
+
+  - name: IBrowse 3.1
+    url: {url: "https://www.ibrowse-dev.net/resources/IBrowse3.1-OS3.lha",
+          icon: IBrowse3.1-OS3/Install-IBrowse.info}
+    answer:
+      - {function: askdir, prompt: Please select where you want to install IBrowse,
+         value: "{ibrowse-drawer}", always: true}
+      - &images {function: askchoice, prompt: Which imageset would you like to install,
+                 value: "5bit 32 colours (ILBM)", always: true, when: {ibrowse-colours: 32}}
+      - {<<: *images, value: "8bit 256 colours (PNG datatype required)", when: {ibrowse-colours: [256, truecolour]}}
+      - {<<: *images, value: "8bit 256 colours (PNG datatype required)", when: {ibrowse-colours: auto, not: {graphics-card: none}}}
+      - &anim {function: askchoice, prompt: Which transfer animation would you like to install,
+               value: "5bit 32 colours", always: true, when: {ibrowse-colours: 32}}
+      - {<<: *anim, value: "8bit 256 colours", when: {ibrowse-colours: 256}}
+      - {<<: *anim, value: "24bit TrueColour", when: {ibrowse-colours: truecolour}}
+      - {<<: *anim, value: "24bit TrueColour", when: {ibrowse-colours: auto, not: {graphics-card: none}}}
+
+  - name: IBrowse key
+    when: {not: {ibrowse-key: ""}}
+    host: "{ibrowse-key}"
+    actions:
+      - {copy: "#?", to: "{ibrowse-drawer}IBrowse"}

@@ -637,6 +637,31 @@ characters, so it fails there, on a real Amiga too:
 `ZZ9000Drivers_Installer.guide`. `include/zz9000.yaml` runs it so that it writes
 neither.
 
+## Recipe: web browsing
+
+IBrowse needs MUI, a TCP/IP stack and, for HTTPS, AmiSSL:
+
+```yaml
+options:
+  network: genet
+  # ibrowse-key: media/IBrowse3Key     # your key file: the full version
+step:
+  - include: include/os323.yaml
+  - include: include/roadshow.yaml     # see Recipe: networking
+  - include: include/zune68.yaml       # MUI
+  - include: include/ibrowse.yaml      # IBrowse, and AmiSSL
+```
+
+| Include | What it installs |
+|---|---|
+| `include/zune68.yaml` | Zune68, the free MUI replacement from its GitHub release: `muimaster.library`, the Zune preferences editor and the classes most MUI programs use. Without a `MUI:` assign, its installer makes `SYS:MUI` the `MUI:` drawer (`zune68-drawer` picks another) and assigns it in `S:User-Startup`. It makes `mui: zune68` the default. |
+| `include/amissl.yaml` | AmiSSL 6.2 from its GitHub release, OpenSSL for Amiga programs, in one drawer, `AmiSSL:`: `Work:AmiSSL` when there is a `Work:`, else `SYS:AmiSSL`, or `amissl-drawer: "SYS:"`. The 68060 build of its libraries on a 68060. `amissl-path: false` leaves `AmiSSL:` out of the Shell's path. Needs a 68020. |
+| `include/ibrowse.yaml` | IBrowse 3.1 from ibrowse-dev.net, and AmiSSL (`ibrowse-amissl: false` leaves it out). Without a key it is the demo; `ibrowse-key:` is the path of your key file (relative to the build file), copied into the IBrowse drawer. `ibrowse-drawer` says where that drawer goes (default `Work:`; a drawer below a volume ends in `/`: `"Work:Internet/"`). `ibrowse-colours` picks the toolbar images and transfer animation: `32`, `256` or `truecolour`; `auto`, the default, is `truecolour` with a `graphics-card:` and `32` without. Needs a 68020 and MUI. |
+
+`mui:` is `zune68`, `installed` (MUI is on the disk already: a `base:` image or a
+step of the build's own installed it) or `none` (the default), with which
+`include/ibrowse.yaml` stops the build. `include/mui.yaml` lists them.
+
 ## Reference
 
 ### Job file

@@ -445,6 +445,9 @@ def test_example_includes_load():
     b = Build({"options": {"network": "genet"},
                "step": [{"include": f"include/{n}.yaml"} for n in ("os323", "aminetxduo", "whdload")]}, root)
     assert b.config["options"]["network"] == "genet" and b.unused_options() == []
+    b = Build({"options": {"ibrowse-colours": 256},
+               "step": [{"include": f"include/{n}.yaml"} for n in ("zune68", "ibrowse")]}, root)
+    assert b.config["options"]["mui"] == "zune68" and b.unused_options() == []
 
 
 def test_option_path_is_the_build_files(tmp_path):

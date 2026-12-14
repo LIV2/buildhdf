@@ -31,6 +31,9 @@ options:                          # choices the includes offer
   # network-address: dhcp         # dhcp, or this Amiga's address: 192.168.1.20
   # roadshow: full                # full (media/Roadshow.lha) or demo
   # zune68-drawer: "SYS:MUI"      # MUI:, when it isn't assigned already
+  # ibrowse-drawer: "Work:"       # where the IBrowse drawer goes: "Work:Internet/" ...
+  # ibrowse-colours: auto         # auto, 32, 256 or truecolour
+  # ibrowse-key: media/IBrowse3Key   # your key file ("": the demo)
   # amissl-drawer: auto           # auto (Work: if it exists, else SYS:), "SYS:" ...
 
 step:
@@ -40,3 +43,4 @@ step:
   - include: include/whdload.yaml
   # - include: include/roadshow.yaml   # or amitcp-ng.yaml or aminetxduo.yaml
   # - include: include/zune68.yaml     # MUI, for IBrowse
+  # - include: include/ibrowse.yaml    # IBrowse 3.1 (the demo) with AmiSSL
