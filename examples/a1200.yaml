@@ -31,3 +31,4 @@ step:
   - include: include/68060.yaml
   - include: include/os323.yaml
   - include: include/xsysinfo.yaml
+  # - include: include/roadshow.yaml   # or amitcp-ng.yaml or aminetxduo.yaml

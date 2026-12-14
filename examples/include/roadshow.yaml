@@ -1,0 +1,51 @@
+# Roadshow 1.15, the commercial TCP/IP stack (https://roadshow.apc-tcp.de), with the
+# build's network adapter set up (include/network.yaml):
+#   options:
+#     network: genet
+#   step:
+#     - include: include/roadshow.yaml
+#
+# Roadshow isn't downloadable without an account, so it comes from media/, like the
+# OS. Put the archive you bought there as media/Roadshow.lha (it holds
+# Roadshow-1.15.lha, the Compact version and an update), or the demo, which stops
+# working after a while, as media/Roadshow-Demo-1.15.lha with:
+#   options:
+#     roadshow: demo
+#
+# The network starts at boot (S:Network-Startup from S:User-Startup) unless
+# network-boot: false. On a 68020 or later, the 68020 versions of bsdsocket.library
+# and the PPP drivers are installed.
+
+options:
+  roadshow: full                   # full: media/Roadshow.lha; demo: media/Roadshow-Demo-1.15.lha
+
+step:
+  - include: network.yaml
+
+  - name: Roadshow 1.15
+    when: {roadshow: full}
+    volume:
+      - {url: ../../media/Roadshow.lha, name: RoadshowProduct}
+      - {url: "RoadshowProduct:Roadshow-1.15.lha", icon: Roadshow-1.15/Install_Roadshow.info}
+    answer: &roadshow-answers
+      - function: askbool
+        prompt: special versions of the Roadshow
+        value: {68020: true, default: false}
+      - {function: startup, prompt: start the network before the Workbench, value: "{network-boot}", always: true}
+
+  - name: Roadshow 1.15 (demo)
+    when: {roadshow: demo}
+    url: {url: ../../media/Roadshow-Demo-1.15.lha, icon: Roadshow-Demo-1.15/Install_Roadshow.info}
+    answer: *roadshow-answers
+
+  - include: netinterface.yaml
+
+  # a fixed address: the default route and the name server, in Roadshow's own files
+  - name: Roadshow gateway and name server
+    when:
+      not: {network: none}
+      network-address: "!=dhcp"
+      any: [{not: {network-gateway: ""}}, {not: {network-dns: ""}}]
+    actions:
+      - {insert: "default {network-gateway}", into: "DEVS:Internet/routes", when: {not: {network-gateway: ""}}}
+      - {insert: "nameserver {network-dns}", into: "DEVS:Internet/name_resolution", when: {not: {network-dns: ""}}}
