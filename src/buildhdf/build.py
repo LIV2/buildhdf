@@ -528,6 +528,7 @@ class Build:
         from .config import ConfigError
 
         results = []
+        carried: dict = {}  # assigns earlier steps made on the target (Job.carried_assigns)
         total = len(self.config.get("step", []))
         for name in self.unused_options():
             log(f"warning: options: {name} is not used by any step (a typo?)")
@@ -567,6 +568,8 @@ class Build:
                     break
                 continue
             cfg, base = self._step_config(step)
+            if carried:
+                cfg["_carried_assigns"] = copy.deepcopy(carried)
             job = Job(cfg, base)
             try:
                 it, res = job.run()
@@ -577,6 +580,7 @@ class Build:
                 log(f"build stopped at step {i} ({name})")
                 break
             results.append(StepResult(name, res.status, res.message, it.events, it.questions))
+            carried = getattr(job, "carried_assigns", carried)
             for text in job.warnings:
                 log(f"    warning: {text}")
             log(f"    {res.status}" + (f": {res.message.splitlines()[0]}" if res.message else ""))

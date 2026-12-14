@@ -99,7 +99,10 @@ Examples:
   drawer for `Work:`) and just the `devtest` executable (into `SYS:C`).
 
 Every step gets the target partitions as writable volumes, under their device names.
-`settings: sys` defaults to the first partition.
+`settings: sys` defaults to the first partition. An assign a step makes into them
+(an installer's `makeassign`, or `Assign` it runs) is still there in the later steps,
+as it would be on the Amiga until it restarts: Zune68's installer assigns `MUI:`, and
+IBrowse's, a step later, copies its classes there.
 
 ### Base disks
 

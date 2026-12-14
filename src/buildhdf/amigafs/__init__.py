@@ -116,4 +116,11 @@ def build_vfs(config: dict, base_dir: str = ".") -> VFS:
 
     for name, target in config.get("assigns", {}).items():
         vfs.assign(name, target)
+    # a build's earlier steps' assigns (Build: the job's carried_assigns), as in one
+    # session on the Amiga: added to what is assigned already, never replacing it
+    for name, targets in (config.get("_carried_assigns") or {}).items():
+        have = vfs.assigns.get(name.lower(), [])
+        new = [t for t in targets if t not in have and vfs.is_mounted(t.split(":", 1)[0])]
+        if new:
+            vfs.assign(name, new, add=True)
     return vfs

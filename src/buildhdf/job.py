@@ -202,6 +202,7 @@ class Job:
             self.config.pop(k, None)
         self.config.setdefault("volume", []).extend(vols) if vols else None
         vfs = build_vfs(self.config, self.base_dir)
+        start = {k: list(v) for k, v in vfs.assigns.items()}
         runner = None
         try:
             nodes, name = self.read_script(vfs, script)
@@ -229,8 +230,30 @@ class Job:
                     msg = getattr(e, "msg", str(e))
                     it.emit("error", f"keymaps: {msg}")
                     result = Result("error", f"keymaps: {msg}", ERR_DOS)
+            self.carried_assigns = self._disk_assigns(vfs, start)
             return it, result
         finally:
             if runner is not None:
                 runner.close()
             vfs.close()
+
+    def _disk_assigns(self, vfs: VFS, start: dict) -> dict[str, list[str]]:
+        """The assigns the job made (or was given in _carried_assigns and kept)
+        that point into the disks it writes to (a build's target partitions): MUI:
+        from Zune68's installer, AmiSSL:Libs added to LIBS:. A build keeps them for
+        its later steps, as they would be until the Amiga is restarted (and after
+        it, from the lines the installer added to S:User-Startup)."""
+        given = {k.lower(): v for k, v in (self.config.get("_carried_assigns") or {}).items()}
+        labels = set()
+        for spec in self.config.get("volume", []):
+            if spec.get("write") and "image" in spec and spec.get("device"):
+                b = vfs.devices.get(str(spec["device"]).lower())
+                if b is not None:
+                    labels.add(b.label.lower())
+        out = {}
+        for key, targets in vfs.assigns.items():
+            keep = [t for t in targets if t.split(":", 1)[0].lower() in labels
+                    and (t not in start.get(key, []) or t in given.get(key, []))]
+            if keep:
+                out[vfs.assign_names.get(key, key)] = keep
+        return out

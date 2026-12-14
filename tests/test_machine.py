@@ -376,6 +376,36 @@ def test_url_inside_another_archive(tmp_path):
     assert _names(tmp_path)["readme"] == b"inner"
 
 
+def test_assigns_last_for_later_steps(tmp_path):
+    """An assign one step's installer makes into the disk (MUI: from Zune68's, an
+    ADD to LIBS:) is still there for the next step's, as in one session on the
+    Amiga; one it removes is gone. Assigns elsewhere (RAM:, a package) are not."""
+    scripts = tmp_path / "s"
+    scripts.mkdir()
+    (scripts / "one").write_text(
+        '(makedir "Work:Libs")\n(makedir "Work:MUI")\n(makedir "Work:MUI/Libs")\n(makedir "Work:Gone")\n'
+        '(textfile (dest "Work:MUI/Libs/x.library") (append "x"))\n'
+        '(makeassign "MUI" "Work:MUI")\n(makeassign "Gone" "Work:Gone")\n(makeassign "Temp" "RAM:")\n'
+        '(run "Assign LIBS: MUI:Libs ADD")\n')
+    (scripts / "two").write_text(
+        '(copyfiles (source "LIBS:x.library") (dest "MUI:"))\n(makeassign "Gone")\n'
+        '(if (= (getassign "Temp" "a") "") (textfile (dest "Work:no-temp") (append "x")))\n')
+    (scripts / "three").write_text(
+        '(if (= (getassign "Gone" "a") "") (textfile (dest "Work:no-gone") (append "x")))\n')
+    cfg = {"target": _target(),
+           "step": [{"name": n, "host": "s", "settings": {"script": f"s:{n}", "sys": "Work:"}}
+                    for n in ("one", "two", "three")]}
+    results = Build(cfg, str(tmp_path)).run(log=lambda *a: None)
+    assert [r.status for r in results] == ["ok"] * 3, [r.message for r in results]
+    names = _names(tmp_path)
+    assert "no-temp" in names and "no-gone" in names
+    t = AdfsBackend(str(tmp_path / "new.hdf"), part="DH0")
+    try:
+        assert t.read(["MUI", "x.library"]) == b"x"  # through LIBS: and MUI: of step one
+    finally:
+        t.close()
+
+
 def test_example_includes_load():
     """Every example build and include loads, with its options and checks."""
     import glob
