@@ -455,8 +455,8 @@ class Build:
             if not value or (key == "url" and is_url(str(value))):
                 continue
             path = os.path.expanduser(str(value))
-            if key == "image" and ":" in path and not os.path.isabs(path):
-                continue
+            if key in ("image", "url") and ":" in path and not os.path.isabs(path):
+                continue  # on another volume
             vol[key] = os.path.join(self.base_dir, path)
         return vol
 

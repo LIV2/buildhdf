@@ -350,3 +350,27 @@ def test_fail_step_stops_the_build(tmp_path):
     cfg["step"] = [{"fail": "x", "actions": []}]
     results = Build(cfg, str(tmp_path)).run(log=lambda *a: None)
     assert results[0].status == "error" and "only name:, fail: and when:" in results[0].message
+
+
+def test_url_inside_another_archive(tmp_path):
+    """A url: that is an Amiga path names an archive on a volume listed before it,
+    as a product comes: Roadshow.lha holds Roadshow-1.15.lha."""
+    import io
+    import zipfile
+
+    def zipped(files):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            for name, data in files:
+                z.writestr(name, data)
+        return buf.getvalue()
+
+    inner = zipped([("Tool-1.0/Install", b'(copyfiles (source "Tool-1.0:Tool-1.0/readme") (dest "Work:"))\n'),
+                    ("Tool-1.0/readme", b"inner")])
+    (tmp_path / "Product.zip").write_bytes(zipped([("Tool-1.0.zip", inner), ("Other.txt", b"x")]))
+    cfg = {"target": _target(),
+           "step": [{"name": "tool", "settings": {"script": "Tool-1.0:Tool-1.0/Install"},
+                     "volume": [{"url": "Product.zip", "name": "Product"}, {"url": "Product:Tool-1.0.zip"}]}]}
+    results = Build(cfg, str(tmp_path)).run(log=lambda *a: None)
+    assert [r.status for r in results] == ["ok"], [r.message for r in results]
+    assert _names(tmp_path)["readme"] == b"inner"

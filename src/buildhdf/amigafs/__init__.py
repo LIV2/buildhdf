@@ -30,7 +30,8 @@ def build_vfs(config: dict, base_dir: str = ".") -> VFS:
     (an ISO 9660 CD image, read-only), ``host`` (a directory, or a file: a volume
     holding just that file; ``package: true`` makes it the job's package, like a
     url: archive, with an optional installer ``icon``) or ``url`` (an LHA or
-    zip archive, downloaded and extracted: see fetch.py; optional ``sha256``,
+    zip archive, downloaded and extracted: see fetch.py; or an Amiga path to an
+    archive on a volume listed earlier, e.g. "Roadshow:Roadshow-1.15.lha"; optional ``sha256``,
     ``cache: false``, ``icon`` = the installer icon's path inside the archive; the
     volume name defaults to the archive's name), plus optional
     ``name`` (default: the volume label), ``device`` (e.g. "DH0") and ``write``
@@ -48,8 +49,17 @@ def build_vfs(config: dict, base_dir: str = ".") -> VFS:
         if "url" in spec:
             from .. import fetch
 
-            archive = fetch.archive(spec["url"], base_dir, use_cache=spec.get("cache", True), sha256=spec.get("sha256"))
-            stem = os.path.splitext(fetch.display_name(archive))[0]  # without the cache key
+            url = str(spec["url"])
+            if (not fetch.is_url(url) and ":" in url and not os.path.isabs(url)
+                    and not os.path.isfile(os.path.join(base_dir, os.path.expanduser(url)))):
+                # an archive on a volume listed earlier ("Roadshow:Roadshow-1.15.lha",
+                # inside the archive a product comes in): copied out first
+                host = vfs.host_image(url, base_dir=base_dir)
+                archive = fetch.archive(host, base_dir, sha256=spec.get("sha256"))
+                stem = os.path.splitext(url.replace(":", "/").rsplit("/", 1)[-1])[0]
+            else:
+                archive = fetch.archive(url, base_dir, use_cache=spec.get("cache", True), sha256=spec.get("sha256"))
+                stem = os.path.splitext(fetch.display_name(archive))[0]  # without the cache key
             dest = os.path.join(vfs.tempdir(), f"url{i}")
             fetch.extract(archive, dest)
             backend = HostDirBackend(dest, label=spec.get("name") or stem, read_only=True)
