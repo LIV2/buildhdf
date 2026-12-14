@@ -106,6 +106,25 @@ def test_delete_rename_foreach():
     assert vfs.exists("Work:Printer") == 1 and vfs.exists("Work:Prefs/Serial") == 0
 
 
+def test_delete_infos_takes_the_icon():
+    vfs = make_env()
+    work = vfs.resolve("Work:", "").backend
+    work.write(["Altais"], b"mon")
+    work.write(["Altais.info"], b"icon")
+    work.write(["Keep"], b"x")
+    work.write(["Keep.info"], b"icon")
+    work.write(["Lone.info"], b"icon")
+    it, res, _ = run("""
+        (delete "Work:Altais" (infos))
+        (delete "Work:Keep")
+        (set r (delete "Work:Lone" (infos)))
+    """, vfs)
+    assert res.status == "ok", res.message
+    assert vfs.exists("Work:Altais") == 0 and vfs.exists("Work:Altais.info") == 0
+    assert vfs.exists("Work:Keep") == 0 and vfs.exists("Work:Keep.info") == 1
+    assert it.vars["r"] == 1 and vfs.exists("Work:Lone.info") == 0  # an icon left on its own
+
+
 def test_protect():
     assert apply_protect_string(0, "+s") == 0x40
     assert apply_protect_string(0, "-d") == 0x01
