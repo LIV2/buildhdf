@@ -346,7 +346,12 @@ class Icon:
         else:
             entry = name if value == "" else f"{name}={value}"
             if idx is None:
-                tts.append(entry)
+                # a NewIcons icon keeps its image in tool types after its marker line
+                # (and a blank one before it): a new tool type goes above them
+                at = next((i for i, t in enumerate(tts) if t.startswith("*** DON'T EDIT")), len(tts))
+                if 0 < at < len(tts) and not tts[at - 1].strip():
+                    at -= 1
+                tts.insert(at, entry)
             else:
                 tts[idx] = entry
         self.tooltypes = tts

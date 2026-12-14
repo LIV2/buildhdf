@@ -100,6 +100,15 @@ def test_icon_tooltypes_roundtrip():
     assert again.tooltypes == ["startpri=1"]
 
 
+def test_new_tooltype_above_newicons_image():
+    """A NewIcons icon's image is in tool types after its marker line: a new tool
+    type goes above it (and the blank line before it), as WBDock2's LCARS icon."""
+    icon = Icon.parse(build_drawer_icon())
+    icon.tooltypes = ["STYLE=L", " ", "*** DON'T EDIT THE FOLLOWING LINES!! ***", "IM1=abc"]
+    icon.set_tooltype("DONOTWAIT", "")
+    assert icon.tooltypes == ["STYLE=L", "DONOTWAIT", " ", "*** DON'T EDIT THE FOLLOWING LINES!! ***", "IM1=abc"]
+
+
 def test_tooltype_iconinfo_and_copytooltypes():
     vfs = make_env()
     vfs.write("Work:App.info", build_drawer_icon())
