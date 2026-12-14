@@ -580,6 +580,7 @@ step:
 | Include | The stack |
 |---|---|
 | `include/roadshow.yaml` | Roadshow 1.15, the commercial stack, from `media/Roadshow.lha` (the archive as sold: it holds `Roadshow-1.15.lha`), or with `roadshow: demo` from `media/Roadshow-Demo-1.15.lha`. The 68020 build of `bsdsocket.library` on a 68020 or later. |
+| `include/amitcp-ng.yaml` | AmiTCP_NG 4.1.8 from its GitHub release, an open-source stack that reads Roadshow's configuration files. |
 
 `network:` is one of `genet` and `wifipi` (a Raspberry Pi on a PiStorm with Emu68),
 `a2065`, `ariadne`, `ariadne2`, `xsurf`, `zz9000`, `cnet` (an NE2000-compatible
