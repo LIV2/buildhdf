@@ -81,6 +81,10 @@ put together from include files, and `examples/` for the rest.
   actions can depend on the machine (`when: {cpu: ">=68040"}`), and paths and answers
   can pick the build for its CPU (`{cpu}`, or `{68060: x.060, default: x.000}`).
   Includes offer options the build file sets: `options: {glowicons: false, mmulib: false}`.
+  Ready-made includes install AmigaOS 3.1, 3.1.4 and 3.2.3, MMULib, xSysInfo, WHDLoad,
+  and the Roadshow, AmiTCP_NG and AmiNetXDuo TCP/IP stacks, set up for the network
+  adapter the build names (`network: genet`), and Picasso96 or PrismRTG with the
+  MNT ZZ9000's drivers, set up for the graphics card it names (`graphics-card: zz9000`).
 - **Extras**: AmigaOS 3.2 virtual floppies (`DAControl`) and keymap selection.
 
 ## Installing
