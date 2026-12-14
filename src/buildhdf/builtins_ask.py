@@ -4,8 +4,9 @@ A question counts as "shown" when the real Installer would display it (not in
 novice mode). Answer rules apply to shown questions, or to all questions if
 the rule sets ``always = true``. Otherwise the (default) is used.
 """
-
 from __future__ import annotations
+
+import re
 
 from .answers import Question
 from .errors import ERR_BADPARM, ScriptError
@@ -26,10 +27,14 @@ def _base(it, nodes, function, default):
     return a, q
 
 
+# console control sequences in a label (P96's "\x1b[2pAltais"): not part of its text
+_CONTROL = re.compile(r"(?:\x1b\[|\x9b)[0-9;]*[ -/]*[@-~]")
+
+
 def _label_index(choices, value) -> int | None:
-    text = str(value).strip().lower()
+    text = _CONTROL.sub("", str(value)).strip().lower()
     for i, c in enumerate(choices):
-        if c.strip().lower() == text:
+        if _CONTROL.sub("", c).strip().lower() == text:
             return i
     return None
 
