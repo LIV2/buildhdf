@@ -342,20 +342,19 @@ def cmd_version(ctx, cl):
     """Version NAME RES [VERSION n [REVISION n]]: a module in the Kickstart ROM,
     from system: (kickstart.py), as "strap 45.1". The 3.2.2 update reads strap's
     version this way. Files and libraries on disk go to the real Version."""
-    from .builtins_core import getversion_system
+    from .kickstart import resident_version
 
     pos, sw, kv = _keywords(cl.args, switches=("RES", "FULL", "INTERNAL", "UNIT", "FILE"),
                             keys=("NAME", "VERSION", "REVISION"))
     name = kv.get("NAME") or (pos[0] if pos else "")
     if "RES" not in sw or not name:
         return NOT_HERE
-    resident = {k.lower(): str(v) for k, v in (ctx.it.system.get("resident") or {}).items()}
-    if name.lower() in resident:
-        ver, _, rev = resident[name.lower()].partition(".")
-        ver, rev = int(ver), int(rev or 0)
-    else:
-        n = getversion_system(ctx.it)
-        ver, rev = n >> 16, n & 0xFFFF
+    version = resident_version(ctx.it.system, name)
+    if version is None:
+        ctx.print(f"Could not find version information for '{name}'\n")
+        return RETURN_FAIL
+    ver, _, rev = version.partition(".")
+    ver, rev = int(ver), int(rev or 0)
     ctx.print(f"{name} {ver}.{rev}\n")
     try:
         want_ver, want_rev = int(kv.get("VERSION", 0)), int(kv.get("REVISION", 0))

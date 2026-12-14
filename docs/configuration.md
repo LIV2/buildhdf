@@ -695,7 +695,13 @@ Install scripts tell ROMs apart by their modules, not by the Kickstart version. 
 (47.111) exec 47.10 and strap 47.2, so both get them. For those two Kickstarts
 `kickstart:` is enough. For any other ROM,
 point `rom:` at its image, e.g. `rom: ../media/kick.rom`, or list the modules under
-`resident:`; otherwise every module reports the Kickstart version.
+`resident:`; otherwise every Kickstart module reports the Kickstart version.
+
+Anything else isn't in memory, and reports 0 (`Version RES` can't find it). Scripts
+ask for `newlib.library`, `aros.library` and `MorphOS` to tell AmigaOS 4, AROS and
+MorphOS from AmigaOS 3 (AmiSSL and IBrowse do), so on AmigaOS 3 these must be
+missing. The exception is the CPU's own `68040.library` or `68060.library`, which
+SetPatch loads at boot: a `cpu: 68060` machine has it.
 
 #### `volume` entries
 

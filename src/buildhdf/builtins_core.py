@@ -548,11 +548,10 @@ def _getversion(it, nodes):
     if not a.pos:
         return getversion_system(it)
     if a.has("resident"):
-        name = to_str(a.pos[0]).lower()
-        resident = {k.lower(): v for k, v in it.system.get("resident", {}).items()}
-        if name in resident:
-            return _version_number(resident[name])
-        return getversion_system(it)
+        from .kickstart import resident_version
+
+        version = resident_version(it.system, to_str(a.pos[0]))
+        return _version_number(version) if version else 0
     raise ScriptError(ERR_SCRIPT, "'getversion' of a file is not implemented yet")
 
 
