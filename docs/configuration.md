@@ -617,12 +617,19 @@ step:
 |---|---|
 | `include/picasso96.yaml` | Picasso96. By default the last shareware release, 2.0 from Aminet. `picasso96:` takes the path of another archive instead, such as the current P96 3.x you bought from Individual Computers; the path is relative to the build file. `picasso96-drawer` says where its Picasso96 drawer goes (default `SYS:`). |
 | `include/prismrtg.yaml` | PrismRTG 1.4.1 from GitHub, free RTG software with its own cybergraphics.library and Picasso96API.library. It finds the card at boot; `prismrtg-screen` picks the Workbench screen (`640x480`, `800x600`, `800x600x16`, `1024x768x16`, `keep`; `auto`: 16-bit on UAE). If Picasso96 is on the disk, it moves Picasso96 aside to `SYS:Storage/Picasso96-parked`. |
+| `include/zz9000.yaml` | The MNT ZZ9000's drivers from BlitterStudio's release 2.9.1: the card's Picasso96 driver and settings, ZZ9000Net.device (`zz9000-mac` is the card's MAC address), ZZ9000AX audio for AHI and MHI, and ZZTop with the other tools. It makes `graphics-card: zz9000` the default. With PrismRTG it copies the network, audio and USB drivers and the tools itself, because the drivers' installer needs Picasso96. `zz9000-zorro: 3` installs the Zorro III screen-mode profile. `zz9000-usb: true` installs the Poseidon driver. |
 
 `graphics-card:` is `zz9000`, `uae` (the RTG card of WinUAE, FS-UAE or Amiberry),
 `picasso4`, `picasso2`, `cv64`, `cv64-3d`, `piccolo-sd64`, `spectrum`, `retina-z3`,
 `bvision`, or the name of any other card as Picasso96's installer lists it.
 `include/rtg.yaml` lists them. A build includes one RTG system: the two can't both
 be active, and including both stops the build (`options: rtg:`).
+
+The ZZ9000 drivers' installer writes two names too long for FFS, which allows 30
+characters, so it fails there, on a real Amiga too:
+`DEVS:Picasso96Settings.pre-ZZ9000-2.4` and the icon of
+`ZZ9000Drivers_Installer.guide`. `include/zz9000.yaml` runs it so that it writes
+neither.
 
 ## Reference
 

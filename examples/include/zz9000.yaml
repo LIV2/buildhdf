@@ -1,0 +1,103 @@
+# The MNT ZZ9000's drivers, from BlitterStudio's maintained release
+# (https://github.com/BlitterStudio/zz9000-drivers): the RTG driver, the network
+# (ZZ9000Net.device), ZZ9000AX audio (AHI and MHI), and ZZTop with the other tools.
+# After the build's RTG system:
+#   step:
+#     - include: include/picasso96.yaml    # or prismrtg.yaml
+#     - include: include/zz9000.yaml
+#
+# This makes graphics-card: zz9000 the default (include/rtg.yaml). With Picasso96,
+# the drivers' own installer runs: it needs Picasso96 installed first, with the card
+# as an Altais, which picasso96.yaml does for graphics-card: zz9000. PrismRTG drives
+# the card itself; there the network, audio and USB drivers are copied without the
+# installer, which won't run without Picasso96.
+#
+# The card's network is network: zz9000 (include/network.yaml) for a TCP/IP stack.
+# Its MAC address is on a label on the card; give it as:
+#   options:
+#     zz9000-mac: "68:82:f2:01:02:34"
+#
+# The drivers go with the card's firmware (2.9.x): update the firmware first, with
+# ZZFwUpdate from the release, on the Amiga.
+
+options:
+  graphics-card: zz9000
+  zz9000-zorro: 2                  # 2: the Zorro II-safe screen modes, 3: Zorro III (more memory)
+  zz9000-mac: "68:82:f2:01:02:00"  # the installer's example: give the card's own
+  zz9000-usb: false                # zzusbhw.device for Poseidon (needs Poseidon installed)
+
+step:
+  - include: rtg.yaml
+  - include: network.yaml          # network: zz9000, for a TCP/IP stack
+
+  - name: "Check options: rtg"
+    when: {rtg: none}
+    fail: >-
+      the ZZ9000 drivers need an RTG system installed first: include
+      include/picasso96.yaml or include/prismrtg.yaml before include/zz9000.yaml
+
+  # With Picasso96: the drivers' installer, from a copy in SYS:T. Two of the names it
+  # writes are too long for FFS (30 characters), which fails the install (on a real
+  # Amiga too): the icon of Docs/ZZ9000Drivers_Installer.guide, left out of the copy,
+  # and the backup DEVS:Picasso96Settings.pre-ZZ9000-2.4 of the settings it
+  # replaces, which it makes only without the marker ENVARC:ZZ9000.P96Settings (its
+  # own settings are installed): Picasso96 wrote those settings just now.
+  - name: ZZ9000 drivers 2.9.1 (unpack)
+    when: {rtg: picasso96}
+    url: &zz9000-drivers "https://github.com/BlitterStudio/zz9000-drivers/releases/download/v2.9.1/zz9000-drivers-v2.9.1.lha"
+    actions:
+      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/~(Docs)", to: "SYS:T/ZZ9000Installer"}
+      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Docs/~(ZZ9000Drivers_Installer.guide.info)",
+         to: "SYS:T/ZZ9000Installer/Docs", icons: false}
+      - {textfile: "ENVARC:ZZ9000.P96Settings", text: "ZZ9000"}
+
+  - name: ZZ9000 drivers 2.9.1
+    when: {rtg: picasso96}
+    settings: {icon: "SYS:T/ZZ9000Installer/Install ZZ9000.info", user-level: 1}
+    answer:
+      - {function: askbool, prompt: "Install ZZ9000.card", value: true}
+      - {function: askchoice, prompt: "Which ZZ9000 Picasso96Settings profile", value: "Zorro II-safe / shared profile",
+         when: {zz9000-zorro: 2}}
+      - {function: askchoice, prompt: "Which ZZ9000 Picasso96Settings profile", value: "Zorro III high-memory profile",
+         when: {zz9000-zorro: 3}}
+      - {function: askstring, prompt: "Enter your unique Ethernet MAC address", value: "{zz9000-mac}"}
+      - {function: askbool, prompt: "Install the Poseidon USB hardware driver", value: "{zz9000-usb}"}
+      - {function: askbool, prompt: "Replace existing", value: true}
+
+  - name: ZZ9000 drivers 2.9.1 (tidy)
+    when: {rtg: picasso96}
+    actions:
+      - {delete: "SYS:T/ZZ9000Installer", all: true}
+      - {delete: "SYS:T/ZZ9000Installer.info"}
+
+  # With PrismRTG: what the installer installs besides the Picasso96 driver
+  - name: ZZ9000 drivers 2.9.1 (for PrismRTG)
+    when: {rtg: prismrtg}
+    url: *zz9000-drivers
+    actions:
+      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Devs/Networks/ZZ9000Net.device", to: "DEVS:Networks"}
+      - {textfile: "ENVARC:ZZ9K_MAC", text: "{zz9000-mac}"}
+      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Devs/AHI/zz9000ax.audio", to: "DEVS:AHI"}
+      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Devs/AudioModes/ZZ9000AX", to: "DEVS:AudioModes"}
+      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Libs/MHI/mhizz9000.library", to: "LIBS:MHI"}
+      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Devs/USBHardware/zzusbhw.device", to: "DEVS:USBHardware",
+         when: {zz9000-usb: true}}
+      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Tools/ZZTop", to: "SYS:Utilities/ZZ9000"}
+      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Docs/ZZTop.guide", to: "SYS:Utilities/ZZ9000"}
+      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Tools/ZZPlay", to: "SYS:Utilities/ZZ9000"}
+      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Docs/ZZPlay.guide", to: "SYS:Utilities/ZZ9000"}
+      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Tools/ZZScanlines", to: "C:"}
+      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Tools/ZZGamma", to: "C:"}
+      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Tools/ZZFwUpdate", to: "C:"}
+      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Tools/ZZNetStats", to: "C:"}
+      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Tools/ZZDiag", to: "C:"}
+      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Tools/ZZNetReady", to: "C:"}
+      - {startup: ZZ9000, lines: ["Path SYS:Utilities/ZZ9000 ADD"]}
+
+  # the network includes write DEVS:NetInterfaces/zz9000 for the card; the
+  # installer's example ZZ9000Net (DHCP) would set it up a second time
+  - name: ZZ9000 network interface
+    when: {network: zz9000}
+    actions:
+      - {delete: "DEVS:NetInterfaces/ZZ9000Net"}
+      - {delete: "DEVS:NetInterfaces/ZZ9000Net.info"}
