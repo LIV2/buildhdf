@@ -582,6 +582,7 @@ step:
 | `include/roadshow.yaml` | Roadshow 1.15, the commercial stack, from `media/Roadshow.lha` (the archive as sold: it holds `Roadshow-1.15.lha`), or with `roadshow: demo` from `media/Roadshow-Demo-1.15.lha`. The 68020 build of `bsdsocket.library` on a 68020 or later. |
 | `include/amitcp-ng.yaml` | AmiTCP_NG 4.1.8 from its GitHub release, an open-source stack that reads Roadshow's configuration files. |
 | `include/aminetxduo.yaml` | AmiNetXDuo, the latest from Aminet: an open-source IPv4 and IPv6 stack with its own drivers for the Raspberry Pi. Its installer's questions are answered from the options; `aminetxduo-stack` (`auto`, `everything`, `minimal`, `micro`, `fat`) picks its build, by default from `system: total-mem` and the CPU as its installer would, and `aminetxduo-web: true` turns on its web server (every volume, a Shell and the screen, with no password). It needs an adapter. |
+| `include/whdload.yaml` | Not a stack: WHDLoad, the latest from whdload.de, into `C:`. |
 
 `network:` is one of `genet` and `wifipi` (a Raspberry Pi on a PiStorm with Emu68),
 `a2065`, `ariadne`, `ariadne2`, `xsurf`, `zz9000`, `cnet` (an NE2000-compatible

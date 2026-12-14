@@ -1,6 +1,7 @@
 # An A1200 with a 68060 board, put together from include files:
 #   the machine here (partitions, Kickstart, model), the CPU from include/68060.yaml,
-#   AmigaOS 3.2.3 (with MMULib's 68060.library) from include/os323.yaml, then xSysInfo.
+#   AmigaOS 3.2.3 (with MMULib's 68060.library) from include/os323.yaml, then xSysInfo
+#   and WHDLoad.
 #
 #   buildhdf build examples/a1200.yaml
 #
@@ -31,4 +32,5 @@ step:
   - include: include/68060.yaml
   - include: include/os323.yaml
   - include: include/xsysinfo.yaml
+  - include: include/whdload.yaml
   # - include: include/roadshow.yaml   # or amitcp-ng.yaml or aminetxduo.yaml
