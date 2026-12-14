@@ -172,7 +172,9 @@ class ScriptWriter:
         self.ensure_drawers(dest, a.get("icons", True))
         name, parent = _fileonly(src), _pathonly(src)
         if _wild(name):
-            self.emit(f"(copyfiles (source {q(parent)}) (dest {q(dest)}) (pattern {q(name)}) (infos) (nogauge))")
+            # icons: false copies what the pattern matches, icons only when it matches them
+            infos = " (infos)" if a.get("icons", True) else ""
+            self.emit(f"(copyfiles (source {q(parent)}) (dest {q(dest)}) (pattern {q(name)}){infos} (nogauge))")
             return
         newname = a.get("newname")
         infos = a.get("icons", True)
