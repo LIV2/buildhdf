@@ -31,6 +31,7 @@ options:                          # choices the includes offer
   # network-address: dhcp         # dhcp, or this Amiga's address: 192.168.1.20
   # roadshow: full                # full (media/Roadshow.lha) or demo
   # zune68-drawer: "SYS:MUI"      # MUI:, when it isn't assigned already
+  # amissl-drawer: auto           # auto (Work: if it exists, else SYS:), "SYS:" ...
 
 step:
   - include: include/68060.yaml

@@ -1,0 +1,42 @@
+# AmiSSL 6.2 (https://github.com/jens-maus/amissl), OpenSSL 4 as an Amiga shared
+# library: what IBrowse 3.1 (include/ibrowse.yaml), curl and other programs use for
+# HTTPS. Its own installer, from its GitHub release:
+#   step:
+#     - include: include/amissl.yaml
+#
+# AmiSSL keeps everything in one drawer, AmiSSL: (libraries, certificates and the
+# OpenSSL tool), assigned in S:User-Startup with AmiSSL:Libs added to LIBS:. The
+# drawer goes into Work: when there is one, else SYS:, as its installer does, or:
+#   options:
+#     amissl-drawer: "SYS:"          # AmiSSL goes into SYS:AmiSSL
+# On a 68060 the 68060 build of the libraries is installed. AmiSSL is added to the
+# Shell's path unless amissl-path: false. Needs a 68020 or later.
+#
+# The release archive's name has its version in it, so a newer release means
+# changing the URL below.
+
+options:
+  amissl-drawer: auto              # auto (Work: if it exists, else SYS:), "SYS:", "Work:Net/" ...
+  amissl-path: true                # true: Path AmiSSL: ADD, for the OpenSSL tool; false
+
+step:
+  - name: "Check: AmiSSL needs a 68020"
+    when: {cpu: "<68020"}
+    fail: "AmiSSL needs a 68020 or later; the build is for a {cpu}"
+
+  - name: AmiSSL 6.2
+    url: {url: "https://github.com/jens-maus/amissl/releases/download/6.2/AmiSSL-6.2-OS3.lha",
+          icon: AmiSSL/Install-AmiSSL.info}
+    answer:
+      - {function: askchoice, prompt: detection of your operating system,
+         value: AmigaOS 3.x, always: true}
+      # AmiSSL: assigned already (a base: image, a second build step): update it there
+      - {function: askbool, prompt: "already have the AmiSSL: assign", value: true, always: true}
+      - {function: askdir, prompt: Where would you like to install AmiSSL, value: "{amissl-drawer}",
+         always: true, when: {amissl-drawer: "!=auto"}}
+      - function: askchoice
+        prompt: Which version of AmiSSL would you like to install
+        value: {68080: "68020/030/040/080 or MorphOS", 68060: "68060 or Amithlon",
+                default: "68020/030/040/080 or MorphOS"}
+        always: true
+      - {function: askbool, prompt: "add AmiSSL: to your path", value: "{amissl-path}", always: true}
