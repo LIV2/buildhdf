@@ -615,6 +615,7 @@ step:
 
 | Include | What it installs |
 |---|---|
+| `include/picasso96.yaml` | Picasso96. By default the last shareware release, 2.0 from Aminet. `picasso96:` takes the path of another archive instead, such as the current P96 3.x you bought from Individual Computers; the path is relative to the build file. `picasso96-drawer` says where its Picasso96 drawer goes (default `SYS:`). |
 
 `graphics-card:` is `zz9000`, `uae` (the RTG card of WinUAE, FS-UAE or Amiberry),
 `picasso4`, `picasso2`, `cv64`, `cv64-3d`, `piccolo-sd64`, `spectrum`, `retina-z3`,

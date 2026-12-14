@@ -1,0 +1,62 @@
+# Picasso96, the RTG system: Workbench and programs on a graphics card, for the
+# build's graphics-card (include/rtg.yaml):
+#   options:
+#     graphics-card: uae
+#   step:
+#     - include: include/picasso96.yaml
+#
+# By default the last shareware release from Aminet, 2.0 (2001), downloaded once
+# and cached. Its authors ask for a shareware fee unless you have a Picasso IV or
+# Pixel64. For the current P96 from Individual Computers (3.x, sold at icomp.de),
+# give your archive, relative to the build file or absolute:
+#   options:
+#     picasso96: media/Picasso96-3.6.2.lha
+#
+# Needs a 68020 or later and Kickstart 3.0. PrismRTG (include/prismrtg.yaml) is the
+# alternative: the two can't both be active, and a build includes one of them.
+
+options:
+  picasso96: aminet                # aminet, or the path of a P96 archive
+  picasso96-drawer: "SYS:"         # where the Picasso96 drawer (tools, docs) goes
+  rtg: picasso96
+
+step:
+  - include: rtg.yaml
+
+  - name: "Check options: graphics-card"
+    when: {graphics-card: none}
+    fail: >-
+      Picasso96 installs the driver for the build's graphics card: give one in its
+      options: graphics-card: (see include/rtg.yaml)
+
+  - name: Picasso96 2.0
+    when: {picasso96: aminet}
+    url: {url: https://aminet.net/driver/video/Picasso96.lha, icon: Picasso96Install/Setup.info}
+    settings: &p96-settings {user-level: 1}
+    answer: &p96-answers
+      - {function: askchoice, prompt: "Do you want to install, update or uninstall", value: 0}
+      # the board: its name in each installer (2.0 says Picasso96, 3.x P96); the
+      # first rule that matches answers
+      - &p96-boards {function: askoptions, prompt: "kind of graphics board",
+                     value: [Altais], when: {graphics-card: zz9000}}
+      - {<<: *p96-boards, prompt: "do you want to use with Picasso96?", value: [uaegfx], when: {graphics-card: uae}}
+      - {<<: *p96-boards, value: [UAE], when: {graphics-card: uae}}
+      - {<<: *p96-boards, value: [PicassoIV], when: {graphics-card: picasso4}}
+      - {<<: *p96-boards, value: [PicassoII/II+], when: {graphics-card: picasso2}}
+      - {<<: *p96-boards, value: [CyberVision64], when: {graphics-card: cv64}}
+      - {<<: *p96-boards, value: [CyberVision64/3D], when: {graphics-card: cv64-3d}}
+      - {<<: *p96-boards, value: [Piccolo SD64], when: {graphics-card: piccolo-sd64}}
+      - {<<: *p96-boards, value: [Spectrum 24], when: {graphics-card: spectrum}}
+      - {<<: *p96-boards, value: [Retina BLT Z3], when: {graphics-card: retina-z3}}
+      - {<<: *p96-boards, value: [BVisionPPC/CVisionPPC], when: {graphics-card: bvision}}
+      - {function: askoptions, prompt: "kind of graphics board",
+         value: ["{graphics-card}"]}       # any other: the installer's name for it
+      - {function: askdir, prompt: "support files installed", value: "{picasso96-drawer}"}
+      - {function: askbool, prompt: "Are all of these these choices correct", value: true}
+
+  - name: Picasso96 (your archive)
+    when: {not: {picasso96: aminet}}
+    url: "{picasso96}"
+    icon: Picasso96Install/Setup.info
+    settings: *p96-settings
+    answer: *p96-answers
