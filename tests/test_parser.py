@@ -28,6 +28,13 @@ def test_escapes():
     assert s == 'a\nb\tc"d\\e\'f\0g\\qh'
 
 
+def test_v42_escapes():
+    """Installer.guide 1.19 (V42.6): hex, octal, \\h \\v \\b \\f. IBrowse's choices
+    start with "\\x1b[2p", proportional type."""
+    s = parse(r'("\x1b[2p24bit|\101\x4A|\h\v\b\f|\xZ1|\08")')[0].items[0].value
+    assert s == "\x1b[2p24bit|AJ|\t\v\b\f|\\xZ1|\x008"
+
+
 def test_hard_space_is_not_whitespace():
     s = parse('("x\xa0y")')[0].items[0].value
     assert s == "x\xa0y"
