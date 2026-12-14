@@ -28,6 +28,7 @@ instead if it is installed; otherwise it is an error.
 from __future__ import annotations
 
 import hashlib
+import io
 import os
 import re
 import shutil
@@ -141,6 +142,16 @@ def lha_entries(data: bytes) -> list[tuple[str, bool]]:
     """(name, is_dir) for every header, by walking the archive (levels 0, 1, 2).
     Names may be "" in a broken header. Level 1 and 2 headers keep the drawer
     in an extended header (Amiga LhA writes level 1: Update3.2.2.lha)."""
+    return _lha_walk(data)[0]
+
+
+def lha_length(data: bytes) -> int:
+    """Where the archive ends: after its end marker, or after the last entry.
+    Bytes after it are not the archive's (Picasso96-3.6.2.lha ends in "1185\n")."""
+    return _lha_walk(data)[1]
+
+
+def _lha_walk(data: bytes) -> tuple[list[tuple[str, bool]], int]:
     out = []
     pos = 0
     n = len(data)
@@ -174,7 +185,9 @@ def lha_entries(data: bytes) -> list[tuple[str, bool]]:
         if next_pos <= pos:
             break
         pos = next_pos
-    return out
+    if pos < n and data[pos] == 0:
+        pos += 1  # the end marker
+    return out, min(pos, n)
 
 
 # ------------------------------------------------------------ extraction
@@ -256,7 +269,10 @@ def _count_files(root: str) -> int:
 def _extract_lhafile(archive: str, dest: str, log=None) -> int:
     import lhafile  # optional
 
-    arc = lhafile.Lhafile(archive)
+    data = open(archive, "rb").read()
+    end = lha_length(data)
+    # lhafile reads bytes after the end marker as a broken header
+    arc = lhafile.Lhafile(io.BytesIO(data[:end]) if end < len(data) else archive)
     n = 0
     for i, info in enumerate(arc.infolist()):
         name = info.filename.replace("\\", "/")

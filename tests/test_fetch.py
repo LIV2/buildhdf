@@ -190,6 +190,20 @@ def test_extract_falls_back_when_lha_fails(tmp_path, monkeypatch):
     assert logs == ['x.lha: extracted 1 files with lhafile (lha failed: LHa: Error: Cannot make directory "Catalogs/t?rk?e")']
 
 
+def test_bytes_after_the_archive(tmp_path, monkeypatch):
+    """Picasso96-3.6.2.lha ends in "1185\\n" after its end marker: lhafile, which
+    the fallback uses, read that as a broken header."""
+    data = lha_archive([("P96/Catalogs/español/x.catalog", b"es")])
+    assert fetch.lha_length(data) == len(data)
+    assert fetch.lha_length(data + b"1185\n") == len(data)
+    pytest.importorskip("lhafile")
+    monkeypatch.setattr(fetch.shutil, "which", lambda name: None)  # no lha: lhafile alone
+    archive = tmp_path / "x.lha"
+    archive.write_bytes(data + b"1185\n")
+    dest = Path(fetch.extract(str(archive), str(tmp_path / "x")))
+    assert (dest / "P96" / "Catalogs" / "español" / "x.catalog").read_bytes() == b"es"
+
+
 def test_missing_names(tmp_path):
     (tmp_path / "Catalogs" / "espal").mkdir(parents=True)  # español as macOS's lha spells it
     (tmp_path / "Catalogs" / "deutsch").mkdir()
