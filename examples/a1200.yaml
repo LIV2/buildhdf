@@ -35,6 +35,8 @@ options:                          # choices the includes offer
   # ibrowse-colours: auto         # auto, 32, 256 or truecolour
   # ibrowse-key: media/IBrowse3Key   # your key file ("": the demo)
   # amissl-drawer: auto           # auto (Work: if it exists, else SYS:), "SYS:" ...
+  # wbdock2-style: classic        # classic, funny, lcars, spellarium or none
+  # wbdock2-drawer: "SYS:Utilities/"  # where the WBDock2 drawer goes
 
 step:
   - include: include/68060.yaml
@@ -44,3 +46,4 @@ step:
   # - include: include/roadshow.yaml   # or amitcp-ng.yaml or aminetxduo.yaml
   # - include: include/zune68.yaml     # MUI, for IBrowse
   # - include: include/ibrowse.yaml    # IBrowse 3.1 (the demo) with AmiSSL
+  # - include: include/wbdock2.yaml    # a dock on the Workbench

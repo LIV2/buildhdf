@@ -662,6 +662,23 @@ step:
 step of the build's own installed it) or `none` (the default), with which
 `include/ibrowse.yaml` stops the build. `include/mui.yaml` lists them.
 
+## Recipe: a dock
+
+```yaml
+options:
+  wbdock2-style: funny                 # classic, funny, lcars, spellarium, none
+step:
+  - include: include/wbdock2.yaml
+```
+
+`include/wbdock2.yaml` installs WBDock2 2.907, Thomas Rapp's dock, into
+`SYS:Utilities` (`wbdock2-drawer: "Work:"` for another drawer, ending in `:` or `/`)
+and starts it from `SYS:WBStartup` in the chosen style. The dock's programs are the
+lines of its config file there (`WBDock`, or `FUNNYDOCK`, `LCARS`, `SPELLARIUM`);
+its settings are the tool types of that file's icon. `none` copies the drawer only.
+`screennotify.library` 1.0 from Aminet, with which WBDock follows the Workbench
+screen, goes into `LIBS:` too.
+
 ## Reference
 
 ### Job file
