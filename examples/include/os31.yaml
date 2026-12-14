@@ -18,7 +18,7 @@
 #   mmulib: false        no MMULib (include/mmulib.yaml: the latest from Aminet)
 
 options:
-  mmulib: true
+  mmulib: true                     # true: the latest MMULib from Aminet; false: none
 
 step:
   - name: AmigaOS 3.1

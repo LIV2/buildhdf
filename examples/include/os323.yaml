@@ -27,8 +27,8 @@
 # ADF follows system: model (A4000 is "A4000 Desktop").
 
 options:
-  glowicons: true
-  mmulib: true
+  glowicons: true                  # true: GlowIcons; false: the standard icons
+  mmulib: true                     # true: the latest MMULib from Aminet; false: none
 
 step:
   - name: AmigaOS 3.2

@@ -27,7 +27,8 @@
 # it (picasso96 or prismrtg), so zz9000.yaml can follow; the build doesn't.
 
 options:
-  graphics-card: none
-  rtg: none
+  graphics-card: none              # zz9000, uae, picasso4, picasso2, cv64, cv64-3d, piccolo-sd64,
+                                   # spectrum, retina-z3, bvision, another P96 card, or none
+  rtg: none                        # set by the RTG includes: picasso96 or prismrtg
 
 step: []

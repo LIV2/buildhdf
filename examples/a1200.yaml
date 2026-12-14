@@ -23,10 +23,13 @@ system:                           # the machine; include/68060.yaml adds cpu and
   total-mem: 69206016             # 2 MiB chip + 64 MiB fast
 
 options:                          # choices the includes offer
-  glowicons: true                 # false: the standard icons
-  mmulib: true                    # false: no MMULib (the latest from Aminet)
-  # network: uaenet               # the network adapter, for a TCP/IP stack below
-                                  # (see include/network.yaml)
+  glowicons: true                 # true: GlowIcons; false: the standard icons
+  mmulib: true                    # true: the latest MMULib from Aminet; false: none
+  # network: uaenet               # the network adapter, for a TCP/IP stack below: genet,
+                                  # wifipi, a2065, ariadne, ariadne2, xsurf, zz9000, cnet,
+                                  # uaenet (see include/network.yaml)
+  # network-address: dhcp         # dhcp, or this Amiga's address: 192.168.1.20
+  # roadshow: full                # full (media/Roadshow.lha) or demo
 
 step:
   - include: include/68060.yaml

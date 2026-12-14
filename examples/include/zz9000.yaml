@@ -21,10 +21,10 @@
 # ZZFwUpdate from the release, on the Amiga.
 
 options:
-  graphics-card: zz9000
+  graphics-card: zz9000            # set by this file: include/rtg.yaml
   zz9000-zorro: 2                  # 2: the Zorro II-safe screen modes, 3: Zorro III (more memory)
   zz9000-mac: "68:82:f2:01:02:00"  # the installer's example: give the card's own
-  zz9000-usb: false                # zzusbhw.device for Poseidon (needs Poseidon installed)
+  zz9000-usb: false                # true: zzusbhw.device for Poseidon (needs Poseidon installed)
 
 step:
   - include: rtg.yaml

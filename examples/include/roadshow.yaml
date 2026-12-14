@@ -17,7 +17,7 @@
 # and the PPP drivers are installed.
 
 options:
-  roadshow: full                   # full: media/Roadshow.lha; demo: media/Roadshow-Demo-1.15.lha
+  roadshow: full                   # full (media/Roadshow.lha) or demo (media/Roadshow-Demo-1.15.lha)
 
 step:
   - include: network.yaml

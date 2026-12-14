@@ -16,9 +16,9 @@
 # alternative: the two can't both be active, and a build includes one of them.
 
 options:
-  picasso96: aminet                # aminet, or the path of a P96 archive
-  picasso96-drawer: "SYS:"         # where the Picasso96 drawer (tools, docs) goes
-  rtg: picasso96
+  picasso96: aminet                # aminet, or the path of a P96 archive: media/Picasso96-3.6.2.lha
+  picasso96-drawer: "SYS:"         # where the Picasso96 drawer (tools, docs) goes: "Work:" ...
+  rtg: picasso96                   # set by this file: include/rtg.yaml
 
 step:
   - include: rtg.yaml

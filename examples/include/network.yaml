@@ -34,14 +34,15 @@
 # Wi-Fi also needs the network's name and password, which none of these set up.
 
 options:
-  network: none
+  network: none                    # genet, wifipi, a2065, ariadne, ariadne2, xsurf, zz9000,
+                                   # cnet, uaenet, any other with network-device, or none
   network-device: ""               # the driver of an adapter not listed above
-  network-unit: 0
+  network-unit: 0                  # the driver's unit: 0, 1 ...
   network-address: dhcp            # dhcp, or this Amiga's address
-  network-netmask: 255.255.255.0
-  network-gateway: ""
-  network-dns: ""
-  network-boot: true               # bring the interface up when the Amiga starts
+  network-netmask: 255.255.255.0   # with a fixed address
+  network-gateway: ""              # with a fixed address: 192.168.1.1 ...
+  network-dns: ""                  # with a fixed address: 192.168.1.1 ...
+  network-boot: true               # true: bring the interface up when the Amiga starts; false
 
 step:
   - name: "Check options: network"

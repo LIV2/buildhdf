@@ -27,7 +27,7 @@
 
 options:
   aminetxduo-stack: auto           # auto, everything, minimal, micro or fat
-  aminetxduo-web: false            # the web server (volumes, Shell, screen; no password)
+  aminetxduo-web: false            # true: the web server (volumes, Shell, screen; no password)
 
 step:
   - include: network.yaml
