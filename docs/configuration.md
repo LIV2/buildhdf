@@ -616,6 +616,7 @@ step:
 | Include | What it installs |
 |---|---|
 | `include/picasso96.yaml` | Picasso96. By default the last shareware release, 2.0 from Aminet. `picasso96:` takes the path of another archive instead, such as the current P96 3.x you bought from Individual Computers; the path is relative to the build file. `picasso96-drawer` says where its Picasso96 drawer goes (default `SYS:`). |
+| `include/prismrtg.yaml` | PrismRTG 1.4.1 from GitHub, free RTG software with its own cybergraphics.library and Picasso96API.library. It finds the card at boot; `prismrtg-screen` picks the Workbench screen (`640x480`, `800x600`, `800x600x16`, `1024x768x16`, `keep`; `auto`: 16-bit on UAE). If Picasso96 is on the disk, it moves Picasso96 aside to `SYS:Storage/Picasso96-parked`. |
 
 `graphics-card:` is `zz9000`, `uae` (the RTG card of WinUAE, FS-UAE or Amiberry),
 `picasso4`, `picasso2`, `cv64`, `cv64-3d`, `piccolo-sd64`, `spectrum`, `retina-z3`,
