@@ -1,0 +1,53 @@
+# The network adapter and address: options the TCP/IP stack includes
+# (aminetxduo.yaml, amitcp-ng.yaml, roadshow.yaml) share. Set them in the build:
+#
+#   options:
+#     network: genet                 # the adapter (below)
+#     network-address: dhcp          # or a fixed address:
+#     # network-address: 192.168.1.20
+#     # network-netmask: 255.255.255.0
+#     # network-gateway: 192.168.1.1
+#     # network-dns: 192.168.1.1
+#
+# network: (the SANA-II driver Roadshow and AmiTCP_NG use; AmiNetXDuo brings its own
+# for some of them)
+#   genet      Raspberry Pi Ethernet on a PiStorm with Emu68     genet.device
+#   wifipi     Raspberry Pi Wi-Fi on a PiStorm with Emu68         wifipi.device
+#   a2065      Commodore A2065 (and Ameristar)                    a2065.device
+#   ariadne    Village Tronic Ariadne                             ariadne.device
+#   ariadne2   Village Tronic Ariadne II                          ariadne_ii.device
+#   xsurf      Individual Computers X-Surf                        x-surf.device
+#   zz9000     MNT ZZ9000                                         ZZ9000Net.device
+#   cnet       NE2000-compatible PCMCIA card (CNet)               cnet.device
+#   uaenet     an emulator's network (WinUAE, FS-UAE)             uaenet.device
+#   none       no adapter: the stack is installed, nothing is set up
+# Any other name, with network-device: the driver's file name, e.g.
+#   network: plipbox
+#   network-device: plipbox.device
+#
+# The driver itself must be in DEVS:Networks: it comes with the card (or Emu68, or
+# the emulator), so give the build a step that copies it there, e.g.
+#   - host: drivers/genet.device
+#     actions: [{copy: genet.device, to: "DEVS:Networks"}]
+# AmiNetXDuo installs its own drivers for the Raspberry Pi (anxgenet, anxwifipi).
+#
+# Wi-Fi also needs the network's name and password, which none of these set up.
+
+options:
+  network: none
+  network-device: ""               # the driver of an adapter not listed above
+  network-unit: 0
+  network-address: dhcp            # dhcp, or this Amiga's address
+  network-netmask: 255.255.255.0
+  network-gateway: ""
+  network-dns: ""
+  network-boot: true               # bring the interface up when the Amiga starts
+
+step:
+  - name: "Check options: network"
+    when:
+      network-device: ""
+      not: {network: [none, genet, wifipi, a2065, ariadne, ariadne2, xsurf, zz9000, cnet, uaenet]}
+    fail: >-
+      options: network: {network} is not an adapter include/network.yaml knows;
+      give its SANA-II driver as network-device: (e.g. network-device: plipbox.device)

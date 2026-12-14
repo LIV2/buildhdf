@@ -558,6 +558,42 @@ the Classes, DiskDoctor, Extras, Locale and Modules ADFs from there itself. Whet
 it installs the 3.2.3 Kickstart modules depends on the ROM (`system: kickstart:` or
 `rom:`, see [`system`](#system)), and the Modules ADF on `system: model:`.
 
+## Recipe: networking
+
+Three TCP/IP stacks have includes, and all three set up the network adapter the
+build names in its [options](#options):
+
+```yaml
+options:
+  network: genet                  # the Raspberry Pi's Ethernet on a PiStorm with Emu68
+  network-address: dhcp           # or a fixed address, with these:
+  # network-address: 192.168.1.20
+  # network-netmask: 255.255.255.0
+  # network-gateway: 192.168.1.1
+  # network-dns: 192.168.1.1
+step:
+  - include: include/os323.yaml
+  - include: include/roadshow.yaml   # or amitcp-ng.yaml, or aminetxduo.yaml
+  - include: include/whdload.yaml
+```
+
+| Include | The stack |
+|---|---|
+
+`network:` is one of `genet` and `wifipi` (a Raspberry Pi on a PiStorm with Emu68),
+`a2065`, `ariadne`, `ariadne2`, `xsurf`, `zz9000`, `cnet` (an NE2000-compatible
+PCMCIA card), `uaenet` (an emulator's network) or `none` (the default: the stack is
+installed and nothing is set up). Any other name needs its SANA-II driver as
+`network-device: plipbox.device`; `network-unit` gives the unit. For Roadshow and
+AmiTCP_NG the includes write `DEVS:NetInterfaces/<network>` (and for a fixed
+address, the gateway and name server where each stack reads them), and the
+network starts at boot unless `network-boot: false`. `include/network.yaml` lists
+the adapters and their drivers.
+
+The adapter's driver itself comes with the card, Emu68 or the emulator, not with
+Roadshow or AmiTCP_NG: copy it to `DEVS:Networks` in a step of the build's own.
+Wi-Fi also needs the network's name and password, which none of these set up.
+
 ## Reference
 
 ### Job file
