@@ -598,6 +598,30 @@ The adapter's driver itself comes with the card, Emu68 or the emulator, not with
 Roadshow or AmiTCP_NG: copy it to `DEVS:Networks` in a step of the build's own.
 Wi-Fi also needs the network's name and password, which none of these set up.
 
+## Recipe: graphics cards
+
+Two RTG systems have includes, and both set up the graphics card the build names
+in its [options](#options):
+
+```yaml
+options:
+  graphics-card: zz9000
+  # picasso96: media/Picasso96-3.6.2.lha   # P96 from Individual Computers
+step:
+  - include: include/os323.yaml
+  - include: include/picasso96.yaml   # or prismrtg.yaml
+  - include: include/zz9000.yaml      # the card's own drivers, after the RTG system
+```
+
+| Include | What it installs |
+|---|---|
+
+`graphics-card:` is `zz9000`, `uae` (the RTG card of WinUAE, FS-UAE or Amiberry),
+`picasso4`, `picasso2`, `cv64`, `cv64-3d`, `piccolo-sd64`, `spectrum`, `retina-z3`,
+`bvision`, or the name of any other card as Picasso96's installer lists it.
+`include/rtg.yaml` lists them. A build includes one RTG system: the two can't both
+be active, and including both stops the build (`options: rtg:`).
+
 ## Reference
 
 ### Job file
