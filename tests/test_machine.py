@@ -334,3 +334,19 @@ def test_job_options(tmp_path):
            "answer": [{"prompt": "GlowIcons", "value": "{glowicons}"}]}
     it, res = Job(cfg, str(tmp_path)).run()
     assert res.status == "ok" and it.vars["g"] == 0
+
+
+# ------------------------------------------------ fail:, archives in archives
+
+def test_fail_step_stops_the_build(tmp_path):
+    cfg = {"target": _target(), "options": {"network": "none"},
+           "step": [{"name": "check", "when": {"network": "none"}, "fail": "needs network: {network}"},
+                    {"actions": [{"makedir": "Work:After"}]}]}
+    results = Build(cfg, str(tmp_path)).run(log=lambda *a: None)
+    assert [(r.name, r.status, r.message) for r in results] == [("check", "error", "needs network: none")]
+    cfg["options"] = {"network": "genet"}
+    results = Build(cfg, str(tmp_path)).run(log=lambda *a: None)
+    assert [r.status for r in results] == ["skipped", "ok"]
+    cfg["step"] = [{"fail": "x", "actions": []}]
+    results = Build(cfg, str(tmp_path)).run(log=lambda *a: None)
+    assert results[0].status == "error" and "only name:, fail: and when:" in results[0].message

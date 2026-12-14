@@ -495,7 +495,8 @@ class Build:
             first = pkg if isinstance(pkg, (str, dict)) else (pkg or [""])[0]
             first = first.get(key, "") if isinstance(first, dict) else first
             url_name = url_name or os.path.basename(str(first).split("?")[0].rstrip("/"))
-        return str(step.get("name") or step.get("job") or url_name or ("base" if "base" in step else f"step {i}"))
+        return str(step.get("name") or step.get("job") or url_name
+                   or ("base" if "base" in step else "fail" if "fail" in step else f"step {i}"))
 
     def _run_steps(self, log) -> list[StepResult]:
         from . import machine
@@ -526,6 +527,14 @@ class Build:
                 break
             name = self.step_name(step, i)
             log(f"[{i}/{total}] {name} ...")
+            if "fail" in step:  # an include's check: when: says when this build can't go on
+                extra = set(step) - {"name", "fail", STEP_DIR}
+                msg = (f"a fail: step has only name:, fail: and when: (not {', '.join(sorted(extra))})" if extra
+                       else str(step["fail"]))
+                log(f"    error: {msg}")
+                results.append(StepResult(name, "error", msg))
+                log(f"build stopped at step {i} ({name})")
+                break
             if "base" in step:
                 results.append(self._base(step, name, log))
                 if results[-1].status != "ok":

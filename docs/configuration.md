@@ -766,6 +766,7 @@ sections of a job file inline, `include: file.yaml` (see
 | `host` | Shorthand: the step's package as host folder(s) or file(s). |
 | `icon` | With one `url` or `host`: the installer icon inside that package. |
 | `when` | Only on a machine this matches; on others the step is skipped (see [Choosing by the machine](#choosing-by-the-machine)). Also on an `include:` step. |
+| `fail` | A message: the build stops there with it, as an error. With `when:`, an include's check of the build's options (`include/aminetxduo.yaml` stops a build without `network:`). A `fail:` step has only `name:` and `when:` besides. |
 
 A step with `base:` (and at most `name:` and `when:`) copies a source disk into the target
 instead of running a job. `base:` is one mapping or a list of them:
