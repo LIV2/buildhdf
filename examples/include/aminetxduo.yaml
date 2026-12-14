@@ -1,0 +1,90 @@
+# AmiNetXDuo, the open-source IPv4+IPv6 TCP/IP stack, the latest from Aminet
+# (https://github.com/tinic/AmiNetXDuo), set up for the build's network adapter
+# (include/network.yaml):
+#   options:
+#     network: genet
+#   step:
+#     - include: include/aminetxduo.yaml
+#
+# Its installer looks for the network hardware with a probe that finds nothing
+# when buildhdf runs it, so the build's network: answers its questions instead.
+# It needs an adapter: with network: none this stops the build. It brings its own
+# drivers for the Raspberry Pi (anxgenet, anxwifipi); other cards use their own.
+#
+# Which of its four stacks it installs, the installer picks from the machine's
+# memory, which it can't see here. The same rule, from the build's system:
+# total-mem: 8 MB or more the full stack ("Everything"; on a PiStorm with Emu68 and
+# a 68020 or later "Fat"), 2 MB or more "Minimal", less "Micro". Or choose:
+#   options:
+#     aminetxduo-stack: fat          # everything, minimal, micro or fat
+#
+# The network starts at boot unless network-boot: false. aminetxduo-web: true also
+# serves every volume, an AmigaDOS Shell and the screen in a web browser at boot,
+# with no password: anyone who can reach the Amiga gets all three.
+#
+# Downloaded once and cached in ~/.cache/buildhdf/downloads; delete the cached
+# *-AmiNetXDuo.lha there to pick up a newer release.
+
+options:
+  aminetxduo-stack: auto           # auto, everything, minimal, micro or fat
+  aminetxduo-web: false            # the web server (volumes, Shell, screen; no password)
+
+step:
+  - include: network.yaml
+
+  - name: AmiNetXDuo needs an adapter
+    when: {network: none}
+    fail: "AmiNetXDuo sets up a network adapter: give one in the build's options: network: (see include/network.yaml)"
+
+  - name: AmiNetXDuo
+    url: https://aminet.net/comm/net/AmiNetXDuo.lha
+    answer:
+      # the stack: chosen ...
+      - {function: askchoice, prompt: Select the stack to install, value: Everything, when: {aminetxduo-stack: everything}}
+      - {function: askchoice, prompt: Select the stack to install, value: "Minimal, no IPv6/TLS",
+         when: {aminetxduo-stack: minimal}}
+      - {function: askchoice, prompt: Select the stack to install, value: "Micro, one interface", when: {aminetxduo-stack: micro}}
+      - {function: askchoice, prompt: Select the stack to install, value: "Fat, 68020 and up", when: {aminetxduo-stack: fat}}
+      # ... or as the installer would on this machine
+      - {function: askchoice, prompt: Select the stack to install, value: "Fat, 68020 and up",
+         when: {aminetxduo-stack: auto, total-mem: ">=8388608", cpu: ">=68020", network: [genet, wifipi]}}
+      - {function: askchoice, prompt: Select the stack to install, value: Everything,
+         when: {aminetxduo-stack: auto, total-mem: ">=8388608"}}
+      - {function: askchoice, prompt: Select the stack to install, value: "Minimal, no IPv6/TLS",
+         when: {aminetxduo-stack: auto, total-mem: ">=2162688"}}
+      - {function: askchoice, prompt: Select the stack to install, value: "Micro, one interface",
+         when: {aminetxduo-stack: auto}}
+      - {function: askbool, prompt: Start the network automatically, value: "{network-boot}"}
+      - {function: askbool, prompt: Serve every volume, value: "Yes, serve them", when: {aminetxduo-web: true}}
+      - {function: askbool, prompt: Serve every volume, value: "No", when: {aminetxduo-web: false}}
+      # the adapter: a known one ...
+      - {function: askoptions, prompt: Which network devices does, value: [Raspberry Pi],
+         when: {network: [genet, wifipi], network-device: ""}}
+      - {function: askoptions, prompt: Which network devices does, value: [ZZ9000], when: {network: zz9000, network-device: ""}}
+      - {function: askoptions, prompt: Which network devices does, value: [A2065], when: {network: a2065, network-device: ""}}
+      - {function: askoptions, prompt: Which network devices does, value: [Ariadne],
+         when: {network: [ariadne, ariadne2], network-device: ""}}
+      - {function: askoptions, prompt: Which network devices does, value: [X-Surf], when: {network: xsurf, network-device: ""}}
+      - {function: askoptions, prompt: Which network devices does, value: [PCMCIA], when: {network: cnet, network-device: ""}}
+      - {function: askoptions, prompt: Which network devices does, value: [Emulator network],
+         when: {network: uaenet, network-device: ""}}
+      - {function: askoptions, prompt: Which Raspberry Pi network, value: [GENET Ethernet], when: {network: genet}}
+      - {function: askoptions, prompt: Which Raspberry Pi network, value: [Pi Wi-Fi], when: {network: wifipi}}
+      - {function: askoptions, prompt: Which Ariadne cards, value: [Ariadne], when: {network: ariadne}}
+      - {function: askoptions, prompt: Which Ariadne cards, value: [Ariadne II], when: {network: ariadne2}}
+      - {function: askoptions, prompt: Which X-Surf cards, value: [X-Surf], when: {network: xsurf}}
+      - {function: askchoice, prompt: Which PCMCIA card, value: NE2000 or CNet, when: {network: cnet}}
+      # ... or its driver
+      - {function: askoptions, prompt: Which network devices does, value: [Other driver],
+         when: {not: {network-device: ""}}}
+      - {function: askstring, prompt: file name of the card driver, value: "{network-device}",
+         when: {not: {network-device: ""}}}
+      # the address
+      - {function: askbool, prompt: hand out addresses automatically, value: true, when: {network-address: dhcp}}
+      - {function: askbool, prompt: hand out addresses automatically, value: false, when: {network-address: "!=dhcp"}}
+      - {function: askstring, prompt: Internet address for this Amiga, value: "{network-address}"}
+      - {function: askstring, prompt: netmask for this network, value: "{network-netmask}"}
+      - {function: askstring, prompt: address of the router, value: "{network-gateway}",
+         when: {not: {network-gateway: ""}}}
+      - {function: askstring, prompt: address of the name server, value: "{network-dns}",
+         when: {not: {network-dns: ""}}}
