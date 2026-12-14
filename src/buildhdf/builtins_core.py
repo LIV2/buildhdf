@@ -97,13 +97,17 @@ def _while(it, nodes):
 
 @builtin("until")
 def _until(it, nodes):
-    # post-tested, as the CBM and AROS documentation describe
+    # Tested before each pass, like while: a condition that already holds runs
+    # the body not at all. The Installer guide calls it "test end of loop", but
+    # Installer 43.3 and InstallerLG (its test.until) test first, and scripts rely
+    # on it: AmiNetXDuo's (until (> (bitand CARD_MASK (shiftleft 1 PRIMARY_INDEX)) 0)
+    # (set PRIMARY_INDEX (+ PRIMARY_INDEX 1))) would never end for bit 0.
     if not nodes:
         return 0
-    while True:
+    result = 0
+    while not truth(it.ev(nodes[0])):
         result = it.run_block(nodes[1:])
-        if truth(it.ev(nodes[0])):
-            return result
+    return result
 
 
 @builtin("select")
