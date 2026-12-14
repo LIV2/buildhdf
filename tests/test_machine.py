@@ -406,6 +406,33 @@ def test_assigns_last_for_later_steps(tmp_path):
         t.close()
 
 
+def test_user_startup_assigns(tmp_path):
+    """SYS: is a booted system: the Assign lines of its S:User-Startup (a MUI on a
+    base: image, AmiSSL's AmiSSL:) are made when their targets exist."""
+    scripts = tmp_path / "jobs"
+    scripts.mkdir()
+    (scripts / "one").write_text(
+        '(makedir "Work:S")\n(makedir "Work:Libs")\n(makedir "Work:MUI")\n(makedir "Work:MUI/Libs")\n'
+        '(textfile (dest "Work:MUI/Libs/x.library") (append "x"))\n'
+        '(textfile (dest "Work:S/User-Startup") (append "Assign MUI: \\"Work:MUI\\"\\n'
+        'If EXISTS Work:Nope\\n  Assign Nope: Work:Nope\\nEndIf\\nAssign LIBS: MUI:Libs ADD\\n'
+        'Assign Work: Work:MUI\\n"))\n')
+    (scripts / "two").write_text(
+        '(copyfiles (source "LIBS:x.library") (dest "MUI:"))\n'
+        '(if (= (getassign "Nope" "a") "") (textfile (dest "Work:no-nope") (append "x")))\n')
+    cfg = {"target": _target(),
+           "step": [{"name": n, "host": "jobs", "settings": {"script": f"jobs:{n}", "sys": "Work:"}} for n in ("one", "two")]}
+    results = Build(cfg, str(tmp_path)).run(log=lambda *a: None)
+    assert [r.status for r in results] == ["ok", "ok"], [r.message for r in results]
+    names = _names(tmp_path)
+    assert "no-nope" in names and "x.library" not in names  # Work: stays the volume
+    t = AdfsBackend(str(tmp_path / "new.hdf"), part="DH0")
+    try:
+        assert t.read(["MUI", "x.library"]) == b"x"
+    finally:
+        t.close()
+
+
 def test_example_includes_load():
     """Every example build and include loads, with its options and checks."""
     import glob

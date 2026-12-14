@@ -62,7 +62,10 @@ for the script's questions. See `examples/os31.yaml` and `examples/mmulib.yaml`.
 Volumes are mounted under their volume label, or `name:`. Give `device: DH0` for a
 device name and `write: true` to allow changes. `RAM:`, `ENV:` and `T:` always exist.
 `settings: sys: "Vol:"` assigns `SYS:`, plus `C:`, `S:`, `L:`, `LIBS:`, `DEVS:` and so on
-wherever those drawers exist. `assigns:` adds more.
+wherever those drawers exist. `assigns:` adds more. As on a booted system, the
+`Assign` lines of `S:User-Startup` are made too (`MUI:` from a MUI on the disk, `LIBS:`
+with `ADD`), wherever their targets exist; they don't replace an assign already made
+or hide a volume.
 
 `settings: icon` (`@icon`, and with it the current directory) defaults to the
 script's path plus `.info`. Set it when a script is started from another icon,
@@ -662,7 +665,7 @@ neither.
 | `script` | the installer icon of the `url:` archive | The Installer script: an Amiga path, a host file, or a path inside the step's `url:`/`host:` package (`ViNCEd/Install/Install_VNC`, for an archive whose installer no Installer icon starts). |
 | `icon` | the script's path + `.info` | `@icon`. With no `script`, this icon's `SCRIPT=` tooltype picks the script. An Amiga path (`Install3.2:Install/English.info`), or a path inside the step's `url:`/`host:` package (`MUI/Install-MUI`), the same as `icon:` beside `url:`. |
 | `cwd` | the icon's drawer | The current directory. |
-| `sys` | none (in builds: the first target partition) | The running system: assigns `SYS:`, and `C:`, `S:`, `L:`, `LIBS:`, `DEVS:`, `FONTS:`, `LOCALE:`, `ENVARC:`… wherever those drawers exist. |
+| `sys` | none (in builds: the first target partition) | The running system: assigns `SYS:`, and `C:`, `S:`, `L:`, `LIBS:`, `DEVS:`, `FONTS:`, `LOCALE:`, `ENVARC:`… wherever those drawers exist, and those of its `S:User-Startup`. |
 | `boot-dev` | none | What `C:GuessBootDev` reports, e.g. `"DH0:"`. |
 | `app-name` | the installer icon's `APPNAME`, else `DemoApp` | `@app-name`. |
 | `language` | `english` | `@language`. |

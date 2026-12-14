@@ -116,6 +116,8 @@ def build_vfs(config: dict, base_dir: str = ".") -> VFS:
 
     for name, target in config.get("assigns", {}).items():
         vfs.assign(name, target)
+    if sys_path:
+        startup_assigns(vfs)
     # a build's earlier steps' assigns (Build: the job's carried_assigns), as in one
     # session on the Amiga: added to what is assigned already, never replacing it
     for name, targets in (config.get("_carried_assigns") or {}).items():
@@ -124,3 +126,44 @@ def build_vfs(config: dict, base_dir: str = ".") -> VFS:
         if new:
             vfs.assign(name, new, add=True)
     return vfs
+
+
+_ASSIGN_SWITCHES = {"ADD", "DEFER", "PATH", "REMOVE", "EXISTS", "DISMOUNT", "LIST", "VOLS", "DIRS", "DEVICES"}
+
+
+def startup_assigns(vfs: VFS):
+    """The system booted from SYS: has the assigns of its S:User-Startup: MUI: from
+    a MUI on a base: image, AmiSSL: from AmiSSL's installer. Each plain ``Assign
+    NAME: TARGET [ADD]`` line whose targets exist is made, in order (one inside an
+    If EXISTS block too); it never replaces an assign that is there already, or
+    hides a volume."""
+    from ..amigados import tokenize
+
+    try:
+        text = vfs.read("S:User-Startup").decode("latin-1")
+    except AmigaFSError:
+        return
+    for line in text.splitlines():
+        words = [w for w, _ in tokenize(line)]
+        if len(words) < 3 or words[0].lower() not in ("assign", "c:assign") or not words[1].endswith(":"):
+            continue
+        switches = {w.upper() for w in words[2:]} & _ASSIGN_SWITCHES
+        if switches - {"ADD", "DEFER", "PATH"}:
+            continue
+        name = words[1][:-1]
+        if name.lower() in vfs.volumes or name.lower() in vfs.devices:
+            continue  # a volume's name: not shadowed by an assign
+        have = vfs.assigns.get(name.lower())
+        if have is not None and "ADD" not in switches:
+            continue
+        new = []
+        for target in (w for w in words[2:] if w.upper() not in _ASSIGN_SWITCHES):
+            try:
+                if vfs.exists(target) == 2:
+                    path = vfs.expand(target)
+                    if path not in (have or []) and path not in new:
+                        new.append(path)
+            except AmigaFSError:
+                pass
+        if new:
+            vfs.assign(name, new, add=True)
