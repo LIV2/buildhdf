@@ -1,0 +1,33 @@
+# Zune68 (https://github.com/reinauer/zune68), the AROS MUI replacement Zune
+# ported to AmigaOS 3: muimaster.library, the Zune preferences editor and the MUI
+# classes most programs use (NList, TextEditor, BetterString, TheBar, ...). A free
+# alternative to MUI for MUI programs such as IBrowse (include/ibrowse.yaml):
+#   step:
+#     - include: include/zune68.yaml
+#     - include: include/ibrowse.yaml
+#
+# Its own installer, from the GitHub release: muimaster.library goes into LIBS:, the
+# classes into MUI:Libs/MUI. Without a MUI: assign, the installer makes SYS:MUI the
+# MUI: drawer and assigns it in S:User-Startup, or another drawer:
+#   options:
+#     zune68-drawer: "Work:MUI"
+# It runs on a 68000 with Kickstart 3.1 or later, and needs no FPU.
+#
+# The release archive's name has its date in it, so a newer release means changing
+# the URL below.
+
+options:
+  mui: zune68                      # set by this file: include/mui.yaml
+  zune68-drawer: "SYS:MUI"         # MUI:, when it isn't assigned already: "Work:MUI" ...
+
+step:
+  - include: mui.yaml
+
+  - name: Zune68 2026.11.26
+    url: {url: "https://github.com/reinauer/zune68/releases/download/v2026.11.26/Zune68-2026.11.26-amigaos3-m68k.lha",
+          icon: Zune68/Install.info}
+    answer:
+      # Zune68 on the disk already (a base: image): update it
+      - {function: askchoice, prompt: Zune68 has been installed on this system before,
+         value: Install or update Zune68, always: true}
+      - {function: askdir, prompt: "MUI: is not assigned", value: "{zune68-drawer}", always: true}

@@ -30,6 +30,7 @@ options:                          # choices the includes offer
                                   # uaenet (see include/network.yaml)
   # network-address: dhcp         # dhcp, or this Amiga's address: 192.168.1.20
   # roadshow: full                # full (media/Roadshow.lha) or demo
+  # zune68-drawer: "SYS:MUI"      # MUI:, when it isn't assigned already
 
 step:
   - include: include/68060.yaml
@@ -37,3 +38,4 @@ step:
   - include: include/xsysinfo.yaml
   - include: include/whdload.yaml
   # - include: include/roadshow.yaml   # or amitcp-ng.yaml or aminetxduo.yaml
+  # - include: include/zune68.yaml     # MUI, for IBrowse
