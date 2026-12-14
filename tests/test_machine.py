@@ -250,3 +250,87 @@ def test_job_answers_by_cpu(tmp_path):
     assert it.vars["n"] == 8 and it.vars["b"] == 1
     with pytest.raises(ConfigError, match="works on list entries"):
         Job({**cfg, "when": {"cpu": 68060}}, str(tmp_path)).run()
+
+
+# --------------------------------------------------------------- options
+
+def test_options_in_when_and_placeholders():
+    f = machine.facts({}, {"glowicons": False, "langs": ["english", "deutsch"], "size": 3, "flavour": "Big"})
+    assert machine.check({"glowicons": False}, f) and not machine.check({"glowicons": True}, f)
+    assert machine.check({"glowicons": "false"}, f)          # written as text
+    assert machine.check({"langs": "deutsch"}, f)             # a list option: one of its values
+    assert machine.check({"size": ">=3"}, f) and not machine.check({"size": "<3"}, f)
+    assert machine.check({"flavour": "big", "cpu": 68020}, f)
+    assert machine.check({"not": {"glowicons": True}}, f)
+    # just the placeholder: the value as it is; inside text: as text
+    assert machine.apply({"answer": [{"value": "{glowicons}"}, {"value": "{langs}"}, {"value": "x{size}-{glowicons}"}]}, f) == \
+        {"answer": [{"value": False}, {"value": ["english", "deutsch"]}, {"value": "x3-false"}]}
+    assert machine.substitute("{nothing}", f) == "{nothing}"
+    with pytest.raises(ConfigError, match="unknown key 'glowicon'.*glowicons \\(option\\)"):
+        machine.check({"glowicon": True}, f)
+    with pytest.raises(ConfigError, match="compares numbers"):
+        machine.check({"flavour": ">2"}, f)
+
+
+@pytest.mark.parametrize("options, match", [
+    ({"cpu": 68060}, "system: key"),
+    ({"not": 1}, "when: word"),
+    ({"GlowIcons": True}, "lower case"),
+    ({"x": {"a": 1}}, "expected true/false"),
+    ([1], "expected a mapping"),
+])
+def test_option_mistakes(options, match):
+    with pytest.raises(ConfigError, match=match):
+        machine.check_options(options)
+
+
+def test_build_options_from_includes(tmp_path):
+    """Included files give options defaults; the build's own win; a file nearer the
+    build wins over the files it includes; two at the same depth that differ are an
+    error; an option no step uses and no include offers is warned about."""
+    inc = tmp_path / "include"
+    inc.mkdir()
+    (inc / "os.yaml").write_text(
+        "options: {glowicons: true, extras: true}\n"
+        "step:\n"
+        "  - actions: [{textfile: \"Work:glow\", text: \"glow={glowicons}\"}]\n"
+        "  - include: extras.yaml\n"
+        "    when: {extras: true}\n")
+    (inc / "extras.yaml").write_text(
+        "options: {extras: false, flavour: plain}\n"
+        "step:\n  - actions: [{textfile: \"Work:extras\", text: \"{flavour}\"}]\n")
+    (inc / "other.yaml").write_text("options: {glowicons: false}\nstep: []\n")
+    # defaults: os.yaml's extras: true wins over extras.yaml's false (nearer the build)
+    b = Build({"step": [{"include": "include/os.yaml"}]}, str(tmp_path))
+    assert b.config["options"] == {"glowicons": True, "extras": True, "flavour": "plain"}
+
+    logs = []
+    cfg = {"target": _target(), "options": {"glowicons": False, "flavour": "spicy", "glowicon": 1},
+           "step": [{"include": "include/os.yaml"}]}
+    results = Build(cfg, str(tmp_path)).run(log=logs.append)
+    assert [r.status for r in results] == ["ok", "ok"], [r.message for r in results]
+    assert _names(tmp_path)["glow"] == b"glow=false" and _names(tmp_path)["extras"] == b"spicy"
+    assert any("options: glowicon is not used" in line for line in logs)
+    assert not any("options: glowicons is not used" in line for line in logs)
+
+    cfg = {"target": _target(), "options": {"extras": False}, "step": [{"include": "include/os.yaml"}]}
+    results = Build(cfg, str(tmp_path)).run(log=lambda *a: None)
+    assert [r.status for r in results] == ["ok", "skipped"]
+
+    with pytest.raises(ConfigError, match="other.yaml says False, but .*os.yaml says True"):
+        Build({"step": [{"include": ["include/os.yaml", "include/other.yaml"]}]}, str(tmp_path))
+    # ... which the build settles
+    Build({"options": {"glowicons": True}, "step": [{"include": ["include/os.yaml", "include/other.yaml"]}]},
+          str(tmp_path))
+    # a file included with a when: still gives its defaults
+    b = Build({"step": [{"include": "include/other.yaml", "when": {"glowicons": True}}]}, str(tmp_path))
+    assert b.config["options"] == {"glowicons": False} and len(b.config["step"]) == 0
+
+
+def test_job_options(tmp_path):
+    script = tmp_path / "Install"
+    script.write_text('(set g (askbool (prompt "Install GlowIcons?") (help "") (default 1)))\n')
+    cfg = {"settings": {"script": str(script), "user-level": 2}, "options": {"glowicons": False},
+           "answer": [{"prompt": "GlowIcons", "value": "{glowicons}"}]}
+    it, res = Job(cfg, str(tmp_path)).run()
+    assert res.status == "ok" and it.vars["g"] == 0

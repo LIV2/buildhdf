@@ -186,7 +186,8 @@ def test_install_32_and_update_323(tmp_path):
     from buildhdf.amigafs import AmigaFSError
     from buildhdf.config import load
 
-    steps = load(str(ROOT / "examples" / "include" / "os323.yaml"))["step"][:2]  # the OS; not what follows
+    include = load(str(ROOT / "examples" / "include" / "os323.yaml"))
+    steps = include["step"][:2]  # the OS; not what follows
     assert [s["name"] for s in steps] == ["AmigaOS 3.2", "AmigaOS 3.2.3"]
     steps[0]["volume"][0]["iso"] = str(ISO)  # the media, wherever the test variables put them
     steps[1]["volume"][0]["url"] = str(UPDATE)
@@ -194,6 +195,7 @@ def test_install_32_and_update_323(tmp_path):
         "target": {"image": "t.hdf", "size": "200Mi", "partition": [{"name": "DH0", "label": "Workbench",
                                                                       "size": "rest", "bootable": True}]},
         "system": {"kickstart": "47.96", "model": "A4000", "cpu": "68040", "total-mem": 16777216},
+        "options": include["options"],  # the include's defaults: GlowIcons
         "step": steps,
     }
     results = Build(cfg, str(tmp_path)).run(log=lambda *a: None)

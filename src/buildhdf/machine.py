@@ -22,6 +22,12 @@ In every string, ``{cpu}`` (68060), ``{cpu-short}`` (060), ``{fpu}``, ``{model}`
 ``{kickstart}``, ``{chiprev}`` and ``{vblank}`` become the machine's values.
 Other braces are left alone.
 
+``options:`` (a build's, an included file's defaults, a job's) are named values
+of your own, such as ``glowicons: false``: a ``when:`` key (``when: {glowicons:
+true}``) and a placeholder (``{glowicons}``). A string that is just one option's
+placeholder (``value: "{glowicons}"``) becomes its value as it is: a boolean, a
+number or a list.
+
 A mapping whose keys are all CPUs (and perhaps ``default``) is a choice by CPU:
 it becomes the value for the fastest CPU that is not faster than the machine's,
 else ``default``::
@@ -52,7 +58,9 @@ NUMERIC = ("vblank", "total-mem", "graphics-mem")
 PLACEHOLDERS = ("cpu", "cpu-short", "fpu", "model", "kickstart", "chiprev", "vblank")
 NO_FPU = ("", "nofpu", "none", "no", "0", "false")
 
-_PLACEHOLDER = re.compile(r"\{(" + "|".join(re.escape(p) for p in PLACEHOLDERS) + r")\}")
+RESERVED = set(DEFAULTS) | set(PLACEHOLDERS) | {"not", "any", "resident", "rom", "boards", "devices", "ports"}
+_NAME = re.compile(r"^[a-z][a-z0-9_-]*$")
+_PLACEHOLDER = re.compile(r"\{([a-z][a-z0-9_-]*)\}")
 _OP = re.compile(r"^\s*(>=|<=|!=|==|=|>|<)?\s*(.*?)\s*$")
 
 
@@ -68,10 +76,38 @@ def cpu_name(value) -> str | None:
     return name if name in CPUS else None
 
 
-def facts(system: dict | None) -> dict:
-    """The machine's values that conditions and placeholders use, as strings."""
+def check_options(options, where: str = "options") -> dict:
+    """``options:`` checked: names in lower case that aren't system: keys, and
+    values that are booleans, numbers, text or lists of those."""
+    if options is None:
+        return {}
+    if not isinstance(options, dict):
+        raise ConfigError(f"{where}: expected a mapping like {{glowicons: false}}")
+    for name, value in options.items():
+        if not isinstance(name, str) or not _NAME.match(name):
+            raise ConfigError(f"{where}: {name!r}: an option's name is lower case: letters, digits, - and _")
+        if name in RESERVED:
+            raise ConfigError(f"{where}: {name!r} is a system: key or a when: word; give the option another name")
+        values = value if isinstance(value, list) else [value]
+        if not all(isinstance(v, (bool, int, float, str)) for v in values):
+            raise ConfigError(f"{where}: {name}: expected true/false, a number, text or a list of those")
+    return dict(options)
+
+
+def _text(value) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, list):
+        return ",".join(_text(v) for v in value)
+    return str(value)
+
+
+def facts(system: dict | None, options: dict | None = None) -> dict:
+    """The machine's values that conditions and placeholders use, as strings,
+    and the options under ``_options``."""
     system = system or {}
     out = {k: str(system.get(k, v)) for k, v in DEFAULTS.items()}
+    out["_options"] = check_options(options)
     out["cpu"] = cpu_name(out["cpu"]) or out["cpu"]  # an unknown one is an error only when compared
     out["cpu-short"] = out["cpu"][2:] if out["cpu"] in CPUS else out["cpu"]
     return out
@@ -123,6 +159,31 @@ def _compare(key: str, have: str, want, where: str) -> bool:
     return {"=": a == b, "!=": a != b, ">": a > b, ">=": a >= b, "<": a < b, "<=": a <= b}[op]
 
 
+def _compare_option(key: str, have, want, where: str) -> bool:
+    """An option against a when: value: as text ignoring case (true is true),
+    numbers also with >= > <= <. A list option matches when one of its values does."""
+    if isinstance(want, list):
+        if not want:
+            raise ConfigError(f"{where}: {key}: an empty list matches nothing")
+        return any(_compare_option(key, have, w, where) for w in want)
+    if isinstance(want, dict) or want is None:
+        raise ConfigError(f"{where}: {key}: expected a value, a comparison or a list (not {want!r})")
+    if isinstance(have, list):
+        return any(_compare_option(key, h, want, where) for h in have)
+    if isinstance(want, bool) or isinstance(have, bool):
+        op, value = "=", _text(want)
+    else:
+        op, value = _OP.match(str(want)).groups()
+        op = {"==": "=", None: "="}.get(op, op)
+    if op in ("=", "!="):
+        return (_text(have).lower() == value.lower()) == (op == "=")
+    try:
+        a, b = float(have), float(value)
+    except (TypeError, ValueError):
+        raise ConfigError(f"{where}: {key}: {op} compares numbers (the option is {have!r})") from None
+    return {">": a > b, ">=": a >= b, "<": a < b, "<=": a <= b}[op]
+
+
 def check(when, machine: dict, where: str = "when") -> bool:
     """True if ``when`` (a mapping, see the module notes) holds for ``machine``
     (from :func:`facts`)."""
@@ -138,13 +199,63 @@ def check(when, machine: dict, where: str = "when") -> bool:
             ok &= any([check(w, machine, f"{where}: any") for w in want])
         elif key in DEFAULTS:
             ok &= _compare(key, machine[key], want, where)
+        elif key in machine.get("_options", {}):
+            ok &= _compare_option(key, machine["_options"][key], want, where)
         else:
-            raise ConfigError(f"{where}: unknown key {key!r} (one of {', '.join(list(DEFAULTS) + ['not', 'any'])})")
+            known = list(DEFAULTS) + ["not", "any"] + [f"{o} (option)" for o in machine.get("_options", {})]
+            raise ConfigError(f"{where}: unknown key {key!r}: not a system: key or an option "
+                              f"(one of {', '.join(known)})")
     return bool(ok)
 
 
-def substitute(text: str, machine: dict) -> str:
-    return _PLACEHOLDER.sub(lambda m: machine[m[1]], text)
+def substitute(text: str, machine: dict):
+    """Placeholders filled in. Just one option's placeholder gives its value as
+    it is (a boolean, a number, a list)."""
+    options = machine.get("_options", {})
+    whole = _PLACEHOLDER.fullmatch(text)
+    if whole and whole[1] in options:
+        value = options[whole[1]]
+        return list(value) if isinstance(value, list) else value
+
+    def repl(m):
+        if m[1] in PLACEHOLDERS:
+            return machine[m[1]]
+        if m[1] in options:
+            return _text(options[m[1]])
+        return m[0]
+
+    return _PLACEHOLDER.sub(repl, text)
+
+
+def used_options(value, found: set | None = None) -> set:
+    """The names a config uses as when: keys or placeholders (to spot an option
+    nothing uses: a typo)."""
+    found = set() if found is None else found
+    if isinstance(value, str):
+        found.update(_PLACEHOLDER.findall(value))
+    elif isinstance(value, list):
+        for v in value:
+            used_options(v, found)
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            if k in ("when", "_when"):
+                for w in (v if k == "_when" else [v]):
+                    _when_keys(w, found)
+            else:
+                used_options(v, found)
+    return found
+
+
+def _when_keys(when, found: set):
+    if isinstance(when, dict):
+        for k, v in when.items():
+            if k == "not":
+                _when_keys(v, found)
+            elif k == "any":
+                for w in v if isinstance(v, list) else []:
+                    _when_keys(w, found)
+            else:
+                found.add(k)
 
 
 def _cpu_choice(mapping: dict) -> bool:
@@ -173,7 +284,7 @@ def choose_cpu(mapping: dict, machine: dict, where: str = "choice"):
                       f"{', '.join(str(k) for k in mapping)}); add a default:")
 
 
-def apply(value, machine: dict, where: str = "config", skip=("system",)):
+def apply(value, machine: dict, where: str = "config", skip=("system", "options")):
     """``value`` with list entries whose ``when:`` fails dropped (the ``when:`` of
     the others removed), CPU choices made and placeholders filled in. The keys
     in ``skip`` are kept as they are (the machine description itself). Applying

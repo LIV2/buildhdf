@@ -192,7 +192,7 @@ class Job:
         from . import machine
         from .kickstart import resolve
 
-        m = machine.facts(resolve(self.config.get("system") or {}, self.base_dir))
+        m = machine.facts(resolve(self.config.get("system") or {}, self.base_dir), self.config.get("options"))
         self.config = machine.apply(self.config, m, "job")
 
     def run(self, script: str | None = None, **overrides) -> tuple[Interpreter, Result]:

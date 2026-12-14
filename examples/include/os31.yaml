@@ -13,6 +13,12 @@
 #
 # 3.1 is installed in English with no printer drivers and no extra keymaps; for other
 # choices, copy this file and change answer: and keymaps:.
+#
+# Options, set in the build's options: to change them:
+#   mmulib: false        no MMULib (include/mmulib.yaml: the latest from Aminet)
+
+options:
+  mmulib: true
 
 step:
   - name: AmigaOS 3.1
@@ -46,8 +52,6 @@ step:
       active: usa                   # e.g. gb, written to input.prefs
       sources: ["Storage3.1:Keymaps", "Workbench3.1:Devs/Keymaps"]
 
-  - url: http://aminet.net/util/libs/MMULib.lha
-    settings:
-      user-level: 2
-    answer:
-      - {function: askoptions, prompt: 'Replace which processor', value: ['68020', '68030', '68040', '68060']}
+  # the latest MMULib from Aminet; options: mmulib: false leaves it out
+  - include: mmulib.yaml
+    when: {mmulib: true}

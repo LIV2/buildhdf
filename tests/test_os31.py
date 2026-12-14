@@ -104,8 +104,8 @@ def test_include_on_new_disk(tmp_path, os31_install_script):
     from buildhdf.build import Build
     from buildhdf.config import load
 
-    steps = load(str(Path(__file__).resolve().parent.parent / "examples" / "include" / "os31.yaml"))["step"]
-    assert [s["name"] for s in steps] == ["AmigaOS 3.1"]
+    steps = load(str(Path(__file__).resolve().parent.parent / "examples" / "include" / "os31.yaml"))["step"][:1]
+    assert [s["name"] for s in steps] == ["AmigaOS 3.1"]  # the OS; not MMULib after it
     for vol in steps[0]["volume"]:  # the floppies, wherever BUILDHDF_ADF_DIR puts them
         vol["image"] = str(ADF_DIR / Path(vol["image"]).name)
     cfg = {

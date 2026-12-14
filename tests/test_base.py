@@ -171,7 +171,7 @@ def test_include_steps_from_other_files(tmp_path):
     with pytest.raises(ConfigError, match="include loop"):
         Build({"step": [{"include": "../common/loop.yaml"}]}, str(tmp_path / "builds"))
     (common / "bad.yaml").write_text('target: {size: 1Gi}\nstep: []\n')
-    with pytest.raises(ConfigError, match="only step: and system:"):
+    with pytest.raises(ConfigError, match="only step:, system: and options:"):
         Build({"step": [{"include": "../common/bad.yaml"}]}, str(tmp_path / "builds"))
     with pytest.raises(ConfigError, match="not found"):
         Build({"step": [{"include": "nothing.yaml"}]}, str(tmp_path / "builds"))

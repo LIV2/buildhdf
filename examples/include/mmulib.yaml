@@ -1,6 +1,7 @@
-# MMULib, the latest from Aminet: downloaded on every build (cache: false), so a
-# new release is picked up without clearing ~/.cache/buildhdf. It replaces the
-# much older mmu.library AmigaOS 3.2.3 installs; include it after the OS:
+# MMULib, the latest from Aminet (MMULibs 46.21 on the 3.2 CD is much older). It is
+# downloaded once and cached in ~/.cache/buildhdf/downloads; to pick up a newer
+# release, delete the cached *-MMULib.lha there, or add cache: false to the url:
+# to download it on every build. Include it after the OS:
 #   step:
 #     - include: include/os323.yaml     # which includes this file already
 #     - include: include/mmulib.yaml    # or on its own, after another OS step
@@ -11,7 +12,7 @@
 
 step:
   - name: MMULib (latest from Aminet)
-    url: {url: https://aminet.net/util/libs/MMULib.lha, cache: false}
+    url: https://aminet.net/util/libs/MMULib.lha
     when: {cpu: ">=68020"}          # MMULib needs a 68020 or later
     settings:
       user-level: 2                 # expert: the processor library question is asked

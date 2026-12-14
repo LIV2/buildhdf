@@ -133,7 +133,7 @@ image with `image`, `part` and `path`). See [`step` entries](#step-entries) for 
 
 A step `include: file.yaml` (or a list of files) is replaced by that file's steps, so
 several builds can share them. The included file has a `step:` list and perhaps a
-`system:` (below), and can include others. Paths in its steps (`host:`, `job:`,
+`system:` and `options:` (below), and can include others. Paths in its steps (`host:`, `job:`,
 `base:` images, volumes) are relative to the included file, so it works from builds
 in any folder:
 
@@ -176,6 +176,9 @@ a key the build or another include sets to a different value is an error (`cpu:
 68040` in the build and `cpu: 68060` in the board's file); the same value, also
 written differently (`68060` and `"68060"`), is fine. Its `rom:` is relative to the
 included file.
+
+An included file's `options:` are defaults the build can change (see
+[Options](#options)).
 
 An include step can have a `when:` (see
 [Choosing by the machine](#choosing-by-the-machine)): its steps, and those of the
@@ -254,6 +257,52 @@ All three work in a job file run on its own (`buildhdf run`) too, with that job'
 `system:`. `system:` itself is never changed by them. Mistakes in a step's `when:`
 (an unknown key, a CPU that doesn't exist) are reported before the build writes
 anything.
+
+### Options
+
+`options:` are choices of your own that `when:` and placeholders can use like
+`system:` keys. An included file offers them with defaults, and the build file
+changes them; `include/os323.yaml` has two:
+
+```yaml
+# include/os323.yaml
+options:
+  glowicons: true
+  mmulib: true
+step:
+  - name: AmigaOS 3.2
+    answer:
+      - {function: askbool, prompt: install GlowIcons, value: "{glowicons}"}
+    ...
+  - include: mmulib.yaml
+    when: {mmulib: true}
+
+# a1200.yaml
+options:
+  glowicons: false        # the standard icons
+  mmulib: false           # no MMULib
+step:
+  - include: include/os323.yaml
+```
+
+- A value is `true`/`false`, a number, text, or a list of those. A name is lower
+  case (letters, digits, `-`, `_`) and not a `system:` key (`cpu`, `model`, …).
+- `when: {glowicons: true}` compares as text, ignoring case (`true` is `"true"`);
+  numbers also with `>=`, `>`, `<=`, `<`. A list option matches when one of its
+  values does.
+- A string that is just one placeholder, `"{glowicons}"`, becomes the option's value
+  as it is: `false`, not the text `"false"`, as an askbool answer wants. Inside other
+  text it is text: `"glow={glowicons}"` is `glow=false`.
+- The build's `options:` win. Of the included files, the one nearer the build wins:
+  `os323.yaml`'s default wins over one in the `mmulib.yaml` it includes. Two files
+  at the same depth with different defaults are an error, which an entry in the
+  build's `options:` settles.
+- A file included with a `when:` still gives its defaults.
+- An option in the build that no step uses and no included file offers gets a
+  warning, since it is most likely misspelt (`glowicon`).
+
+A job file can have `options:` too, for `buildhdf run`; in a build, the build's
+options win over a step's own.
 
 ### File systems
 
@@ -480,9 +529,12 @@ choices, copy the include and change its `answer:` and `keymaps:`.
 `examples/include/os323.yaml` installs AmigaOS on a new disk: 3.2 from
 `media/AmigaOS3.2CD.iso`, then the 3.2.3 update from Hyperion's
 `media/AmigaOS-3.2.3.lha`, then the latest MMULib from Aminet
-(`include/mmulib.yaml`, downloaded on every build with `cache: false`, over the much
-older `mmu.library` 3.2.3 installs) with the processor library for the build's CPU
-(on a 68020 or later; see [Choosing by the machine](#choosing-by-the-machine)).
+(`include/mmulib.yaml`; the CD's MMULibs 46.21 is much older) with the processor
+library for the build's CPU (on a 68020 or later; see
+[Choosing by the machine](#choosing-by-the-machine)). The CD's own MMULibs is never
+installed: only the installer's separate "Install CPU Support Libraries" choice does
+that, and the 3.2.3 update has none. Two [options](#options) change the install:
+`glowicons: false` (the standard icons) and `mmulib: false` (no MMULib).
 Make it the build's first step, as `examples/a4000-32.yaml` does:
 
 ```yaml
@@ -492,9 +544,9 @@ step:
   ...
 ```
 
-The build's `system:` describes the machine. 3.2 is installed in English with
-GlowIcons and no extra keymaps; for other choices, copy the include and change its
-first step's `answer:` and `keymaps:`.
+The build's `system:` describes the machine. 3.2 is installed in English with no
+extra keymaps; for other choices, copy the include and change its first step's
+`answer:` and `keymaps:`.
 
 The update runs from `Update3.2.3.adf` mounted as `DA0:`, as when you double-click
 it on the Amiga. Its script reads `DAControl INFO` to find the ADF's drawer and loads
@@ -510,6 +562,7 @@ it installs the 3.2.3 Kickstart modules depends on the ROM (`system: kickstart:`
 |---|---|---|
 | `settings` | mapping | How the script runs (below). |
 | `system` | mapping | The machine being installed for (below). |
+| `options` | mapping | Choices of your own for `when:` and placeholders (see [Options](#options)). |
 | `volume` | list | Volumes to mount (below). |
 | `assigns` | mapping | Extra assigns, `NAME: "Vol:path"`. |
 | `answer` | list | Answers to the script's questions (below). |
@@ -672,6 +725,7 @@ names, which must match exactly one drawer. Any entry can have a `when:`, and an
 |---|---|---|
 | `target` | mapping | The hardfile to create (below). |
 | `system` | mapping | The machine, for every step. It overrides a step's own `system`. Included files can add to it (see [Sharing steps](#sharing-steps-with-include)). |
+| `options` | mapping | Choices for every step, over the defaults of the included files (see [Options](#options)). |
 | `volume` | list | Volumes mounted in every step. A step's volume with the same `name` or `device` replaces one. |
 | `step` | list | The jobs and base disks, in order. A failing step stops the build. |
 

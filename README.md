@@ -80,6 +80,7 @@ put together from include files, and `examples/` for the rest.
   perhaps the machine (a CPU board's file sets `cpu: 68060`). Steps, answers and
   actions can depend on the machine (`when: {cpu: ">=68040"}`), and paths and answers
   can pick the build for its CPU (`{cpu}`, or `{68060: x.060, default: x.000}`).
+  Includes offer options the build file sets: `options: {glowicons: false, mmulib: false}`.
 - **Extras**: AmigaOS 3.2 virtual floppies (`DAControl`) and keymap selection.
 
 ## Installing

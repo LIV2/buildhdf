@@ -5,6 +5,13 @@
 #   step:
 #     - include: include/os323.yaml
 #
+# Options, set in the build's options: to change them:
+#   options:
+#     glowicons: false   the standard icons instead of GlowIcons
+#     mmulib: false      no MMULib. The CD's own MMULibs (46.21, much older) is never
+#                        installed: only the installer's separate "Install CPU
+#                        Support Libraries" does that, and 3.2.3 has none.
+#
 # Needs media/AmigaOS3.2CD.iso and Hyperion's media/AmigaOS-3.2.3.lha. The build's
 # system: describes the machine.
 #
@@ -18,6 +25,10 @@
 # strap below 47, so both system: kickstart "47.96" (the 3.2 ROM) and "47.111"
 # (3.2.2, exec 47.10) get them; system: rom: reads a ROM image instead. The Modules
 # ADF follows system: model (A4000 is "A4000 Desktop").
+
+options:
+  glowicons: true
+  mmulib: true
 
 step:
   - name: AmigaOS 3.2
@@ -35,7 +46,7 @@ step:
     answer:
       - {function: askchoice, prompt: Please select one of the following, value: Install Release 3.2}
       - {function: askoptions, prompt: Which languages, value: [English]}
-      - {function: askbool, prompt: install GlowIcons, value: true}
+      - {function: askbool, prompt: install GlowIcons, value: "{glowicons}"}
       # keymaps are chosen under keymaps: below, so the script's own question copies none
       - {function: askoptions, prompt: Which keymaps, always: true, value: []}
     keymaps:
@@ -60,5 +71,6 @@ step:
       # S:Startup-Sequence is replaced; the old one is kept in Workbench:OLD
       - {function: askbool, prompt: moved to the, value: true}
 
-  # the latest MMULib from Aminet, over the old one 3.2.3 installs
+  # the latest MMULib from Aminet; options: mmulib: false leaves it out
   - include: mmulib.yaml
+    when: {mmulib: true}
