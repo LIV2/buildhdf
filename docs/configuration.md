@@ -546,6 +546,8 @@ library for the build's CPU (on a 68020 or later; see
 installed: only the installer's separate "Install CPU Support Libraries" choice does
 that, and the 3.2.3 update has none. Two [options](#options) change the install:
 `glowicons: false` (the standard icons) and `mmulib: false` (no MMULib).
+MMULib's MuFastRom and MuFastZero, which need an MMU, are started at boot only on a
+machine with one: `system: mmu: false` says a 68030, 68040 or 68060 has none.
 Make it the build's first step, as `examples/a4000-32.yaml` does:
 
 ```yaml
@@ -761,7 +763,7 @@ of a `url:` archive, or `icon` given without `script`.
 | `model` | `A1200` | `C:AmigaModel`. Printed as the real one does: `A4000` is `A4000D`, `A2000` is `A2000B`. |
 | `cpu` | `68020` | `(database "cpu")`, `C:CPU CPUTYPE`, `TestCPU`; also the CPU vamos emulates. |
 | `fpu` | `NOFPU` | `(database "fpu")`, e.g. `68882`, `FPU40`. |
-| `mmu` | the CPU's | `true` or `false`: whether the CPU has an MMU, for `when: {mmu: false}`. A 68030, 68040 or 68060 has one, unless `cpu` names an EC part (`68EC030`); a 68020 (without a 68851), a 68080 and older CPUs have none. |
+| `mmu` | the CPU's | `true` or `false`: whether the CPU has an MMU, for `when: {mmu: false}`. A 68030, 68040 or 68060 has one, unless `cpu` names an EC part (`68EC030`); a 68020 (without a 68851), a 68080 and older CPUs have none. `include/mmulib.yaml` starts MuFastRom and MuFastZero at boot only with one. |
 | `vblank` | `50` | `(database "vblank")`: 50 PAL, 60 NTSC. |
 | `chiprev` | `AGA` | `(database "chiprev")`. |
 | `total-mem`, `graphics-mem` | 9437184, 1048576 | `(database …)`. |
