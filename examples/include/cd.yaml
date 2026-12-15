@@ -1,0 +1,22 @@
+# The CD drive: options the CD includes (odfilesystem.yaml) share. Set them in the
+# build, once for the machine:
+#
+#   options:
+#     cd-device: uaescsi.device      # WinUAE's CD drive, as unit 0
+#     cd-unit: 0
+#   step:
+#     - include: include/odfilesystem.yaml
+#
+# cd-device: the device the drive is on
+#   scsi.device       the built-in IDE (A600, A1200, A4000) or SCSI (A3000, A4000T)
+#   uaescsi.device    WinUAE's and FS-UAE's CD drives (uaescsi), from unit 0
+#   2nd.scsi.device, gvpscsi.device, ...   a controller's own
+# cd-unit: the drive's unit on it
+#   auto      1, the IDE slave, on an A600, A1200 or A4000; else 2, SCSI ID 2
+#   0, 1, 2   that unit: the SCSI ID, or 0/1 for the IDE master/slave
+
+options:
+  cd-device: scsi.device           # scsi.device, uaescsi.device (WinUAE), 2nd.scsi.device, gvpscsi.device ...
+  cd-unit: auto                    # auto (1 on an A600, A1200 or A4000; else 2), or the unit: 0, 1, 2 ...
+
+step: []

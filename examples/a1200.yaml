@@ -37,6 +37,12 @@ options:                          # choices the includes offer
   # amissl-drawer: auto           # auto (Work: if it exists, else SYS:), "SYS:" ...
   # wbdock2-style: classic        # classic, funny, lcars, spellarium or none
   # wbdock2-drawer: "SYS:Utilities/"  # where the WBDock2 drawer goes
+  # cd-device: scsi.device        # the CD drive's device: scsi.device, uaescsi.device (WinUAE) ...
+  # cd-unit: auto                 # its unit: auto (1 here, the IDE slave), or 0, 1, 2 ...
+  # odfs-name: CD0                # the CD drive's name: CD0, OD0 ...
+  # odfs-control: ""              # mount options: "LOWERCASE UDF" ...
+  # odfs-cdda-icon: true          # true: the disk icon of audio CDs; false
+  # odfs-photocd: auto            # auto (on 3.2), true or false: Photo CD pictures
 
 step:
   - include: include/68060.yaml
@@ -47,3 +53,4 @@ step:
   # - include: include/zune68.yaml     # MUI, for IBrowse
   # - include: include/ibrowse.yaml    # IBrowse 3.1 (the demo) with AmiSSL
   # - include: include/wbdock2.yaml    # a dock on the Workbench
+  # - include: include/odfilesystem.yaml   # CDs, DVDs and Blu-rays as CD0:

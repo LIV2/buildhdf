@@ -448,6 +448,10 @@ def test_example_includes_load():
     b = Build({"options": {"ibrowse-colours": 256, "wbdock2-style": "lcars"},
                "step": [{"include": f"include/{n}.yaml"} for n in ("zune68", "ibrowse", "wbdock2")]}, root)
     assert b.config["options"]["mui"] == "zune68" and b.unused_options() == []
+    b = Build({"options": {"cd-device": "uaescsi.device", "cd-unit": 0, "odfs-control": "UDF",
+                           "odfs-photocd": False},
+               "step": [{"include": "include/odfilesystem.yaml"}]}, root)
+    assert b.config["options"]["odfs-name"] == "CD0" and b.unused_options() == []
 
 
 def test_option_path_is_the_build_files(tmp_path):

@@ -679,6 +679,38 @@ its settings are the tool types of that file's icon. `none` copies the drawer on
 `screennotify.library` 1.0 from Aminet, with which WBDock follows the Workbench
 screen, goes into `LIBS:` too.
 
+## Recipe: CDs and DVDs
+
+```yaml
+options:
+  cd-device: uaescsi.device            # WinUAE's CD drive
+  cd-unit: 0
+step:
+  - include: include/odfilesystem.yaml
+```
+
+`include/odfilesystem.yaml` installs ODFileSystem 1.0.0-rc1 from its GitHub release,
+a read-only filesystem for CDs, DVDs and Blu-rays (ISO 9660 with Rock Ridge and
+Joliet, UDF, HFS and HFS+, audio tracks as files), as `L:ODFileSystem`: the 68020
+build on a 68020 or later. It writes the DOSDriver `DEVS:DOSDrivers/CD0`, which
+mounts the drive at boot, with the icon of the OS's CD0 DOSDriver; a CD0 there
+already is replaced. The drive is the machine's, set in the options of
+`include/cd.yaml`, which any CD include shares:
+
+| Option | Default | |
+|---|---|---|
+| `cd-device` | `scsi.device` | The drive's device: `scsi.device` (the built-in IDE of an A600, A1200 or A4000, the SCSI of an A3000 or A4000T), `uaescsi.device` (WinUAE's and FS-UAE's CD drives), or a controller's own (`2nd.scsi.device`, `gvpscsi.device`…). |
+| `cd-unit` | `auto` | The drive's unit: `auto` is 1 (the IDE slave) on an A600, A1200 or A4000, else 2 (SCSI ID 2); or the number (`0` for WinUAE's first `uaescsi.device` drive). |
+
+ODFileSystem's own:
+
+| Option | Default | |
+|---|---|---|
+| `odfs-name` | `CD0` | The drive's name, and the DOSDriver's. With another name, don't mount another CD filesystem on the same drive. |
+| `odfs-control` | `""` | Mount options, e.g. `"LOWERCASE UDF"`: `LOWERCASE`, `NOROCKRIDGE`, `NOJOLIET`, `UDF`, `HFSFIRST`, `AIFF`, `FILEBUFFERS=n`, `METACACHE=n`. |
+| `odfs-cdda-icon` | `true` | `ENVARC:Sys/def_cdda.info`, the disk icon of audio CDs. |
+| `odfs-photocd` | `auto` | PhotoCD-DT 47.1 from its GitHub release, a DataType for Kodak Photo CD pictures (`.PCD`), through its own installer: `photocd.datatype`, its descriptor and the `PhotoCD` editor in `SYS:Prefs/DataTypes`. It needs `picture.datatype` V44: `auto` installs it on Kickstart 47 (AmigaOS 3.2) and later, `true` always, `false` never. |
+
 ## Reference
 
 ### Job file
