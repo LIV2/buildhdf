@@ -43,6 +43,7 @@ options:                          # choices the includes offer
   # odfs-control: ""              # mount options: "LOWERCASE UDF" ...
   # odfs-cdda-icon: true          # true: the disk icon of audio CDs; false
   # odfs-photocd: auto            # auto (on 3.2), true or false: Photo CD pictures
+  # devtest-drawer: "C:"          # where devtest goes: "C:", "SYS:Tools/" ...
 
 step:
   - include: include/68060.yaml
@@ -54,3 +55,4 @@ step:
   # - include: include/ibrowse.yaml    # IBrowse 3.1 (the demo) with AmiSSL
   # - include: include/wbdock2.yaml    # a dock on the Workbench
   # - include: include/odfilesystem.yaml   # CDs, DVDs and Blu-rays as CD0:
+  # - include: include/devtest.yaml    # a block device test: devtest -p scsi.device

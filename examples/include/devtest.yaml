@@ -1,0 +1,21 @@
+# devtest 2.0 (https://github.com/cdhooper/amiga_devtest), Chris Hooper's block
+# device test: it probes a device's units (devtest -p scsi.device), measures its
+# speed, checks its geometry, data integrity and command support. From its GitHub
+# release:
+#   step:
+#     - include: include/devtest.yaml
+#
+# devtest goes into C:, or the drawer devtest-drawer gives. Its write tests (-d)
+# destroy the data on the drive they test.
+#
+# The release archive's name has its version in it, so a newer release means
+# changing the URL below.
+
+options:
+  devtest-drawer: "C:"             # where devtest goes: "C:", "SYS:Tools/" ...
+
+step:
+  - name: devtest 2.0
+    url: https://github.com/cdhooper/amiga_devtest/releases/download/v2.0/devtest_2.0.lha
+    actions:
+      - {copy: devtest_2.0/devtest, to: "{devtest-drawer}"}

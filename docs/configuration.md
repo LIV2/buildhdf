@@ -731,6 +731,10 @@ identifies and tests the SDMAC, the WD33C93A SCSI controller and Ramsey, and
 `ziptest` from ZIPTest 1.1, which tests the ZIP memory chip by chip. Include it after
 the OS, whose `C:` they go into; its `system:` is the whole build's all the same.
 
+`include/devtest.yaml` installs his `devtest` 2.0 into `C:` (`devtest-drawer`), for
+any machine: it probes, benchmarks and tests block devices (`devtest -p
+scsi.device`). Its write tests destroy the data on the drive they test.
+
 ## Reference
 
 ### Job file
