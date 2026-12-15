@@ -459,6 +459,9 @@ def test_example_includes_load():
                            "odfs-photocd": False},
                "step": [{"include": "include/odfilesystem.yaml"}]}, root)
     assert b.config["options"]["odfs-name"] == "CD0" and b.unused_options() == []
+    b = Build({"options": {"a3000-tools": "SYS:Tools/"},
+               "step": [{"include": f"include/{n}.yaml"} for n in ("a3000",)]}, root)
+    assert b.config["system"]["model"] == "A3000" and b.unused_options() == []
 
 
 def test_option_path_is_the_build_files(tmp_path):

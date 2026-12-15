@@ -716,6 +716,21 @@ ODFileSystem's own:
 | `odfs-cdda-icon` | `true` | `ENVARC:Sys/def_cdda.info`, the disk icon of audio CDs. |
 | `odfs-photocd` | `auto` | PhotoCD-DT 47.1 from its GitHub release, a DataType for Kodak Photo CD pictures (`.PCD`), through its own installer: `photocd.datatype`, its descriptor and the `PhotoCD` editor in `SYS:Prefs/DataTypes`. It needs `picture.datatype` V44: `auto` installs it on Kickstart 47 (AmigaOS 3.2) and later, `true` always, `false` never. |
 
+## Recipe: an Amiga 3000
+
+```yaml
+step:
+  - include: include/os323.yaml
+  - include: include/a3000.yaml
+```
+
+`include/a3000.yaml` makes the machine an A3000 (`model: A3000`, `chiprev: ECS`;
+the CPU stays the build's) and installs Chris Hooper's tools for its hardware into
+`C:` (`a3000-tools: "SYS:Tools/"` for another drawer): `sdmac` 1.1, which
+identifies and tests the SDMAC, the WD33C93A SCSI controller and Ramsey, and
+`ziptest` from ZIPTest 1.1, which tests the ZIP memory chip by chip. Include it after
+the OS, whose `C:` they go into; its `system:` is the whole build's all the same.
+
 ## Reference
 
 ### Job file

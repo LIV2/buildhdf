@@ -85,8 +85,9 @@ put together from include files, and `examples/` for the rest.
   and the Roadshow, AmiTCP_NG and AmiNetXDuo TCP/IP stacks, set up for the network
   adapter the build names (`network: genet`), and Picasso96 or PrismRTG with the
   MNT ZZ9000's drivers, set up for the graphics card it names (`graphics-card: zz9000`),
-  the IBrowse web browser with Zune68 (MUI) and AmiSSL, the WBDock2 dock, and
-  ODFileSystem for CDs, DVDs and Blu-rays (with PhotoCD-DT).
+  the IBrowse web browser with Zune68 (MUI) and AmiSSL, the WBDock2 dock,
+  ODFileSystem for CDs, DVDs and Blu-rays (with PhotoCD-DT), and the A3000's
+  sdmac and ZIPTest.
 - **Extras**: AmigaOS 3.2 virtual floppies (`DAControl`) and keymap selection.
 
 ## Installing
