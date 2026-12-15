@@ -54,7 +54,7 @@ class _RawName(zipfile.ZipInfo):
     raw = b""
 
     def _encodeFilenameFlags(self):
-        return self.raw, self.flag_bits
+        return self.raw, self.flag_bits & ~0x800  # Python 3.15 sets it before writing
 
 
 def zip_archive(files, encoding="latin-1", create_system=1) -> bytes:
