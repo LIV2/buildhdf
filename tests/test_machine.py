@@ -459,8 +459,8 @@ def test_example_includes_load():
                            "odfs-photocd": False},
                "step": [{"include": "include/odfilesystem.yaml"}]}, root)
     assert b.config["options"]["odfs-name"] == "CD0" and b.unused_options() == []
-    b = Build({"options": {"a3000-tools": "SYS:Tools/", "devtest-drawer": "SYS:Tools/"},
-               "step": [{"include": f"include/{n}.yaml"} for n in ("a3000", "devtest")]}, root)
+    b = Build({"options": {"a3000-tools": "SYS:Tools/", "devtest-drawer": "SYS:Tools/", "lha-guide": "none"},
+               "step": [{"include": f"include/{n}.yaml"} for n in ("a3000", "devtest", "lha")]}, root)
     assert b.config["system"]["model"] == "A3000" and b.unused_options() == []
 
 

@@ -44,6 +44,8 @@ options:                          # choices the includes offer
   # odfs-cdda-icon: true          # true: the disk icon of audio CDs; false
   # odfs-photocd: auto            # auto (on 3.2), true or false: Photo CD pictures
   # devtest-drawer: "C:"          # where devtest goes: "C:", "SYS:Tools/" ...
+  # lha-drawer: "C:"              # where Lha goes: "C:", "SYS:Tools/" ...
+  # lha-guide: "HELP:english/"    # where Lha.guide goes: "SYS:Tools/" ... or none
 
 step:
   - include: include/68060.yaml
@@ -56,3 +58,4 @@ step:
   # - include: include/wbdock2.yaml    # a dock on the Workbench
   # - include: include/odfilesystem.yaml   # CDs, DVDs and Blu-rays as CD0:
   # - include: include/devtest.yaml    # a block device test: devtest -p scsi.device
+  # - include: include/lha.yaml        # Lha 40 into C:

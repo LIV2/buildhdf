@@ -1,0 +1,27 @@
+# LhA 40 (https://mviess.de/amiga/lha/), Thomas Richter's Lha archiver for the Amiga:
+# the lh4 to lh7 methods, self-extracting archives (-Qx) and mounting an archive as
+# a volume without unpacking it (Lha o). From its home page:
+#   step:
+#     - include: include/lha.yaml
+#
+# Lha goes into C:, as its readme recommends (for Resident Lha, and -Qx, which reads
+# Lha from C:); an Lha there that is newer stays. Its guide goes into HELP:english,
+# where the OS keeps its own (LOCALE:Help), or the drawer lha-guide gives.
+#
+# The URL has no version in it: a build gets the release that is there then.
+
+options:
+  lha-drawer: "C:"                 # where Lha goes: "C:", "SYS:Tools/" ...
+  lha-guide: "HELP:english/"       # where Lha.guide goes: "HELP:english/", "SYS:Tools/" ... or none
+
+step:
+  - name: "Check: Lha needs Kickstart 2.04"
+    when: {kickstart: "<37"}
+    fail: "Lha needs AmigaOS 2.04 (V37) or later; the build is for {kickstart}"
+
+  - name: LhA 40
+    url: https://mviess.de/amiga/lha/Lha_40.lha
+    actions:
+      - {copy: Lha, to: "{lha-drawer}", version-check: true, icons: false, when: {lha-drawer: "C:"}}
+      - {copy: Lha, to: "{lha-drawer}", version-check: true, when: {not: {lha-drawer: "C:"}}}
+      - {copy: Lha.guide, to: "{lha-guide}", when: {not: {lha-guide: none}}}

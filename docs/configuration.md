@@ -735,6 +735,14 @@ the OS, whose `C:` they go into; its `system:` is the whole build's all the same
 any machine: it probes, benchmarks and tests block devices (`devtest -p
 scsi.device`). Its write tests destroy the data on the drive they test.
 
+## Recipe: Lha
+
+`include/lha.yaml` installs Thomas Richter's LhA 40 from its home page into `C:`
+(`lha-drawer: "SYS:Tools/"` for another drawer, with its icon), as its readme
+recommends for `Resident Lha` and self-extracting archives (`-Qx`), and its guide
+into `HELP:english` (`lha-guide:` another drawer, or `none`). An Lha in `C:` that
+is newer stays. The URL has no version: a build gets the release that is there then.
+
 ## Reference
 
 ### Job file
