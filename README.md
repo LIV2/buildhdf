@@ -43,13 +43,14 @@ system:                                               # the machine, for every s
   cpu: 68040
 
 step:
-  - include: include/os323.yaml                       # AmigaOS 3.2, 3.2.3
-  - url: http://au.aminet.net/util/libs/MMULib.lha    # its installer runs, found from its icon
+  - include: include/os323.yaml                       # AmigaOS 3.2, 3.2.3, latest MMULib
+  - url: http://au.aminet.net/util/moni/xSysInfo.lha  # its installer runs, found from its icon
   - url: http://au.aminet.net/util/moni/SnoopDos.lha  # no installer: copied to a drawer
     to: "Work:SnoopDos"
 ```
 
-See `examples/a4000-32.yaml` for the full version, and `examples/` for the rest.
+See `examples/a4000-32.yaml` for the full version, `examples/a1200.yaml` for a build
+put together from include files, and `examples/` for the rest.
 
 ## Features
 
@@ -75,8 +76,19 @@ See `examples/a4000-32.yaml` for the full version, and `examples/` for the rest.
   RDB, and base disks copied in from an existing system.
 - **Real disks**: writes straight to a CF/SD card or USB disk, refusing internal,
   mounted or in-use disks.
-- **Extras**: AmigaOS 3.2 virtual floppies (`DAControl`), keymap selection, and shared
-  step files with `include:`.
+- **Builds from parts**: include files that include others, each adding steps and
+  perhaps the machine (a CPU board's file sets `cpu: 68060`). Steps, answers and
+  actions can depend on the machine (`when: {cpu: ">=68040"}`), and paths and answers
+  can pick the build for its CPU (`{cpu}`, or `{68060: x.060, default: x.000}`).
+  Includes offer options the build file sets: `options: {glowicons: false, mmulib: false}`.
+  Ready-made includes install AmigaOS 3.1, 3.1.4 and 3.2.3, MMULib, xSysInfo, WHDLoad,
+  and the Roadshow, AmiTCP_NG and AmiNetXDuo TCP/IP stacks, set up for the network
+  adapter the build names (`network: genet`), and Picasso96 or PrismRTG with the
+  MNT ZZ9000's drivers, set up for the graphics card it names (`graphics-card: zz9000`),
+  the IBrowse web browser with Zune68 (MUI) and AmiSSL, the WBDock2 dock,
+  ODFileSystem for CDs, DVDs and Blu-rays (with PhotoCD-DT), the A3000's sdmac and
+  ZIPTest, devtest, and LhA.
+- **Extras**: AmigaOS 3.2 virtual floppies (`DAControl`) and keymap selection.
 
 ## Installing
 
@@ -125,6 +137,7 @@ and the tests expect your own copies in a `media/` folder in a clone of the proj
 | `media/workbench-322.hdf` | an installed 3.2.2 hardfile (`base:` steps, the pfs3aio driver) | `BUILDHDF_WB322_HDF` |
 | `media/AmigaOS-3.2.3.lha` | Hyperion's 3.2.3 update: `examples/include/os323.yaml` | `BUILDHDF_OS323_LHA` |
 | `media/AmigaOS39.iso` | the AmigaOS 3.9 CD: its Rock Ridge names and Amiga protection bits | `BUILDHDF_OS39_ISO` |
+| `media/Roadshow.lha` | Roadshow 1.15 as sold (or `media/Roadshow-Demo-1.15.lha`): `examples/include/roadshow.yaml` | |
 
 ## Usage
 

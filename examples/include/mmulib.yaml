@@ -1,0 +1,32 @@
+# MMULib, the latest from Aminet (MMULibs 46.21 on the 3.2 CD is much older). It is
+# downloaded once and cached in ~/.cache/buildhdf/downloads; to pick up a newer
+# release, delete the cached *-MMULib.lha there, or add cache: false to the url:
+# to download it on every build. Include it after the OS:
+#   step:
+#     - include: include/os323.yaml     # which includes this file already
+#     - include: include/mmulib.yaml    # or on its own, after another OS step
+#
+# Its installer probes the machine (TestCPU, FindResident…); buildhdf answers
+# those from the build's system:. Only on a 68020 or later, and only the
+# processor library for the build's CPU (a 68080 gets the 68060's).
+#
+# MuFastRom and MuFastZero, which need an MMU, start in S:User-Startup only on a
+# machine with one: a 68030, 68040 or 68060, unless the build's system: says
+#   system:
+#     mmu: false                    # an EC CPU, or a board without an MMU
+# (a cpu: 68EC030 has none either). Without, MMULib is installed all the same: the
+# 3.2 Startup-Sequence's CPU CheckInstall wants the processor library.
+
+step:
+  - name: MMULib (latest from Aminet)
+    url: https://aminet.net/util/libs/MMULib.lha
+    when: {cpu: ">=68020"}          # MMULib needs a 68020 or later
+    settings:
+      user-level: 2                 # expert: the processor library question is asked
+    answer:
+      - function: askoptions
+        prompt: 'Replace which processor'
+        value: {68060: ['68060'], 68040: ['68040'], 68030: ['68030'], 68020: ['68020']}
+      # without an MMU these fail, and stop S:User-Startup with them
+      - {function: askbool, prompt: run MuFastROM on startup, value: false, when: {mmu: false}}
+      - {function: askbool, prompt: run MuFastZero on startup, value: false, when: {mmu: false}}

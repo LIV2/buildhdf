@@ -129,6 +129,21 @@ def test_version_res_and_getversion(tmp_path):
     assert it.vars["exec"] == (47 << 16) | 7
 
 
+def test_only_rom_modules_are_resident(tmp_path):
+    """AmiSSL and IBrowse tell AmigaOS 3 from 4, MorphOS and AROS by what is in
+    memory, and the 68060 by its library: a name no Kickstart has isn't there."""
+    it, res = _job(tmp_path, '(set icon (getversion "icon.library" (resident)))\n'
+                             '(set newlib (getversion "newlib.library" (resident)))\n'
+                             '(set mos (getversion "MorphOS" (resident)))\n'
+                             '(set cpu (getversion "68060.library" (resident)))\n'
+                             '(set rc (run "Version aros.library RES"))\n', {"kickstart": "40.68", "cpu": "68030"})
+    assert res.status == "ok", res.message
+    assert it.vars["icon"] == (40 << 16) | 68 and it.vars["rc"] == 20
+    assert (it.vars["newlib"], it.vars["mos"], it.vars["cpu"]) == (0, 0, 0)
+    it, res = _job(tmp_path, '(set cpu (getversion "68060.library" (resident)))\n', {"cpu": "68060"})
+    assert it.vars["cpu"] != 0
+
+
 def test_amigamodel_prints_what_the_real_one_does(tmp_path):
     it, res = _job(tmp_path, '(run "AmigaModel to ENV:M")\n(set m (getenv "M"))\n', {"model": "A4000"})
     assert res.status == "ok" and it.vars["m"] == "A4000D\n"
@@ -186,7 +201,8 @@ def test_install_32_and_update_323(tmp_path):
     from buildhdf.amigafs import AmigaFSError
     from buildhdf.config import load
 
-    steps = load(str(ROOT / "examples" / "include" / "os323.yaml"))["step"][:2]  # the OS; not what follows
+    include = load(str(ROOT / "examples" / "include" / "os323.yaml"))
+    steps = include["step"][:2]  # the OS; not what follows
     assert [s["name"] for s in steps] == ["AmigaOS 3.2", "AmigaOS 3.2.3"]
     steps[0]["volume"][0]["iso"] = str(ISO)  # the media, wherever the test variables put them
     steps[1]["volume"][0]["url"] = str(UPDATE)
@@ -194,6 +210,7 @@ def test_install_32_and_update_323(tmp_path):
         "target": {"image": "t.hdf", "size": "200Mi", "partition": [{"name": "DH0", "label": "Workbench",
                                                                       "size": "rest", "bootable": True}]},
         "system": {"kickstart": "47.96", "model": "A4000", "cpu": "68040", "total-mem": 16777216},
+        "options": include["options"],  # the include's defaults: GlowIcons
         "step": steps,
     }
     results = Build(cfg, str(tmp_path)).run(log=lambda *a: None)

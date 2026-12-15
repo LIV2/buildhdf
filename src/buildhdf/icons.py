@@ -193,7 +193,11 @@ def default_drawer_icon(it) -> tuple[bytes, str]:
 
 
 def ensure_drawer_icon(it, path: str) -> bool:
-    """Write a default drawer icon for ``path`` unless it already has one."""
+    """Write a default drawer icon for ``path`` unless it already has one. A volume
+    (or assign) itself has none: its icon is Disk.info."""
+    path = path.rstrip("/")
+    if path.endswith(":"):
+        return False
     info = path + ".info"
     if it.vfs.stat(info, it.cwd) is not None:
         return False
@@ -342,7 +346,12 @@ class Icon:
         else:
             entry = name if value == "" else f"{name}={value}"
             if idx is None:
-                tts.append(entry)
+                # a NewIcons icon keeps its image in tool types after its marker line
+                # (and a blank one before it): a new tool type goes above them
+                at = next((i for i, t in enumerate(tts) if t.startswith("*** DON'T EDIT")), len(tts))
+                if 0 < at < len(tts) and not tts[at - 1].strip():
+                    at -= 1
+                tts.insert(at, entry)
             else:
                 tts[idx] = entry
         self.tooltypes = tts

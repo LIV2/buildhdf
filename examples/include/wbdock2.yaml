@@ -1,0 +1,86 @@
+# WBDock2 2.907 (https://thomas-rapp.hier-im-netz.de/amiga/), Thomas Rapp's dock for
+# the Workbench: a bar of program icons, started from SYS:WBStartup.
+#   step:
+#     - include: include/wbdock2.yaml
+#
+# The WBDock2 drawer goes into SYS:Utilities, or another drawer (ending in : or /):
+#   options:
+#     wbdock2-drawer: "Work:"
+# The dock opens when the Workbench starts, in the style:
+#   wbdock2-style: classic      icons on a marble bar (the default)
+#                  funny        icons that grow under the pointer, on a glass tray
+#                  lcars        Star Trek's LCARS (better with the LCARSGTJ fonts
+#                               from WBDock2/Fonts and ttf.library)
+#                  spellarium   the funny dock in Spellarium's frame
+#                  none         not started: double-click WBDock to start it
+# Its programs are the ones in the config file in SYS:WBStartup (WBDock, or
+# FUNNYDOCK, LCARS, SPELLARIUM: one program per line); drag icons onto the dock to
+# add more. The settings are the tool types of that file's icon.
+#
+# WBDock follows the Workbench screen closing and opening with screennotify.library
+# 1.0 (Aminet util/libs/ScreenNotify10.lha), which goes into LIBS: as well.
+#
+# No installer: the archive is copied, and the style's config file goes into
+# SYS:WBStartup as a project for WBDock, as its guide recommends. Its paths are made
+# absolute there, since a WBStartup project starts in SYS:WBStartup.
+
+options:
+  wbdock2-drawer: "SYS:Utilities/"  # where the WBDock2 drawer goes: "SYS:Tools/", "Work:" ...
+  wbdock2-style: classic            # classic, funny, lcars, spellarium or none
+
+step:
+  - name: ScreenNotify 1.0 (for WBDock2)
+    url: https://aminet.net/util/libs/ScreenNotify10.lha
+    actions:
+      - {copy: ScreenNotify/libs/screennotify.library, to: "LIBS:", version-check: true}
+
+  - name: WBDock2 2.907
+    url: https://thomas-rapp.hier-im-netz.de/amiga/wbdock2.lha
+    actions:
+      - {copy: WBDock2, to: "{wbdock2-drawer}"}
+
+      # classic: WBDock.config as SYS:WBStartup/WBDock, with a project icon (the
+      # funny dock's, set to WBDock's own settings)
+      - {copy: WBDock2/WBDock.config, to: "SYS:WBStartup", newname: WBDock, icons: false,
+         when: {wbdock2-style: classic}}
+      - {copy: WBDock2/FUNNYDOCK.info, to: "SYS:WBStartup", newname: WBDock.info, icons: false,
+         when: {wbdock2-style: classic}}
+      - tooltype: "SYS:WBStartup/WBDock.info"
+        when: {wbdock2-style: classic}
+        default-tool: "{wbdock2-drawer}WBDock2/WBDock"
+        set: {STYLE: A, TRANSPARENCY: "60", PLATTER: "40", FUNNYICONW: null, FUNNYICONH: null,
+              PATTERN: "{wbdock2-drawer}WBDock2/Patterns/marmor.iff",
+              DRAGBAR: "{wbdock2-drawer}WBDock2/Patterns/pebble.iff",
+              TEXTURE: "{wbdock2-drawer}WBDock2/Patterns/leather.iff",
+              DOCKBRUSH: "{wbdock2-drawer}WBDock2/dockbrush/template.brush"}
+
+      - {copy: WBDock2/FUNNYDOCK, to: "SYS:WBStartup", when: {wbdock2-style: funny}}
+      - tooltype: "SYS:WBStartup/FUNNYDOCK.info"
+        when: {wbdock2-style: funny}
+        default-tool: "{wbdock2-drawer}WBDock2/WBDock"
+        set: {PATTERN: "{wbdock2-drawer}WBDock2/Patterns/marmor.iff",
+              DRAGBAR: "{wbdock2-drawer}WBDock2/Patterns/pebble.iff",
+              TEXTURE: "{wbdock2-drawer}WBDock2/Skins/tray3.png",    # Patterns/ in the archive's
+              DOCKBRUSH: "{wbdock2-drawer}WBDock2/dockbrush/template.brush"}
+
+      - {copy: WBDock2/LCARS, to: "SYS:WBStartup", when: {wbdock2-style: lcars}}
+      - tooltype: "SYS:WBStartup/LCARS.info"
+        when: {wbdock2-style: lcars}
+        default-tool: "{wbdock2-drawer}WBDock2/WBDock"
+        set: {DONOTWAIT: "",
+              PATTERN: "{wbdock2-drawer}WBDock2/Patterns/marmor.iff",
+              DRAGBAR: "{wbdock2-drawer}WBDock2/Patterns/pebble.iff",
+              TEXTURE: "{wbdock2-drawer}WBDock2/Patterns/leather.iff",
+              DOCKBRUSH: "{wbdock2-drawer}WBDock2/dockbrush/template.brush"}
+      - {replace: "^APP apps/eyes.dockapp", in: "SYS:WBStartup/LCARS",
+         with: "APP {wbdock2-drawer}WBDock2/apps/eyes.dockapp", when: {wbdock2-style: lcars}}
+
+      - {copy: WBDock2/SPELLARIUM, to: "SYS:WBStartup", when: {wbdock2-style: spellarium}}
+      - tooltype: "SYS:WBStartup/SPELLARIUM.info"
+        when: {wbdock2-style: spellarium}
+        default-tool: "{wbdock2-drawer}WBDock2/WBDock"
+        set: {PATTERN: "{wbdock2-drawer}WBDock2/Patterns/marmor.iff",
+              DRAGBAR: "{wbdock2-drawer}WBDock2/Patterns/pebble.iff",
+              TEXTURE: "{wbdock2-drawer}WBDock2/Skins/tray3.png",
+              DOCKBRUSH: "{wbdock2-drawer}WBDock2/dockbrush/spellarium-brush.iff",
+              DOCKEDGES: "{wbdock2-drawer}WBDock2/dockbrush/spellarium-edges.iff"}

@@ -363,14 +363,21 @@ def _delete(it, nodes):
         # MUI 3.8's installer does (delete unarced) with unarced never set
         it.emit("warning", "delete: empty path (an unset variable?): nothing deleted")
         return 0
-    if vfs.stat(path, it.cwd) is None:
+    # (infos): the icon goes too (the ZZ9000 installer's Devs:Monitors/Altais)
+    icon = path + ".info" if a.has("infos") and not path.lower().endswith(".info") else None
+    if icon and vfs.stat(icon, it.cwd) is None:
+        icon = None
+    if vfs.stat(path, it.cwd) is None and not icon:
         return 0  # nothing to delete is not an error
-    if not _acting(it, a, f"delete {path}"):
+    if not _acting(it, a, f"delete {path}" + (" (and its icon)" if icon else "")):
         return 1
-    try:
-        it.fs_delete(path, force="force" in policy)
-    except AmigaFSError as e:
-        return _fail(it, policy, e, f"delete {path}")
+    for p in (path, icon):
+        if p is None or vfs.stat(p, it.cwd) is None:
+            continue
+        try:
+            it.fs_delete(p, force="force" in policy)
+        except AmigaFSError as e:
+            return _fail(it, policy, e, f"delete {p}")
     return 1
 
 

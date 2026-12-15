@@ -30,7 +30,8 @@ def build_vfs(config: dict, base_dir: str = ".") -> VFS:
     (an ISO 9660 CD image, read-only), ``host`` (a directory, or a file: a volume
     holding just that file; ``package: true`` makes it the job's package, like a
     url: archive, with an optional installer ``icon``) or ``url`` (an LHA or
-    zip archive, downloaded and extracted: see fetch.py; optional ``sha256``,
+    zip archive, downloaded and extracted: see fetch.py; or an Amiga path to an
+    archive on a volume listed earlier, e.g. "Roadshow:Roadshow-1.15.lha"; optional ``sha256``,
     ``cache: false``, ``icon`` = the installer icon's path inside the archive; the
     volume name defaults to the archive's name), plus optional
     ``name`` (default: the volume label), ``device`` (e.g. "DH0") and ``write``
@@ -48,8 +49,17 @@ def build_vfs(config: dict, base_dir: str = ".") -> VFS:
         if "url" in spec:
             from .. import fetch
 
-            archive = fetch.archive(spec["url"], base_dir, use_cache=spec.get("cache", True), sha256=spec.get("sha256"))
-            stem = os.path.splitext(fetch.display_name(archive))[0]  # without the cache key
+            url = str(spec["url"])
+            if (not fetch.is_url(url) and ":" in url and not os.path.isabs(url)
+                    and not os.path.isfile(os.path.join(base_dir, os.path.expanduser(url)))):
+                # an archive on a volume listed earlier ("Roadshow:Roadshow-1.15.lha",
+                # inside the archive a product comes in): copied out first
+                host = vfs.host_image(url, base_dir=base_dir)
+                archive = fetch.archive(host, base_dir, sha256=spec.get("sha256"))
+                stem = os.path.splitext(url.replace(":", "/").rsplit("/", 1)[-1])[0]
+            else:
+                archive = fetch.archive(url, base_dir, use_cache=spec.get("cache", True), sha256=spec.get("sha256"))
+                stem = os.path.splitext(fetch.display_name(archive))[0]  # without the cache key
             dest = os.path.join(vfs.tempdir(), f"url{i}")
             fetch.extract(archive, dest)
             backend = HostDirBackend(dest, label=spec.get("name") or stem, read_only=True)
@@ -106,4 +116,54 @@ def build_vfs(config: dict, base_dir: str = ".") -> VFS:
 
     for name, target in config.get("assigns", {}).items():
         vfs.assign(name, target)
+    if sys_path:
+        startup_assigns(vfs)
+    # a build's earlier steps' assigns (Build: the job's carried_assigns), as in one
+    # session on the Amiga: added to what is assigned already, never replacing it
+    for name, targets in (config.get("_carried_assigns") or {}).items():
+        have = vfs.assigns.get(name.lower(), [])
+        new = [t for t in targets if t not in have and vfs.is_mounted(t.split(":", 1)[0])]
+        if new:
+            vfs.assign(name, new, add=True)
     return vfs
+
+
+_ASSIGN_SWITCHES = {"ADD", "DEFER", "PATH", "REMOVE", "EXISTS", "DISMOUNT", "LIST", "VOLS", "DIRS", "DEVICES"}
+
+
+def startup_assigns(vfs: VFS):
+    """The system booted from SYS: has the assigns of its S:User-Startup: MUI: from
+    a MUI on a base: image, AmiSSL: from AmiSSL's installer. Each plain ``Assign
+    NAME: TARGET [ADD]`` line whose targets exist is made, in order (one inside an
+    If EXISTS block too); it never replaces an assign that is there already, or
+    hides a volume."""
+    from ..amigados import tokenize
+
+    try:
+        text = vfs.read("S:User-Startup").decode("latin-1")
+    except AmigaFSError:
+        return
+    for line in text.splitlines():
+        words = [w for w, _ in tokenize(line)]
+        if len(words) < 3 or words[0].lower() not in ("assign", "c:assign") or not words[1].endswith(":"):
+            continue
+        switches = {w.upper() for w in words[2:]} & _ASSIGN_SWITCHES
+        if switches - {"ADD", "DEFER", "PATH"}:
+            continue
+        name = words[1][:-1]
+        if name.lower() in vfs.volumes or name.lower() in vfs.devices:
+            continue  # a volume's name: not shadowed by an assign
+        have = vfs.assigns.get(name.lower())
+        if have is not None and "ADD" not in switches:
+            continue
+        new = []
+        for target in (w for w in words[2:] if w.upper() not in _ASSIGN_SWITCHES):
+            try:
+                if vfs.exists(target) == 2:
+                    path = vfs.expand(target)
+                    if path not in (have or []) and path not in new:
+                        new.append(path)
+            except AmigaFSError:
+                pass
+        if new:
+            vfs.assign(name, new, add=True)

@@ -1,0 +1,7 @@
+# xSysInfo from Aminet: script, icon, app name and user level come from the
+# archive's installer icon; it installs to SYS:Utilities/xSysInfo.
+#   step:
+#     - include: include/xsysinfo.yaml
+
+step:
+  - url: http://au.aminet.net/util/moni/xSysInfo.lha

@@ -236,6 +236,42 @@ MMULIB = os.environ.get("BUILDHDF_MMULIB_DIR")  # the extracted MMULib.lha (cont
 
 
 @pytest.mark.skipif(not MMULIB, reason="set BUILDHDF_MMULIB_DIR to an extracted MMULib.lha")
+@pytest.mark.parametrize("mmu", [True, False])
+def test_mmulib_without_mmu_starts_no_mutools(tmp_path, mmu):
+    """include/mmulib.yaml: MuFastRom and MuFastZero start at boot only with an MMU;
+    without, they fail and stop S:User-Startup."""
+    from buildhdf.amigafs.adfs import AdfsBackend
+    from buildhdf.build import Build
+
+    import shutil
+
+    hdf = tmp_path / "sys.hdf"
+    make_rdb(hdf, "20Mi", "System")
+    b = AdfsBackend(str(hdf), part="DH0", read_only=False)
+    for d in (["S"], ["C"], ["Libs"], ["Devs"], ["Prefs"], ["Prefs", "Env-Archive"], ["Utilities"]):
+        b.mkdir(d)
+    b.write(["S", "Startup-Sequence"], b"C:SetPatch QUIET\nC:LoadWB\nEndCLI >NIL:\n")
+    b.write(["S", "User-Startup"], b";\n")
+    b.close()
+    (tmp_path / "include").mkdir()
+    text = open(os.path.join(os.path.dirname(__file__), "..", "examples", "include", "mmulib.yaml")).read()
+    (tmp_path / "include" / "mmulib.yaml").write_text(text.replace(
+        "url: https://aminet.net/util/libs/MMULib.lha", "host: ../mmulib"))
+    shutil.copytree(MMULIB, tmp_path / "mmulib" / "MMULib")
+    cfg = {"target": {"image": str(hdf), "create": False},
+           "system": {"kickstart": "47.96", "cpu": "68030", "mmu": mmu},
+           "step": [{"include": "include/mmulib.yaml"}]}
+    results = Build(cfg, str(tmp_path)).run(log=lambda *a: None)
+    assert [r.status for r in results] in (["ok"], ["exit"]), [r.message for r in results]
+    b = AdfsBackend(str(hdf), part="DH0")
+    startup = b.read(["S", "User-Startup"]).decode("latin-1")
+    b.close()
+    assert ("MuFastRom" in startup) is mmu  # MuFastZero only where the installer finds it fits
+    if not mmu:
+        assert "MuFastZero" not in startup
+
+
+@pytest.mark.skipif(not MMULIB, reason="set BUILDHDF_MMULIB_DIR to an extracted MMULib.lha")
 def test_mmulib_install(tmp_path):
     """MMULib onto a blank FFS volume acting as SYS:, 68030 machine."""
     import subprocess

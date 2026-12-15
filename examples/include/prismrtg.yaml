@@ -1,0 +1,53 @@
+# PrismRTG (https://github.com/lainejones/PrismRTG), free RTG software written from
+# scratch: Workbench and programs on a graphics card in 256 colours, 16-bit and
+# 24/32-bit, with its own cybergraphics.library and Picasso96API.library. The
+# alternative to Picasso96 (include/picasso96.yaml): a build includes one of them.
+#   options:
+#     graphics-card: zz9000
+#   step:
+#     - include: include/prismrtg.yaml
+#     - include: include/zz9000.yaml     # the card's network, audio and tools
+#
+# It drives the MNT ZZ9000, the Z3660, the Picasso II/II+, GBAPII++, Piccolo, Piccolo
+# SD64, Spectrum 28/24, Graffity and Picasso IV, the MiSTer Minimig core's RTG and
+# UAE's RTG card itself, and other cards through their Picasso96 driver. It finds
+# the card when the Amiga starts; graphics-card: (include/rtg.yaml) only picks the
+# Workbench screen's default. Needs a 68020 or later and Kickstart 3.1.
+#
+# The Workbench screen after the first boot:
+#   options:
+#     prismrtg-screen: 1024x768x16   # 640x480, 800x600 (256 colours), 800x600x16,
+#                                    # 1024x768x16 (16-bit), keep; auto (the
+#                                    # default): 800x600x16 on UAE, else 800x600
+# If Picasso96 is on the disk already (a base: image), PrismRTG moves its monitor
+# files and Picasso96API.library to SYS:Storage/Picasso96-parked, as its installer
+# offers; running the installer again on the Amiga moves them back.
+
+options:
+  rtg: prismrtg                    # set by this file: include/rtg.yaml
+  prismrtg-screen: auto            # auto, 640x480, 800x600, 800x600x16, 1024x768x16 or keep
+
+step:
+  - include: rtg.yaml
+
+  - name: "Check: PrismRTG needs a 68020"
+    when: {cpu: "<68020"}
+    fail: "PrismRTG needs a 68020 or later; the build is for a {cpu}"
+
+  - name: PrismRTG 1.4.1
+    url: {url: "https://github.com/lainejones/PrismRTG/releases/download/v1.4.1/PrismRTG-1.4.1.lha",
+          icon: PrismRTG/Install_PrismRTG.info}
+    settings: {user-level: 1}        # it won't run for a novice
+    answer:
+      # it looks for the card in this Amiga, which is a build: the card is in the real one
+      - {function: askbool, prompt: "No graphics card that PrismRTG knows was found", value: Install anyway}
+      - {function: askchoice, prompt: "PrismRTG is installed on this Amiga", value: "Update PrismRTG, keep my settings"}
+      - {function: askchoice, prompt: "Picasso96 is installed on this Amiga", value: "Back it up and switch to PrismRTG"}
+      - &screen {function: askchoice, prompt: "Which screen should Workbench open on",
+                 value: "Prism 640 x 480, 256 colours", when: {prismrtg-screen: 640x480}}
+      - {<<: *screen, value: "Prism 800 x 600, 256 colours", when: {prismrtg-screen: 800x600}}
+      - {<<: *screen, value: "Prism 800 x 600, 16-bit", when: {prismrtg-screen: 800x600x16}}
+      - {<<: *screen, value: "Prism 1024 x 768, 16-bit", when: {prismrtg-screen: 1024x768x16}}
+      - {<<: *screen, value: "Leave it as it is", when: {prismrtg-screen: keep}}
+      - {<<: *screen, value: "Prism 800 x 600, 16-bit", when: {prismrtg-screen: auto, graphics-card: uae}}
+      - {<<: *screen, value: "Prism 800 x 600, 256 colours", when: {prismrtg-screen: auto}}

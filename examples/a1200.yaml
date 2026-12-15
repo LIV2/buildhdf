@@ -1,0 +1,61 @@
+# An A1200 with a 68060 board, put together from include files:
+#   the machine here (partitions, Kickstart, model), the CPU from include/68060.yaml,
+#   AmigaOS 3.2.3 (with MMULib's 68060.library) from include/os323.yaml, then xSysInfo
+#   and WHDLoad.
+#
+#   buildhdf build examples/a1200.yaml
+#
+# Swap include/68060.yaml for another board's file, or leave it out and set cpu:
+# below: the same includes then install what suits that CPU.
+
+target:
+  image: ../a1200.hdf
+  size: 2Gi
+  overwrite: true
+  partition:
+    - {name: DH0, label: Workbench, size: 500Mi, bootable: true}
+    - {name: DH1, label: Work, size: rest}
+
+system:                           # the machine; include/68060.yaml adds cpu and fpu
+  kickstart: "47.96"              # A1200 ROM on the 3.2 CD (kicka1200.rom)
+  model: A1200
+  vblank: 50
+  total-mem: 69206016             # 2 MiB chip + 64 MiB fast
+
+options:                          # choices the includes offer
+  glowicons: true                 # true: GlowIcons; false: the standard icons
+  mmulib: true                    # true: the latest MMULib from Aminet; false: none
+  # network: uaenet               # the network adapter, for a TCP/IP stack below: genet,
+                                  # wifipi, a2065, ariadne, ariadne2, xsurf, zz9000, cnet,
+                                  # uaenet (see include/network.yaml)
+  # network-address: dhcp         # dhcp, or this Amiga's address: 192.168.1.20
+  # roadshow: full                # full (media/Roadshow.lha) or demo
+  # zune68-drawer: "SYS:MUI"      # MUI:, when it isn't assigned already
+  # ibrowse-drawer: "Work:"       # where the IBrowse drawer goes: "Work:Internet/" ...
+  # ibrowse-colours: auto         # auto, 32, 256 or truecolour
+  # ibrowse-key: media/IBrowse3Key   # your key file ("": the demo)
+  # amissl-drawer: auto           # auto (Work: if it exists, else SYS:), "SYS:" ...
+  # wbdock2-style: classic        # classic, funny, lcars, spellarium or none
+  # wbdock2-drawer: "SYS:Utilities/"  # where the WBDock2 drawer goes
+  # cd-device: scsi.device        # the CD drive's device: scsi.device, uaescsi.device (WinUAE) ...
+  # cd-unit: auto                 # its unit: auto (1 here, the IDE slave), or 0, 1, 2 ...
+  # odfs-name: CD0                # the CD drive's name: CD0, OD0 ...
+  # odfs-control: ""              # mount options: "LOWERCASE UDF" ...
+  # odfs-cdda-icon: true          # true: the disk icon of audio CDs; false
+  # odfs-photocd: auto            # auto (on 3.2), true or false: Photo CD pictures
+  # devtest-drawer: "C:"          # where devtest goes: "C:", "SYS:Tools/" ...
+  # lha-drawer: "C:"              # where Lha goes: "C:", "SYS:Tools/" ...
+  # lha-guide: "HELP:english/"    # where Lha.guide goes: "SYS:Tools/" ... or none
+
+step:
+  - include: include/68060.yaml
+  - include: include/os323.yaml
+  - include: include/xsysinfo.yaml
+  - include: include/whdload.yaml
+  # - include: include/roadshow.yaml   # or amitcp-ng.yaml or aminetxduo.yaml
+  # - include: include/zune68.yaml     # MUI, for IBrowse
+  # - include: include/ibrowse.yaml    # IBrowse 3.1 (the demo) with AmiSSL
+  # - include: include/wbdock2.yaml    # a dock on the Workbench
+  # - include: include/odfilesystem.yaml   # CDs, DVDs and Blu-rays as CD0:
+  # - include: include/devtest.yaml    # a block device test: devtest -p scsi.device
+  # - include: include/lha.yaml        # Lha 40 into C:

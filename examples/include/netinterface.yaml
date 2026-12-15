@@ -1,0 +1,36 @@
+# DEVS:NetInterfaces/<network> for the build's network adapter (see network.yaml),
+# in the format Roadshow and AmiTCP_NG share. roadshow.yaml and amitcp-ng.yaml
+# include it after installing the stack; each adds the gateway and name server
+# where its stack wants them.
+
+step:
+  - include: network.yaml          # the options (and their check), for this file on its own
+
+  - name: "Network interface {network}"
+    when: {not: {network: none}}
+    actions:
+      # the driver, and what the samples Roadshow and AmiTCP_NG ship set for it
+      - {textfile: "DEVS:NetInterfaces/{network}", when: {network: genet, network-device: ""},
+         text: "device=genet.device\nunit={network-unit}\nrequiresinitdelay=no\niprequests=256\nwriterequests=256\n"}
+      - {textfile: "DEVS:NetInterfaces/{network}", when: {network: wifipi, network-device: ""},
+         text: "device=wifipi.device\nunit={network-unit}\nrequiresinitdelay=yes\niprequests=192\nwriterequests=128\n"}
+      - {textfile: "DEVS:NetInterfaces/{network}", when: {network: a2065, network-device: ""},
+         text: "device=a2065.device\nunit={network-unit}\nrequiresinitdelay=no\n"}
+      - {textfile: "DEVS:NetInterfaces/{network}", when: {network: ariadne, network-device: ""},
+         text: "device=ariadne.device\nunit={network-unit}\nrequiresinitdelay=yes\n"}
+      - {textfile: "DEVS:NetInterfaces/{network}", when: {network: ariadne2, network-device: ""},
+         text: "device=ariadne_ii.device\nunit={network-unit}\n"}
+      - {textfile: "DEVS:NetInterfaces/{network}", when: {network: xsurf, network-device: ""},
+         text: "device=x-surf.device\nunit={network-unit}\n"}
+      - {textfile: "DEVS:NetInterfaces/{network}", when: {network: zz9000, network-device: ""},
+         text: "device=ZZ9000Net.device\nunit={network-unit}\n"}
+      - {textfile: "DEVS:NetInterfaces/{network}", when: {network: cnet, network-device: ""},
+         text: "device=cnet.device\nunit={network-unit}\n"}
+      - {textfile: "DEVS:NetInterfaces/{network}", when: {network: uaenet, network-device: ""},
+         text: "device=uaenet.device\nunit={network-unit}\nrequiresinitdelay=no\n"}
+      - {textfile: "DEVS:NetInterfaces/{network}", when: {not: {network-device: ""}},
+         text: "device={network-device}\nunit={network-unit}\n"}
+      # the address
+      - {insert: "configure=dhcp", into: "DEVS:NetInterfaces/{network}", when: {network-address: dhcp}}
+      - {insert: ["address={network-address}", "netmask={network-netmask}"],
+         into: "DEVS:NetInterfaces/{network}", when: {not: {network-address: dhcp}}}

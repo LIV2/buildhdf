@@ -22,7 +22,11 @@ _DEC = re.compile(r"[+-]?[0-9]+\Z")
 _HEX = re.compile(r"\$[0-9a-fA-F]+\Z")
 _BIN = re.compile(r"%[01]+\Z")
 
-_ESCAPES = {"n": "\n", "r": "\r", "t": "\t", "0": "\0", '"': '"', "'": "'", "\\": "\\"}
+# Installer.guide 1.19: \h \v \b \f and \xXX (hex), \ooo (octal) came with V42.6
+_ESCAPES = {"n": "\n", "r": "\r", "t": "\t", "h": "\t", "v": "\v", "b": "\b", "f": "\f", "0": "\0",
+            '"': '"', "'": "'", "\\": "\\"}
+_HEX_DIGITS = set("0123456789abcdefABCDEF")
+_OCT_DIGITS = set("01234567")
 
 
 @dataclass(frozen=True)
@@ -107,6 +111,15 @@ def parse(text: str) -> list[Node]:
                     break
                 if ch == "\\" and pos + 1 < n:
                     nxt = text[pos + 1]
+                    code = text[pos + 1:pos + 4]
+                    if len(code) == 3 and code[0] == "x" and set(code[1:]) <= _HEX_DIGITS:
+                        buf.append(chr(int(code[1:], 16)))  # "\x1b[2p": the choice in proportional type
+                        pos += 4
+                        continue
+                    if len(code) == 3 and set(code) <= _OCT_DIGITS:
+                        buf.append(chr(int(code, 8) & 0xFF))
+                        pos += 4
+                        continue
                     if nxt in _ESCAPES:
                         buf.append(_ESCAPES[nxt])
                     else:

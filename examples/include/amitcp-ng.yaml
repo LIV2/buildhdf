@@ -1,0 +1,41 @@
+# AmiTCP_NG 4.1.8, an open-source TCP/IP stack compatible with Roadshow
+# (https://github.com/MW0MWZ/AmiTCP_NG), with the build's network adapter set up
+# (include/network.yaml):
+#   options:
+#     network: genet
+#   step:
+#     - include: include/amitcp-ng.yaml
+#
+# The release archive's name has its version in it, so a newer release means
+# changing the URL below.
+#
+# Its own installer leaves the network card to you; with an adapter set, this file
+# writes DEVS:NetInterfaces/<network> and, unless network-boot: false, starts
+# S:Network-Startup from S:User-Startup (which also sets the clock from
+# pool.ntp.org).
+
+step:
+  - include: network.yaml
+
+  - name: AmiTCP_NG
+    url: https://github.com/MW0MWZ/AmiTCP_NG/releases/download/v4.1.8/AmiTCP_NG-v4.1.8.lha
+
+  - include: netinterface.yaml
+
+  # a fixed address: AmiTCP_NG takes the gateway and name server in the interface file
+  - name: AmiTCP_NG gateway and name server
+    when:
+      not: {network: none}
+      network-address: "!=dhcp"
+      any: [{not: {network-gateway: ""}}, {not: {network-dns: ""}}]
+    actions:
+      - {insert: "gateway={network-gateway}", into: "DEVS:NetInterfaces/{network}",
+         when: {not: {network-gateway: ""}}}
+      - {insert: "nameserver={network-dns}", into: "DEVS:NetInterfaces/{network}",
+         when: {not: {network-dns: ""}}}
+
+  - name: AmiTCP_NG network at boot
+    when: {not: {network: none}, network-boot: true}
+    actions:
+      - startup: AmiTCP_NG-Network
+        lines: ["If EXISTS S:Network-Startup", "  Execute S:Network-Startup", "EndIf"]

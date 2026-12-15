@@ -139,7 +139,7 @@ def _cmd_questions(args) -> int:
 
 
 def _cmd_build(args) -> int:
-    from .build import Build
+    from .build import OK_STATUSES, Build
 
     build = Build.load(args.build)
     results = build.run()
@@ -148,9 +148,12 @@ def _cmd_build(args) -> int:
             print(f"===== {r.name}")
             for kind, text in r.events:
                 print(f"[{kind}] {text}")
-    failed = [r for r in results if r.status not in ("ok", "exit")]
-    done = len(results) - len(failed)
-    print(f"build: {done}/{len(build.config.get('step', []))} steps completed" + (f", failed: {failed[0].name}: {failed[0].message}" if failed else ""))
+    failed = [r for r in results if r.status not in OK_STATUSES]
+    skipped = sum(r.status == "skipped" for r in results)
+    done = len(results) - len(failed) - skipped
+    print(f"build: {done}/{len(build.config.get('step', []))} steps completed"
+          + (f", {skipped} skipped (not for this machine)" if skipped else "")
+          + (f", failed: {failed[0].name}: {failed[0].message}" if failed else ""))
     return 1 if failed or len(results) < len(build.config.get("step", [])) else 0
 
 

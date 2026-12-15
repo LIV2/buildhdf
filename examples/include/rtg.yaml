@@ -1,0 +1,34 @@
+# The graphics card: an option the RTG includes (picasso96.yaml, prismrtg.yaml,
+# zz9000.yaml) share. Set it in the build:
+#
+#   options:
+#     graphics-card: zz9000          # the card (below)
+#   step:
+#     - include: include/picasso96.yaml   # or prismrtg.yaml: one RTG system
+#     - include: include/zz9000.yaml      # the ZZ9000's own drivers, after it
+#
+# graphics-card:
+#   zz9000       MNT ZZ9000 (Picasso96 installs it as an Altais; zz9000.yaml then
+#                sets it up as a ZZ9000; zz9000.yaml makes this the default)
+#   uae          the RTG card of WinUAE, FS-UAE or Amiberry (uaegfx)
+#   picasso4     Village Tronic Picasso IV
+#   picasso2     Village Tronic Picasso II and II+
+#   cv64         Phase 5 CyberVision 64
+#   cv64-3d      Phase 5 CyberVision 64/3D
+#   piccolo-sd64 Ingenieurbüro Helfrich Piccolo SD64
+#   spectrum     GVP Spectrum 28/24
+#   retina-z3    MacroSystem Retina BLT Z3
+#   bvision      Phase 5 BlizzardVision PPC / CyberVision PPC (P96 3.x)
+#   none         no card (the default)
+# Any other card by the name Picasso96's installer gives it (Merlin, Domino,
+# Piccolo, oMniBus, Pixel64, VA2000, "Matrox PCI", ...).
+#
+# rtg: which RTG system the build installs. The include that installs one sets
+# it (picasso96 or prismrtg), so zz9000.yaml can follow; the build doesn't.
+
+options:
+  graphics-card: none              # zz9000, uae, picasso4, picasso2, cv64, cv64-3d, piccolo-sd64,
+                                   # spectrum, retina-z3, bvision, another P96 card, or none
+  rtg: none                        # set by the RTG includes: picasso96 or prismrtg
+
+step: []

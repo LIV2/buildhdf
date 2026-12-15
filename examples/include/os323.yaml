@@ -1,8 +1,16 @@
-# AmigaOS 3.2.3 on a new disk: 3.2 from the CD, then the 3.2.3 update, then MMULib
-# with the libraries for every CPU. Make it the build's first step, in place of a
-# 3.2 step:
+# AmigaOS 3.2.3 on a new disk: 3.2 from the CD, then the 3.2.3 update, then the
+# latest MMULib from Aminet (include/mmulib.yaml) with the processor library for the
+# build's CPU (none on a 68000 or 68010). Make it the build's first step, in place of
+# a 3.2 step:
 #   step:
 #     - include: include/os323.yaml
+#
+# Options, set in the build's options: to change them:
+#   options:
+#     glowicons: false   the standard icons instead of GlowIcons
+#     mmulib: false      no MMULib. The CD's own MMULibs (46.21, much older) is never
+#                        installed: only the installer's separate "Install CPU
+#                        Support Libraries" does that, and 3.2.3 has none.
 #
 # Needs media/AmigaOS3.2CD.iso and Hyperion's media/AmigaOS-3.2.3.lha. The build's
 # system: describes the machine.
@@ -17,6 +25,10 @@
 # strap below 47, so both system: kickstart "47.96" (the 3.2 ROM) and "47.111"
 # (3.2.2, exec 47.10) get them; system: rom: reads a ROM image instead. The Modules
 # ADF follows system: model (A4000 is "A4000 Desktop").
+
+options:
+  glowicons: true                  # true: GlowIcons; false: the standard icons
+  mmulib: true                     # true: the latest MMULib from Aminet; false: none
 
 step:
   - name: AmigaOS 3.2
@@ -34,7 +46,7 @@ step:
     answer:
       - {function: askchoice, prompt: Please select one of the following, value: Install Release 3.2}
       - {function: askoptions, prompt: Which languages, value: [English]}
-      - {function: askbool, prompt: install GlowIcons, value: true}
+      - {function: askbool, prompt: install GlowIcons, value: "{glowicons}"}
       # keymaps are chosen under keymaps: below, so the script's own question copies none
       - {function: askoptions, prompt: Which keymaps, always: true, value: []}
     keymaps:
@@ -59,8 +71,6 @@ step:
       # S:Startup-Sequence is replaced; the old one is kept in Workbench:OLD
       - {function: askbool, prompt: moved to the, value: true}
 
-  - url: http://aminet.net/util/libs/MMULib.lha
-    settings:
-      user-level: 2
-    answer:
-      - {function: askoptions, prompt: 'Replace which processor', value: ['68020', '68030', '68040', '68060']}
+  # the latest MMULib from Aminet; options: mmulib: false leaves it out
+  - include: mmulib.yaml
+    when: {mmulib: true}

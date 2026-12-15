@@ -1,0 +1,14 @@
+# MUI, the toolkit of most newer Amiga programs (IBrowse, YAM, ...): an option the
+# includes that install MUI (zune68.yaml) and the ones that need it (ibrowse.yaml)
+# share.
+#
+# mui:
+#   zune68      Zune68, the free MUI replacement (include/zune68.yaml sets it)
+#   installed   MUI is on the disk already: a base: image or a step of the build's
+#               own installed it. Set this in the build.
+#   none        no MUI (the default): the includes that need it stop the build
+
+options:
+  mui: none                        # none, zune68 or installed
+
+step: []

@@ -54,7 +54,7 @@ class _RawName(zipfile.ZipInfo):
     raw = b""
 
     def _encodeFilenameFlags(self):
-        return self.raw, self.flag_bits
+        return self.raw, self.flag_bits & ~0x800  # Python 3.15 sets it before writing
 
 
 def zip_archive(files, encoding="latin-1", create_system=1) -> bytes:
@@ -190,6 +190,20 @@ def test_extract_falls_back_when_lha_fails(tmp_path, monkeypatch):
     assert logs == ['x.lha: extracted 1 files with lhafile (lha failed: LHa: Error: Cannot make directory "Catalogs/t?rk?e")']
 
 
+def test_bytes_after_the_archive(tmp_path, monkeypatch):
+    """Picasso96-3.6.2.lha ends in "1185\\n" after its end marker: lhafile, which
+    the fallback uses, read that as a broken header."""
+    data = lha_archive([("P96/Catalogs/español/x.catalog", b"es")])
+    assert fetch.lha_length(data) == len(data)
+    assert fetch.lha_length(data + b"1185\n") == len(data)
+    pytest.importorskip("lhafile")
+    monkeypatch.setattr(fetch.shutil, "which", lambda name: None)  # no lha: lhafile alone
+    archive = tmp_path / "x.lha"
+    archive.write_bytes(data + b"1185\n")
+    dest = Path(fetch.extract(str(archive), str(tmp_path / "x")))
+    assert (dest / "P96" / "Catalogs" / "español" / "x.catalog").read_bytes() == b"es"
+
+
 def test_missing_names(tmp_path):
     (tmp_path / "Catalogs" / "espal").mkdir(parents=True)  # español as macOS's lha spells it
     (tmp_path / "Catalogs" / "deutsch").mkdir()
@@ -269,6 +283,24 @@ def test_zip_download_and_volume(server, tmp_path):
         finally:
             vfs.close()
 
+
+def test_a_single_program_is_a_volume(server, tmp_path):
+    """url: a bare Amiga program (a GitHub release's executable): the volume holds
+    just it, under its own name; any other file is still refused."""
+    from buildhdf.amigafs import build_vfs
+
+    www, base = server
+    program = b"\0\0\x03\xf3" + bytes(28)  # HUNK_HEADER
+    (www / "sdmac").write_bytes(program)
+    (www / "notes").write_bytes(b"not a program")
+    for url in (f"{base}/sdmac", "www/sdmac"):  # downloaded, and a local file
+        vfs = build_vfs({"volume": [{"url": url}]}, str(tmp_path))
+        try:
+            assert vfs.read("sdmac:sdmac") == program
+        finally:
+            vfs.close()
+    with pytest.raises(fetch.FetchError, match="or an Amiga program"):
+        fetch.download(f"{base}/notes")
 
 def test_find_installer(tmp_path):
     if not (DOWNLOADS / "picasso96").exists() or not (DOWNLOADS / "MMULib").exists():

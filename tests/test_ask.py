@@ -39,6 +39,15 @@ def test_askoptions_labels():
     assert it.vars["lang"] == 0b110
 
 
+def test_labels_without_console_codes():
+    """P96 3.x offers "\\x1b[2pAltais": the answer is Altais."""
+    answers = {"answer": [{"function": "askoptions", "prompt": "board", "value": ["Altais", "UAE"]}]}
+    src = """(set b (askoptions (prompt "Which board?")
+                (choices "\x1b[2pAltais" "CyberVision64" "\x9b1mUAE") (default 0)))"""
+    it, _ = run_script(src, answers=answers, user_level=2)
+    assert it.vars["b"] == 0b101
+
+
 def test_askoptions_default_is_all():
     it, _ = run_script('(set m (askoptions (choices "a" "b")))', user_level=2)
     assert it.vars["m"] == -1

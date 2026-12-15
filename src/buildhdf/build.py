@@ -39,6 +39,11 @@ Example (YAML)::
         # from its installer icon, and sys defaults to the first partition
       - base: {image: old.hdf}     # ... or an existing disk copied in, read-only (base.py)
 
+A step (or an include: step) with ``when: {cpu: ">=68040"}`` runs only on a
+machine that matches; ``{cpu}`` and CPU choices fill in its values (machine.py).
+An included file may add to system: (merge_systems) and give options:
+defaults the build's options: change (merge_options).
+
 Every step gets the build's volume: list (a step's own volume with the same
 name or device replaces an entry) and the target partitions as writable
 volumes, which replace any volume the job declares with the same device name. A step that ends with an
@@ -49,6 +54,7 @@ from __future__ import annotations
 
 import copy
 import os
+import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -56,13 +62,16 @@ from dataclasses import dataclass, field
 from .amigafs import AmigaFSError
 from .job import Job
 
-STEP_JOB_KEYS = ("settings", "system", "volume", "assigns", "answer", "vamos", "keymaps", "command",
+STEP_JOB_KEYS = ("settings", "system", "options", "volume", "assigns", "answer", "vamos", "keymaps", "command",
                  "actions", "to", "from")
 
 
 def _tool(name: str) -> str:
     cand = os.path.join(os.path.dirname(sys.executable), name)
     return cand if os.path.exists(cand) else name
+
+
+OK_STATUSES = ("ok", "exit", "skipped")  # a step that doesn't stop the build
 
 
 @dataclass
@@ -75,6 +84,7 @@ class StepResult:
 
 
 STEP_DIR = "_dir"  # where an included step came from: its relative paths start there
+STEP_WHEN = "_when"  # the when: of the includes a step came from: all must hold
 
 
 def _dos_long(value, what: str) -> str:
@@ -89,20 +99,29 @@ def _dos_long(value, what: str) -> str:
     return f"{n:#x}"
 
 
-def expand_includes(steps: list, base_dir: str, _chain: tuple = ()) -> list:
+def expand_includes(steps: list, base_dir: str, _chain: tuple = (), systems: list | None = None,
+                    _when: tuple = (), options: list | None = None) -> list:
     """Replace each ``- include: file.yaml`` (or a list of files) with that file's
     ``step:`` list, recursively. Paths inside included steps stay relative to the
-    file they are written in."""
+    file they are written in. An include's ``when:`` goes on each of its steps. An
+    included file's ``system:`` is appended to ``systems`` as (file, system), its
+    ``rom:`` made absolute; its ``options:`` to ``options`` as (file, options,
+    depth), depth 1 for a file the build includes."""
     from . import config
 
     out = []
     for i, step in enumerate(steps or [], 1):
         if not isinstance(step, dict) or "include" not in step:
+            if isinstance(step, dict) and _when:
+                step = dict(step)
+                step[STEP_WHEN] = list(_when) + list(step.get(STEP_WHEN, []))
             out.append(step)
             continue
-        extra = set(step) - {"include"}
+        extra = set(step) - {"include", "when"}
         if extra:
-            raise config.ConfigError(f"step {i}: an include: step has no other keys (not {', '.join(sorted(extra))})")
+            raise config.ConfigError(f"step {i}: an include: step has only include: and when: "
+                                     f"(not {', '.join(sorted(extra))})")
+        when = _when + ((step["when"],) if "when" in step else ())
         files = step["include"] if isinstance(step["include"], list) else [step["include"]]
         for f in files:
             path = os.path.abspath(os.path.join(base_dir, os.path.expanduser(str(f))))
@@ -111,12 +130,29 @@ def expand_includes(steps: list, base_dir: str, _chain: tuple = ()) -> list:
             if not os.path.isfile(path):
                 raise config.ConfigError(f"step {i}: include: {f} not found ({path})")
             data = config.load(path)
-            other = set(data) - {"step"}
+            other = set(data) - {"step", "system", "options"}
             if other:
-                raise config.ConfigError(f"{path}: an included file has only a step: list "
+                raise config.ConfigError(f"{path}: an included file has only step:, system: and options: "
                                          f"(not {', '.join(sorted(other))})")
             sub_dir = os.path.dirname(path)
-            for sub in expand_includes(data.get("step") or [], sub_dir, _chain + (path,)):
+            if data.get("options"):
+                from . import machine
+
+                # defaults are declared, whether or not a when: runs the file's steps
+                if options is None:
+                    raise config.ConfigError(f"{path}: an included file's options: are for builds")
+                options.append((path, machine.check_options(data["options"], f"{path}: options"), len(_chain) + 1))
+            if data.get("system"):
+                if when:
+                    raise config.ConfigError(f"{path}: has a system:, so it can't be included with a when: "
+                                             f"(the machine would depend on itself)")
+                if systems is None:
+                    raise config.ConfigError(f"{path}: an included file's system: is for builds")
+                system = dict(data["system"])
+                if system.get("rom"):
+                    system["rom"] = os.path.join(sub_dir, os.path.expanduser(str(system["rom"])))
+                systems.append((path, system))
+            for sub in expand_includes(data.get("step") or [], sub_dir, _chain + (path,), systems, when, options):
                 if isinstance(sub, dict):
                     sub = dict(sub)
                     sub.setdefault(STEP_DIR, sub_dir)
@@ -124,12 +160,75 @@ def expand_includes(steps: list, base_dir: str, _chain: tuple = ()) -> list:
     return out
 
 
+def merge_systems(build_system: dict, included: list, build_path: str = "the build") -> dict:
+    """The build's system: with the included files' system: entries added. A key
+    set to different values (by the build and an include, or by two includes) is
+    an error: the machine is described once."""
+    from . import config
+
+    def same(a, b):
+        if isinstance(a, (dict, list)) or isinstance(b, (dict, list)):
+            return a == b
+        return str(a).strip().lower() == str(b).strip().lower()
+
+    out = dict(build_system)
+    source = {k: build_path for k in out}
+    for path, system in included:
+        for key, value in system.items():
+            if key in out and not same(out[key], value):
+                raise config.ConfigError(f"system: {key}: {path} says {value!r}, but {source[key]} says "
+                                         f"{out[key]!r}")
+            out.setdefault(key, value)
+            source.setdefault(key, path)
+    return out
+
+
+def merge_options(build_options: dict, included: list) -> dict:
+    """The build's options: over the defaults of the files it includes. Of two
+    included files, the one nearer the build wins (os323.yaml over the
+    mmulib.yaml it includes); two at the same depth that differ are an error."""
+    from . import config
+
+    out = dict(build_options or {})
+    chosen: dict = {}  # name: (depth, file, value)
+    for path, opts, depth in included:
+        for name, value in opts.items():
+            if name in (build_options or {}):
+                continue  # the build's own win
+            if name not in chosen or depth < chosen[name][0]:
+                chosen[name] = (depth, path, value)
+            elif depth == chosen[name][0] and chosen[name][2] != value:
+                raise config.ConfigError(f"options: {name}: {path} says {value!r}, but {chosen[name][1]} says "
+                                         f"{chosen[name][2]!r}; set it in the build's options:")
+    for name, (_, _, value) in chosen.items():
+        out.setdefault(name, value)
+    return out
+
+
 class Build:
     def __init__(self, config: dict, base_dir: str):
+        from . import machine
+
         self.config = dict(config)
         self.base_dir = base_dir
+        build_options = machine.check_options(self.config.get("options"), "options")
+        self.build_options = dict(build_options or {})  # the build file's own, without its includes'
+        self.included_options: set = set()
         if self.config.get("step"):
-            self.config["step"] = expand_includes(self.config["step"], base_dir)
+            systems: list = []
+            options: list = []
+            self.config["step"] = expand_includes(self.config["step"], base_dir, systems=systems, options=options)
+            if systems:
+                self.config["system"] = merge_systems(self.config.get("system") or {}, systems)
+            if options:
+                self.config["options"] = merge_options(build_options, options)
+                self.included_options = {n for _, o, _ in options for n in o}
+        # a mistake in a step's when: shows before anything is written
+        for i, step in enumerate(self.config.get("step") or [], 1):
+            if isinstance(step, dict):
+                m = machine.facts(self.system(step), self.options(step))
+                for when in list(step.get(STEP_WHEN, [])) + ([step["when"]] if "when" in step else []):
+                    machine.check(when, m, f"step {i}: when")  # kickstart from a rom: is checked later
 
     @classmethod
     def load(cls, path: str) -> "Build":
@@ -301,10 +400,8 @@ class Build:
         settings = cfg.setdefault("settings", {})
         settings.setdefault("sys", self.partitions()[0]["name"] + ":")
         # the build's machine profile wins; its rom: is relative to the build file
-        system = dict(self.config.get("system", {}))
-        if system.get("rom"):
-            system["rom"] = os.path.join(self.base_dir, os.path.expanduser(str(system["rom"])))
-        cfg["system"] = {**cfg.get("system", {}), **system}
+        cfg["system"] = {**cfg.get("system", {}), **self.system()}
+        cfg["options"] = {**(cfg.get("options") or {}), **(self.config.get("options") or {})}
         # volumes common to all steps (build-level volume:), unless the step has its
         # own with the same name or device
         def ident(v):
@@ -321,6 +418,56 @@ class Build:
         cfg["volume"] = vols + targets  # sources first: images inside them may be referenced
         return cfg, base
 
+    def system(self, step: dict | None = None) -> dict:
+        """The build's system: (its rom: made absolute), over a step's own."""
+        system = dict(self.config.get("system", {}))
+        if system.get("rom"):
+            system["rom"] = os.path.join(self.base_dir, os.path.expanduser(str(system["rom"])))
+        return {**((step or {}).get("system") or {}), **system}
+
+    def options(self, step: dict | None = None) -> dict:
+        """The build's options (with its includes' defaults), over a step's own."""
+        return {**((step or {}).get("options") or {}), **(self.config.get("options") or {})}
+
+    def machine(self, step: dict | None = None) -> dict:
+        """The machine a step is for, as machine.facts gives it, with the options."""
+        from . import machine
+        from .kickstart import resolve
+
+        return machine.facts(resolve(self.system(step), self.base_dir), self.options(step))
+
+    def unused_options(self) -> list[str]:
+        """The build's own options that no step uses and no included file
+        declares: most likely a typo (glowicon for glowicons)."""
+        from . import machine
+
+        used = machine.used_options(self.config.get("step") or [])
+        return sorted(n for n in (self.config.get("options") or {})
+                      if n not in used and n not in self.included_options)
+
+    _PATH_KEYS = ("url", "host", "iso", "image")
+
+    def _option_paths(self, value, key=None):
+        """A host path one of the build's options gives, as the whole of a url:,
+        host:, iso: or image: (url: "{picasso96}" in an include, with options:
+        picasso96: media/Picasso96.lha), is relative to the build file that set
+        it, not to the include: made absolute here, before the placeholder is
+        filled in. URLs and Amiga paths are left alone."""
+        from .fetch import is_url
+
+        if isinstance(value, dict):
+            return {k: v if k in (STEP_DIR, "system", "options") else
+                    self._option_paths(v, k if k in self._PATH_KEYS else None) for k, v in value.items()}
+        if isinstance(value, list):
+            return [self._option_paths(v, key) for v in value]
+        if key and isinstance(value, str):
+            m = re.fullmatch(r"\{([a-z][a-z0-9_-]*)\}", value.strip())
+            if m and isinstance(self.build_options.get(m.group(1)), str):
+                path = os.path.expanduser(self.build_options[m.group(1)])
+                if path and not is_url(path) and not (":" in path and not os.path.isabs(path)):
+                    return os.path.join(self.base_dir, path)
+        return value
+
     def _absolute(self, vol: dict) -> dict:
         """A build-level volume with host paths made absolute, so they mean the same
         in steps loaded from job files in other directories. Amiga paths (an image
@@ -333,8 +480,8 @@ class Build:
             if not value or (key == "url" and is_url(str(value))):
                 continue
             path = os.path.expanduser(str(value))
-            if key == "image" and ":" in path and not os.path.isabs(path):
-                continue
+            if key in ("image", "url") and ":" in path and not os.path.isabs(path):
+                continue  # on another volume
             vol[key] = os.path.join(self.base_dir, path)
         return vol
 
@@ -342,7 +489,7 @@ class Build:
         """A base: step copies a read-only source disk into the target (base.py)."""
         from .base import BaseCopier, BaseError
 
-        extra = set(step) - {"name", "base", STEP_DIR}
+        extra = set(step) - {"name", "base", STEP_DIR, STEP_WHEN}
         if extra:
             return StepResult(name, "error", f"a base step has only name: and base: (not {', '.join(sorted(extra))})")
         try:
@@ -365,17 +512,55 @@ class Build:
                 os.sync()
                 log(f"{disk.description}: finished; eject it with: {disk.eject}")
 
+    @staticmethod
+    def step_name(step: dict, i: int) -> str:
+        url_name = ""
+        for key in ("url", "host"):
+            pkg = step.get(key)
+            first = pkg if isinstance(pkg, (str, dict)) else (pkg or [""])[0]
+            first = first.get(key, "") if isinstance(first, dict) else first
+            url_name = url_name or os.path.basename(str(first).split("?")[0].rstrip("/"))
+        return str(step.get("name") or step.get("job") or url_name
+                   or ("base" if "base" in step else "fail" if "fail" in step else f"step {i}"))
+
     def _run_steps(self, log) -> list[StepResult]:
+        from . import machine
+        from .config import ConfigError
+
         results = []
+        carried: dict = {}  # assigns earlier steps made on the target (Job.carried_assigns)
+        total = len(self.config.get("step", []))
+        for name in self.unused_options():
+            log(f"warning: options: {name} is not used by any step (a typo?)")
         for i, step in enumerate(self.config.get("step", []), 1):
-            url_name = ""
-            for key in ("url", "host"):
-                pkg = step.get(key)
-                first = pkg if isinstance(pkg, (str, dict)) else (pkg or [""])[0]
-                first = first.get(key, "") if isinstance(first, dict) else first
-                url_name = url_name or os.path.basename(str(first).split("?")[0].rstrip("/"))
-            name = step.get("name") or step.get("job") or url_name or ("base" if "base" in step else f"step {i}")
-            log(f"[{i}/{len(self.config.get('step', []))}] {name} ...")
+            # the machine decides: when: (the step's and its includes'), {cpu} and
+            # CPU choices in the step
+            try:
+                m = self.machine(step)
+                whens = list(step.get(STEP_WHEN, [])) + ([step["when"]] if "when" in step else [])
+                if not all(machine.check(w, m, f"step {i}: when") for w in whens):
+                    name = machine.substitute(self.step_name(step, i), m)
+                    log(f"[{i}/{total}] {name}: skipped (not for this machine)")
+                    results.append(StepResult(name, "skipped", "when: does not hold for this machine"))
+                    continue
+                step = self._option_paths({k: v for k, v in step.items() if k not in ("when", STEP_WHEN)})
+                step = machine.apply(step, m, f"step {i}", skip=("system", "options", STEP_DIR))
+            except (ConfigError, ValueError) as e:  # a bad ROM or a CPU choice with nothing for this CPU
+                name = self.step_name(step, i)
+                log(f"[{i}/{total}] {name} ...\n    error: {e}")
+                results.append(StepResult(name, "error", str(e)))
+                log(f"build stopped at step {i} ({name})")
+                break
+            name = self.step_name(step, i)
+            log(f"[{i}/{total}] {name} ...")
+            if "fail" in step:  # an include's check: when: says when this build can't go on
+                extra = set(step) - {"name", "fail", STEP_DIR}
+                msg = (f"a fail: step has only name:, fail: and when: (not {', '.join(sorted(extra))})" if extra
+                       else str(step["fail"]))
+                log(f"    error: {msg}")
+                results.append(StepResult(name, "error", msg))
+                log(f"build stopped at step {i} ({name})")
+                break
             if "base" in step:
                 results.append(self._base(step, name, log))
                 if results[-1].status != "ok":
@@ -383,6 +568,8 @@ class Build:
                     break
                 continue
             cfg, base = self._step_config(step)
+            if carried:
+                cfg["_carried_assigns"] = copy.deepcopy(carried)
             job = Job(cfg, base)
             try:
                 it, res = job.run()
@@ -393,10 +580,11 @@ class Build:
                 log(f"build stopped at step {i} ({name})")
                 break
             results.append(StepResult(name, res.status, res.message, it.events, it.questions))
+            carried = getattr(job, "carried_assigns", carried)
             for text in job.warnings:
                 log(f"    warning: {text}")
             log(f"    {res.status}" + (f": {res.message.splitlines()[0]}" if res.message else ""))
-            if res.status not in ("ok", "exit"):
+            if res.status not in OK_STATUSES:
                 log(f"build stopped at step {i} ({name})")
                 break
         return results

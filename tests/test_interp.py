@@ -141,9 +141,16 @@ def test_select_evaluates_only_selected():
     assert ev("(select 9 1 2)") == 0
 
 
-def test_until_is_post_tested():
-    assert ev("(set n 5) (until 1 (set n (+ n 1))) n") == 6
+def test_until_is_tested_first():
+    """As in Installer 43.3 and InstallerLG (cases from its test/test.until)."""
+    assert ev("(set n 5) (until 1 (set n (+ n 1))) n") == 5  # the body never runs
     assert ev("(set n 0) (until (= n 3) (set n (+ n 1))) n") == 3
+    assert ev("(procedure dec (set i (+ i 1))) (set i 0) (until (> (dec) 4)) i") == 5
+    assert ev("(set a 1) (until (> a 1) (set a (+ a 1)) (set a (+ a 1))) a") == 3
+    assert ev("(set a 1) (set b 100) (until (> a b) ((set a (+ a 1)) (set b (- b 1)))) b") == 50
+    assert ev("(set n 0) (until ((set n (+ n 1)) (= n 3))) n") == 3
+    # AmiNetXDuo's search for the first card: bit 0 is found at index 0
+    assert ev("(set m 1) (set p 0) (until (> (bitand m (shiftleft 1 p)) 0) (set p (+ p 1))) p") == 0
 
 
 def test_procedures():

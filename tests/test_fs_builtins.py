@@ -106,6 +106,25 @@ def test_delete_rename_foreach():
     assert vfs.exists("Work:Printer") == 1 and vfs.exists("Work:Prefs/Serial") == 0
 
 
+def test_delete_infos_takes_the_icon():
+    vfs = make_env()
+    work = vfs.resolve("Work:", "").backend
+    work.write(["Altais"], b"mon")
+    work.write(["Altais.info"], b"icon")
+    work.write(["Keep"], b"x")
+    work.write(["Keep.info"], b"icon")
+    work.write(["Lone.info"], b"icon")
+    it, res, _ = run("""
+        (delete "Work:Altais" (infos))
+        (delete "Work:Keep")
+        (set r (delete "Work:Lone" (infos)))
+    """, vfs)
+    assert res.status == "ok", res.message
+    assert vfs.exists("Work:Altais") == 0 and vfs.exists("Work:Altais.info") == 0
+    assert vfs.exists("Work:Keep") == 0 and vfs.exists("Work:Keep.info") == 1
+    assert it.vars["r"] == 1 and vfs.exists("Work:Lone.info") == 0  # an icon left on its own
+
+
 def test_protect():
     assert apply_protect_string(0, "+s") == 0x40
     assert apply_protect_string(0, "-d") == 0x01
@@ -306,6 +325,13 @@ def test_makedir_infos_creates_drawer_icon():
     hdr = parse_icon_header(vfs.read("Work:Storage.info"))
     assert hdr["magic"] == 0xE310 and hdr["type"] == WB_DRAWER and hdr["width"] == 32
     assert len(build_drawer_icon()) == 78 + 56 + 20 + 2 * 16 * 4 + 6
+
+
+def test_makedir_infos_of_a_volume_makes_no_icon():
+    """(makedir "Work:" (infos)): a volume's icon is Disk.info, not Work:.info."""
+    it, res, vfs = run('(makedir "Work:" (infos))\n(makedir "Work:Net/" (infos))')
+    assert res.status == "ok", res.message
+    assert vfs.exists("Work:.info") == 0 and vfs.exists("Work:Net.info") == 1
 
 
 @pytest.mark.parametrize("line,cmd,args,out", [

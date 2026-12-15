@@ -1,4 +1,6 @@
 """Download LHA and zip archives and extract them, and find an archive's installer.
+A single Amiga program (a hunk file, such as a GitHub release's bare executable)
+is taken too: it becomes the only file of the volume, under its own name.
 
 A job or build volume ``{url: https://…/Package.lha}`` is downloaded (cached in
 ``~/.cache/buildhdf/downloads``), extracted into a temporary directory with Lhasa
@@ -28,6 +30,7 @@ instead if it is installed; otherwise it is an error.
 from __future__ import annotations
 
 import hashlib
+import io
 import os
 import re
 import shutil
@@ -60,8 +63,14 @@ def is_zip(data: bytes) -> bool:
     return data[:4] == b"PK\x03\x04"
 
 
+def is_program(data: bytes) -> bool:
+    """An Amiga program: a hunk file (HUNK_HEADER)."""
+    return data[:4] == b"\0\0\x03\xf3"
+
+
 def is_archive(data: bytes) -> bool:
-    return is_lha(data) or is_zip(data)
+    """What url: takes: an LHA or zip archive, or a single Amiga program."""
+    return is_lha(data) or is_zip(data) or is_program(data)
 
 
 def download(url: str, use_cache: bool = True, sha256: str | None = None, timeout: int = 120, log=None) -> str:
@@ -90,7 +99,7 @@ def download(url: str, use_cache: bool = True, sha256: str | None = None, timeou
             raise FetchError(f"cannot download {url}: {last}")
         if not is_archive(data):
             hint = " (the server sent a web page, perhaps an error: try a mirror)" if data[:15].lower().lstrip().startswith((b"<!doctype", b"<html")) else ""
-            raise FetchError(f"{url} is not an LHA or zip archive{hint}")
+            raise FetchError(f"{url} is not an LHA or zip archive, or an Amiga program{hint}")
         os.makedirs(cache_dir(), exist_ok=True)
         tmp = target + ".part"
         with open(tmp, "wb") as f:
@@ -117,7 +126,7 @@ def archive(url: str, base_dir: str = ".", use_cache: bool = True, sha256: str |
     except OSError as e:
         raise FetchError(f"{url}: {e.strerror}") from None
     if not is_archive(data):
-        raise FetchError(f"{url} is not an LHA or zip archive")
+        raise FetchError(f"{url} is not an LHA or zip archive, or an Amiga program")
     if sha256 and hashlib.sha256(data).hexdigest().lower() != sha256.lower():
         raise FetchError(f"{url}: SHA-256 mismatch")
     return path
@@ -141,6 +150,16 @@ def lha_entries(data: bytes) -> list[tuple[str, bool]]:
     """(name, is_dir) for every header, by walking the archive (levels 0, 1, 2).
     Names may be "" in a broken header. Level 1 and 2 headers keep the drawer
     in an extended header (Amiga LhA writes level 1: Update3.2.2.lha)."""
+    return _lha_walk(data)[0]
+
+
+def lha_length(data: bytes) -> int:
+    """Where the archive ends: after its end marker, or after the last entry.
+    Bytes after it are not the archive's (Picasso96-3.6.2.lha ends in "1185\n")."""
+    return _lha_walk(data)[1]
+
+
+def _lha_walk(data: bytes) -> tuple[list[tuple[str, bool]], int]:
     out = []
     pos = 0
     n = len(data)
@@ -174,7 +193,9 @@ def lha_entries(data: bytes) -> list[tuple[str, bool]]:
         if next_pos <= pos:
             break
         pos = next_pos
-    return out
+    if pos < n and data[pos] == 0:
+        pos += 1  # the end marker
+    return out, min(pos, n)
 
 
 # ------------------------------------------------------------ extraction
@@ -256,7 +277,10 @@ def _count_files(root: str) -> int:
 def _extract_lhafile(archive: str, dest: str, log=None) -> int:
     import lhafile  # optional
 
-    arc = lhafile.Lhafile(archive)
+    data = open(archive, "rb").read()
+    end = lha_length(data)
+    # lhafile reads bytes after the end marker as a broken header
+    arc = lhafile.Lhafile(io.BytesIO(data[:end]) if end < len(data) else archive)
     n = 0
     for i, info in enumerate(arc.infolist()):
         name = info.filename.replace("\\", "/")
@@ -283,10 +307,18 @@ def display_name(archive: str) -> str:
 
 
 def extract(archive: str, dest: str, log=None) -> str:
-    """Extract an LHA or zip archive into ``dest`` and return it."""
+    """Extract an LHA or zip archive into ``dest`` and return it. A single program
+    is copied there under its own name, executable."""
     with open(archive, "rb") as f:
-        if is_zip(f.read(4)):
-            return extract_zip(archive, dest)
+        head = f.read(4)
+    if is_zip(head):
+        return extract_zip(archive, dest)
+    if is_program(head):
+        os.makedirs(dest, exist_ok=True)
+        target = os.path.join(dest, display_name(archive))
+        shutil.copyfile(archive, target)
+        os.chmod(target, 0o755)
+        return dest
     return extract_lha(archive, dest, log)
 
 

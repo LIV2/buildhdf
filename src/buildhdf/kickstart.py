@@ -8,9 +8,12 @@ and the 3.2 ROM (Kickstart 47.96) has exec 47.7 and strap 45.1.
 * ``system: rom: kick.rom`` reads them from a ROM image (and the Kickstart
   version, when ``kickstart:`` isn't given);
 * ``system: kickstart:`` alone gives them for the Kickstarts in :data:`KNOWN`;
-* otherwise every module reports the Kickstart version, as before.
+* otherwise every ROM module (:data:`ROM_MODULES`) reports the Kickstart version.
 
-``system: resident:`` entries win over both.
+``system: resident:`` entries win over both. Anything else isn't in memory: the
+libraries scripts ask about to tell AmigaOS 4, MorphOS and AROS apart
+(``newlib.library``, ``MorphOS``, ``aros.library``) report 0, except the CPU's
+own 68040.library or 68060.library, which SetPatch loads at boot.
 """
 
 from __future__ import annotations
@@ -25,6 +28,36 @@ KNOWN = {
     "47.96": {"exec.library": "47.7", "strap": "45.1", "dos.library": "47.23", "intuition.library": "47.51"},
     "47.111": {"exec.library": "47.10", "strap": "47.2", "dos.library": "47.30", "intuition.library": "47.52"},
 }
+
+
+# every module name in the Kickstart 1.3, 2.05 and 3.2.3 ROMs
+ROM_MODULES = frozenset(m.lower() for m in (
+    "alert.hook", "audio.device", "battclock.resource", "battmem.resource", "bootmenu",
+    "card.resource", "carddisk.device", "cia.resource", "con-handler", "console.device",
+    "diag init", "disk.resource", "dos.library", "exec.library", "expansion.library",
+    "filesystem", "FileSystem.resource", "gadtools.library", "gameport.device",
+    "graphics.library", "icon.library", "input.device", "intuition.library",
+    "keyboard.device", "keymap.library", "keymap.resource", "layers.library",
+    "mathffp.library", "mathieeesingbas.library", "misc.resource", "potgo.resource",
+    "ram-handler", "ramdrive.device", "ramlib", "ramlib.library", "romboot",
+    "romboot.library", "scsi.device", "shell", "strap", "syscheck", "syslog",
+    "system-startup", "timer.device", "trackdisk.device", "utility.library",
+    "workbench.library", "workbench.task"))
+
+
+def resident_version(system: dict, name: str) -> str | None:
+    """The version of NAME in the machine's memory, as (getversion NAME (resident))
+    and Version NAME RES see it: "47.7", or None when it isn't there."""
+    table = {str(k).lower(): str(v) for k, v in (system.get("resident") or {}).items()}
+    key = str(name).lower()
+    if key in table:
+        return table[key]
+    from .machine import cpu_name
+
+    cpu = cpu_name(system.get("cpu", "68020"))
+    if key in ROM_MODULES or (cpu in ("68040", "68060") and key == f"{cpu}.library"):
+        return str(system.get("kickstart", "40.68"))
+    return None
 
 
 class RomError(ValueError):

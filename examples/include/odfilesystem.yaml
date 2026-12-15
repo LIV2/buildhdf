@@ -1,0 +1,96 @@
+# ODFileSystem 1.0.0-rc1 (https://github.com/reinauer/ODFileSystem), a read-only
+# filesystem for CDs, DVDs and Blu-rays: ISO 9660 with Rock Ridge and Joliet, UDF,
+# HFS and HFS+, multisession discs, and audio tracks as WAV or AIFF files. From its
+# GitHub release:
+#   step:
+#     - include: include/odfilesystem.yaml
+#
+# The handler goes to L:ODFileSystem (the 68020 build on a 68020 or later), and a
+# DOSDriver DEVS:DOSDrivers/CD0 mounts it at boot, with the icon of the OS's own CD0
+# DOSDriver (SYS:Storage/DOSDrivers, else PC0's). A CD0 there already, such as the
+# one for L:CDFileSystem, is replaced. The drive is the build's, in the options of
+# include/cd.yaml:
+#   options:
+#     cd-device: uaescsi.device      # WinUAE's CD drive
+#     cd-unit: 0
+# Device and unit are in the DOSDriver (not in its icon's tool types, as the OS's
+# CD0 has them). With another odfs-name (OD0) the drive gets that name; then
+# don't mount another CD filesystem on the same drive (move the CD0 DOSDriver away).
+# Mount options (the DOSDriver's Control) go in odfs-control, e.g. "LOWERCASE UDF".
+#
+# PhotoCD-DT 47.1 (https://github.com/reinauer/PhotoCD-DT), a DataType for the
+# pictures of Kodak Photo CDs (.PCD), comes with it, through its own installer:
+# photocd.datatype, its descriptor, and the PhotoCD editor in SYS:Prefs/DataTypes.
+# It needs picture.datatype V44, so by default only on AmigaOS 3.2 or later.
+#
+# The release archive's name has no version in it, but its URL does, so a newer
+# release means changing the URL below.
+
+options:
+  odfs-name: CD0                   # the drive's name: CD0, OD0, CD1 ...
+  odfs-control: ""                 # "", or mount options: LOWERCASE, NOROCKRIDGE, NOJOLIET, UDF,
+                                   # HFSFIRST, AIFF, FILEBUFFERS=n, METACACHE=n ("LOWERCASE UDF")
+  odfs-cdda-icon: true             # true: ENVARC:Sys/def_cdda.info, the disk icon of audio CDs; false
+  odfs-photocd: auto               # auto (on Kickstart 47, AmigaOS 3.2, and later), true or false:
+                                   # PhotoCD-DT, for Photo CD pictures (needs picture.datatype V44)
+
+step:
+  - include: cd.yaml               # cd-device and cd-unit: the drive
+
+  - name: "Check: ODFileSystem needs Kickstart 2.04"
+    when: {kickstart: "<37"}
+    fail: "ODFileSystem needs Kickstart 2.04 (V37) or later; the build is for {kickstart}"
+
+  - name: ODFileSystem 1.0.0-rc1
+    url: https://github.com/reinauer/ODFileSystem/releases/download/v1.0.0-rc1/ODFileSystem.lha
+    actions:
+      - {copy: {68020: ODFileSystem020, default: ODFileSystem}, to: "L:", newname: ODFileSystem}
+      - {copy: Env-Archive/Sys/def_cdda.info, to: "ENVARC:Sys", icons: false,
+         when: {odfs-cdda-icon: true}}
+
+      # the project's own DOSDriver (platform/amiga/dosdrivers/CD0), for L:
+      - textfile: "DEVS:DOSDrivers/{odfs-name}"
+        text: |
+          /* ODFileSystem: CDs, DVDs and Blu-rays (written by buildhdf) */
+          FileSystem      = L:ODFileSystem
+          Device          = {cd-device}
+          Flags           = 0
+          Surfaces        = 1
+          SectorsPerTrack = 1
+          SectorSize      = 2048
+          Mask            = 0x7ffffffe
+          MaxTransfer     = 0x100000
+          Reserved        = 0
+          Interleave      = 0
+          LowCyl          = 0
+          HighCyl         = 0
+          Buffers         = 5
+          BufMemType      = 0
+          StackSize       = 16384
+          Priority        = 10
+          GlobVec         = -1
+          DosType         = 0x43443031
+          /* ROM CD filesystems (the A4091's) register 'CD01' too: load this one */
+          ForceLoad       = 1
+          Activate        = 1
+      - {insert: "Unit            = {cd-unit}", into: "DEVS:DOSDrivers/{odfs-name}", after: "^Device",
+         when: {not: {cd-unit: auto}}}
+      # auto: the IDE slave on the machines with IDE, else SCSI ID 2
+      - {insert: "Unit            = 1", into: "DEVS:DOSDrivers/{odfs-name}", after: "^Device",
+         when: {cd-unit: auto, model: [A600, A1200, A4000]}}
+      - {insert: "Unit            = 2", into: "DEVS:DOSDrivers/{odfs-name}", after: "^Device",
+         when: {cd-unit: auto, not: {model: [A600, A1200, A4000]}}}
+      - {insert: 'Control         = "{odfs-control}"', into: "DEVS:DOSDrivers/{odfs-name}",
+         when: {not: {odfs-control: ""}}}
+
+      # its icon: the OS's CD0 (3.1.4 and later), else PC0 (3.1). Without the DEVICE
+      # and UNIT tool types, which Mount would take over the file's
+      - {run: 'Copy SYS:Storage/DOSDrivers/PC0.info "DEVS:DOSDrivers/{odfs-name}.info"', failat: 21}
+      - {run: 'Copy SYS:Storage/DOSDrivers/CD0.info "DEVS:DOSDrivers/{odfs-name}.info"', failat: 21}
+      - tooltype: "DEVS:DOSDrivers/{odfs-name}"
+        set: {ACTIVATE: "1", DEVICE: null, UNIT: null}
+
+  - name: PhotoCD-DT 47.1
+    when: {any: [{odfs-photocd: true}, {odfs-photocd: auto, kickstart: ">=47"}]}
+    url: {url: "https://github.com/reinauer/PhotoCD-DT/releases/download/v47.1/PhotoCD-DT-v47.1.lha",
+          icon: PhotoCD-DT-v47.1/Install.info}
