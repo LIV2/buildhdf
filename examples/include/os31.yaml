@@ -51,7 +51,13 @@ step:
       install: []                   # e.g. [gb, d]
       active: usa                   # e.g. gb, written to input.prefs
       sources: ["Storage3.1:Keymaps", "Workbench3.1:Devs/Keymaps"]
-
+  # Copy SetPatch from the Install disk
+  # Installer copies SetPatch from the Workbench disk
+  # Cloanto disk images have a packed SetPatch on the Workbench disk that the MMULibs installer doesn't recognize
+  - name: SetPatch
+    volume:
+      - {image: ../../media/adf/amiga-os-310-install.adf, device: DF0}
+    actions: [{copy: "DF0:C/SetPatch", to: "SYS:C"}]
   # the latest MMULib from Aminet; options: mmulib: false leaves it out
   - include: mmulib.yaml
     when: {mmulib: true}
