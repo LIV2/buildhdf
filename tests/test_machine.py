@@ -35,6 +35,13 @@ def test_facts_defaults_and_cpu_spellings():
     ({"fpu": True}, {}, False),
     ({"fpu": False}, {"fpu": "NOFPU"}, True),
     ({"fpu": "fpu40"}, {"fpu": "FPU40"}, True),                   # text ignores case
+    ({"mmu": True}, {"cpu": "68030"}, True),                      # mmu: the CPU's, by default
+    ({"mmu": True}, {"cpu": "68EC030"}, False),
+    ({"mmu": True}, {"cpu": "68LC040"}, True),
+    ({"mmu": False}, {}, True),                                   # a 68020
+    ({"mmu": False}, {"cpu": "68080"}, True),
+    ({"mmu": False}, {"cpu": "68060", "mmu": False}, True),       # or the build's
+    ({"mmu": True}, {"cpu": "68020", "mmu": True}, True),         # a 68851
     ({"model": "a1200"}, {"model": "A1200"}, True),
     ({"model": [A := "A3000", "A4000"]}, {"model": "A1200"}, False),
     ({"kickstart": ">=47"}, {"kickstart": "47.96"}, True),

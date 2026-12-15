@@ -219,6 +219,7 @@ step:
 |---|---|
 | `cpu` | In CPU order: 68000 < 68010 < 68020 < 68030 < 68040 < 68060 < 68080. `68040`, `"040"` and `68LC040` are all the 68040. |
 | `fpu` | `true` (has one) or `false` (`NOFPU`), or as text: `FPU40`, `68882`. |
+| `mmu` | `true` (has one) or `false`. |
 | `kickstart` | As versions: `">=47"` holds for 47.96 and 47.111; `"47"` matches every 47.x. With `rom:`, the ROM's version. |
 | `model`, `chiprev`, `os` | As text, ignoring case. |
 | `vblank`, `total-mem`, `graphics-mem` | As numbers. |
@@ -229,7 +230,7 @@ A value is exact (`cpu: 68040`), a comparison (`">=68040"`, `"<68020"`, `"!=6806
 `>`, `<=` and `=` too, for CPUs, versions and numbers), or a list of values, any
 of which may match (`cpu: [68040, 68060]`). A key the system doesn't set has the
 default the script sees (see [`system`](#system)): `cpu` 68020, `fpu` `NOFPU`,
-`model` A1200, `kickstart` 40.68.
+`model` A1200, `kickstart` 40.68; `mmu` is the CPU's (see [`system`](#system)).
 
 **Placeholders** in any text of a step or job: `{cpu}` (`68060`), `{cpu-short}`
 (`060`), `{fpu}`, `{model}`, `{kickstart}`, `{chiprev}` and `{vblank}` become the
@@ -760,6 +761,7 @@ of a `url:` archive, or `icon` given without `script`.
 | `model` | `A1200` | `C:AmigaModel`. Printed as the real one does: `A4000` is `A4000D`, `A2000` is `A2000B`. |
 | `cpu` | `68020` | `(database "cpu")`, `C:CPU CPUTYPE`, `TestCPU`; also the CPU vamos emulates. |
 | `fpu` | `NOFPU` | `(database "fpu")`, e.g. `68882`, `FPU40`. |
+| `mmu` | the CPU's | `true` or `false`: whether the CPU has an MMU, for `when: {mmu: false}`. A 68030, 68040 or 68060 has one, unless `cpu` names an EC part (`68EC030`); a 68020 (without a 68851), a 68080 and older CPUs have none. |
 | `vblank` | `50` | `(database "vblank")`: 50 PAL, 60 NTSC. |
 | `chiprev` | `AGA` | `(database "chiprev")`. |
 | `total-mem`, `graphics-mem` | 9437184, 1048576 | `(database …)`. |

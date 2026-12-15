@@ -8,13 +8,16 @@ every key in it must hold::
     when: {cpu: ">=68040"}                 # a comparison: >= > <= < = !=
     when: {cpu: [68040, 68060]}            # a list: any of them
     when: {fpu: true}                      # fpu: true/false = has one / has none
+    when: {mmu: false}                     # mmu: the same, for the MMU
     when: {model: A1200, kickstart: ">=47"}
     when: {not: {model: A4000}}            # not: the mapping does not hold
     when: {any: [{cpu: 68060}, {model: A4000}]}   # any: one of them holds
 
-Keys are system: entries: ``cpu``, ``fpu``, ``model``, ``kickstart``, ``vblank``,
-``chiprev``, ``os``, ``total-mem``, ``graphics-mem``, with the same defaults as the
-script sees. CPUs compare in their order (68000 < 68010 < … < 68060 < 68080),
+Keys are system: entries: ``cpu``, ``fpu``, ``mmu``, ``model``, ``kickstart``,
+``vblank``, ``chiprev``, ``os``, ``total-mem``, ``graphics-mem``, with the same
+defaults as the script sees. ``mmu`` (true/false) defaults to the CPU's: a 68030,
+68040 or 68060 has one, unless the cpu is an EC part (``68EC030``); a 68020 (without
+a 68851), 68080 or older has none. CPUs compare in their order (68000 < 68010 < … < 68060 < 68080),
 Kickstarts as versions (``">=47"`` holds for 47.96), memory and vblank as numbers;
 everything else is compared as text, ignoring case.
 
@@ -57,8 +60,9 @@ DEFAULTS = {
 NUMERIC = ("vblank", "total-mem", "graphics-mem")
 PLACEHOLDERS = ("cpu", "cpu-short", "fpu", "model", "kickstart", "chiprev", "vblank")
 NO_FPU = ("", "nofpu", "none", "no", "0", "false")
+MMU_CPUS = ("68030", "68040", "68060")
 
-RESERVED = set(DEFAULTS) | set(PLACEHOLDERS) | {"not", "any", "resident", "rom", "boards", "devices", "ports"}
+RESERVED = set(DEFAULTS) | set(PLACEHOLDERS) | {"mmu", "not", "any", "resident", "rom", "boards", "devices", "ports"}
 _NAME = re.compile(r"^[a-z][a-z0-9_-]*$")
 _PLACEHOLDER = re.compile(r"\{([a-z][a-z0-9_-]*)\}")
 _OP = re.compile(r"^\s*(>=|<=|!=|==|=|>|<)?\s*(.*?)\s*$")
@@ -108,7 +112,12 @@ def facts(system: dict | None, options: dict | None = None) -> dict:
     system = system or {}
     out = {k: str(system.get(k, v)) for k, v in DEFAULTS.items()}
     out["_options"] = check_options(options)
+    raw_cpu = out["cpu"]
     out["cpu"] = cpu_name(out["cpu"]) or out["cpu"]  # an unknown one is an error only when compared
+    if "mmu" in system:
+        out["mmu"] = _text(system["mmu"])
+    else:
+        out["mmu"] = _text(out["cpu"] in MMU_CPUS and "EC" not in raw_cpu.upper())
     out["cpu-short"] = out["cpu"][2:] if out["cpu"] in CPUS else out["cpu"]
     return out
 
@@ -132,6 +141,10 @@ def _compare(key: str, have: str, want, where: str) -> bool:
             raise ConfigError(f"{where}: {key}: an empty list matches nothing")
         return any(_compare(key, have, w, where) for w in want)
     if key == "fpu" and isinstance(want, bool):
+        return (have.strip().lower() not in NO_FPU) == want
+    if key == "mmu":
+        if not isinstance(want, bool):
+            raise ConfigError(f"{where}: mmu: expected true or false (not {want!r})")
         return (have.strip().lower() not in NO_FPU) == want
     if isinstance(want, (dict, bool)) or want is None:
         raise ConfigError(f"{where}: {key}: expected a value, a comparison like \">=68040\" or a list "
@@ -197,12 +210,12 @@ def check(when, machine: dict, where: str = "when") -> bool:
             if not isinstance(want, list) or not want:
                 raise ConfigError(f"{where}: any: expected a list of mappings")
             ok &= any([check(w, machine, f"{where}: any") for w in want])
-        elif key in DEFAULTS:
+        elif key in DEFAULTS or key == "mmu":
             ok &= _compare(key, machine[key], want, where)
         elif key in machine.get("_options", {}):
             ok &= _compare_option(key, machine["_options"][key], want, where)
         else:
-            known = list(DEFAULTS) + ["not", "any"] + [f"{o} (option)" for o in machine.get("_options", {})]
+            known = list(DEFAULTS) + ["mmu", "not", "any"] + [f"{o} (option)" for o in machine.get("_options", {})]
             raise ConfigError(f"{where}: unknown key {key!r}: not a system: key or an option "
                               f"(one of {', '.join(known)})")
     return bool(ok)
