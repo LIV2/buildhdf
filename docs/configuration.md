@@ -327,9 +327,11 @@ and write PFS3 through amitools; FFS and OFS (`DOS0`–`DOS7`) work as before.
 
 A volume can be an LHA or zip archive's URL: `{url: http://aminet.net/util/libs/MMULib.lha}`,
 or an archive on your computer: `{url: ../media/AmigaOS-3.2.3.lha}` (relative to the
-file that names it; not copied to the cache).
+file that names it; not copied to the cache). A single Amiga program (a hunk file,
+such as the bare executable some GitHub releases have) works too: the volume then
+holds just it, under its name (`…/release_1.1/sdmac` gives `sdmac:sdmac`).
 buildhdf downloads it (once, cached in `~/.cache/buildhdf/downloads`), checks that
-it really is an LHA or zip archive (not an error page), extracts it into a temporary
+it really is an LHA or zip archive or a program (not an error page), extracts it into a temporary
 directory, and mounts it read-only under the archive's name (`Package.zip` becomes
 `Package:`). Optional: `sha256:`,
 `cache: false`, `name:`.
@@ -796,7 +798,7 @@ Each entry is one of:
 | `image` | An `.adf`/`.hdf`, or an Amiga path to one on a volume listed earlier (`"AmigaOS3.2CD:ADF/Install3.2.adf"`, copied to a temporary file). `part: DH0` picks an RDB partition. OFS, FFS and PFS3. |
 | `iso` | An ISO 9660 CD image (read-only). Rock Ridge names are used when the CD has them, and the Amiga protection bits and comments some CDs carry (the AmigaOS 3.9 CD). |
 | `host` | A host directory, or a single file (a volume holding just it). `package: true` makes it the job's package, as the `host:` shorthand does; then `icon` names its installer icon. |
-| `url` | An LHA or zip archive to download and extract (read-only), or a local `.lha` or `.zip` file, or an Amiga path to an archive on a volume listed before it (`RoadshowProduct:Roadshow-1.15.lha`, inside the archive a product comes in). Options: `sha256`, `cache: false`, `icon` (the installer icon's path inside the archive). |
+| `url` | An LHA or zip archive to download and extract (read-only), or a single Amiga program (the volume's only file), or a local `.lha` or `.zip` file, or an Amiga path to an archive on a volume listed before it (`RoadshowProduct:Roadshow-1.15.lha`, inside the archive a product comes in). Options: `sha256`, `cache: false`, `icon` (the installer icon's path inside the archive). |
 
 Options for all of them: `name` (the volume name; default: the volume label, or the
 archive's name), `device` (e.g. `DH0`), and `write: true` to allow changes (default:

@@ -284,6 +284,24 @@ def test_zip_download_and_volume(server, tmp_path):
             vfs.close()
 
 
+def test_a_single_program_is_a_volume(server, tmp_path):
+    """url: a bare Amiga program (a GitHub release's executable): the volume holds
+    just it, under its own name; any other file is still refused."""
+    from buildhdf.amigafs import build_vfs
+
+    www, base = server
+    program = b"\0\0\x03\xf3" + bytes(28)  # HUNK_HEADER
+    (www / "sdmac").write_bytes(program)
+    (www / "notes").write_bytes(b"not a program")
+    for url in (f"{base}/sdmac", "www/sdmac"):  # downloaded, and a local file
+        vfs = build_vfs({"volume": [{"url": url}]}, str(tmp_path))
+        try:
+            assert vfs.read("sdmac:sdmac") == program
+        finally:
+            vfs.close()
+    with pytest.raises(fetch.FetchError, match="or an Amiga program"):
+        fetch.download(f"{base}/notes")
+
 def test_find_installer(tmp_path):
     if not (DOWNLOADS / "picasso96").exists() or not (DOWNLOADS / "MMULib").exists():
         pytest.skip("extracted packages not in downloads/")
