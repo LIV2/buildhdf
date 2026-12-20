@@ -216,8 +216,11 @@ def test_unknown_function():
     assert res.status == "error" and res.code == 3 and "frobnicate" in res.message
 
 
-def test_pending_statement_message():
-    _, res = run_script('(rexx "script.rexx")')
+def test_pending_statement_message(monkeypatch):
+    from buildhdf import interp
+
+    monkeypatch.setattr(interp, "PENDING", {"frobnicate"})
+    _, res = run_script("(frobnicate 1)")
     assert res.status == "error" and "not implemented yet" in res.message
 
 

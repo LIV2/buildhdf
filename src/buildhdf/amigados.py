@@ -868,7 +868,7 @@ DEFAULT_COMMAND_RULES = [
 ]
 
 
-def _command_rule(it, line: str, cl: CommandLine):
+def command_rule(it, line: str, cl: CommandLine):
     """Job file rules, command:: match = regex on the command line
     (case-insensitive). Without run = true the command is not run: rc = return
     code, output = text (written to the redirection or TO file). env = {NAME =
@@ -891,7 +891,7 @@ def run_command_line(it, line: str) -> int:
     cl = parse_command_line(line)
     if cl is None:
         return RETURN_OK
-    rule = _command_rule(it, line, cl)
+    rule = command_rule(it, line, cl)
     if rule is not None and not rule.get("run", False):
         rc, text = int(rule.get("rc", 0)), str(rule.get("output", ""))
         it.emit("command-override", f"{line} -> {rc}")
