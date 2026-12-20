@@ -211,3 +211,11 @@ def test_the_manifest_lists_steps_from_the_cache(tmp_path):
     assert "[1/3] one: ok (from the step cache)\n  + DH0:one\n" in text
     assert "[2/3] two: ok (from the step cache)\n  + DH0:two\n" in text
     assert "[3/3] three: ok\n  + DH0:three\n" in text  # restored as after step two
+
+
+def test_the_cache_command(capsys):
+    from buildhdf.cli import main
+
+    assert main(["cache"]) == 0
+    assert "step cache:" in capsys.readouterr().out
+    assert main(["cache", "clean"]) == 0
