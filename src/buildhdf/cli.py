@@ -181,6 +181,75 @@ def _cmd_cache(args) -> int:
           f"(limit {os.environ.get('BUILDHDF_STEP_CACHE_MAX') or stepcache.DEFAULT_MAX}, BUILDHDF_STEP_CACHE_MAX)")
     for build, chain in cache.builds():
         print(f"  {build}: {len(chain)} steps, {_size(sum(entries.get(k, 0) for k in chain))}")
+
+
+def _cmd_ls(args) -> int:
+    from .image import Image, entry_line, partition_lines, walk
+
+    with Image(args.image) as img:
+        if not args.path:
+            print("\n".join(partition_lines(img)))
+            return 0
+        for n, path in enumerate(args.path):
+            vol, parts, e = img.stat(path)
+            if not e.is_dir:
+                print(entry_line(e, f"{vol.name}:{'/'.join(parts)}", args.long))
+                continue
+            if len(args.path) > 1:
+                print(("\n" if n else "") + f"{vol.name}:{'/'.join(parts)}:")
+            b = img.backend(vol)
+            if args.recursive:
+                for p, sub in walk(b, parts):
+                    print(entry_line(sub, "/".join(p[len(parts):]), args.long))
+            else:
+                for sub in sorted(b.listdir(parts), key=lambda x: x.name.lower()):
+                    print(entry_line(sub, sub.name, args.long))
+    return 0
+
+
+def _cmd_cat(args) -> int:
+    from .image import Image
+
+    with Image(args.image) as img:
+        for path in args.path:
+            vol, parts, _ = img.stat(path)
+            sys.stdout.buffer.write(img.backend(vol).read(parts))
+    sys.stdout.flush()
+    return 0
+
+
+def _cmd_get(args) -> int:
+    from .image import Image, walk
+
+    with Image(args.image) as img:
+        vol, parts, e = img.stat(args.path)
+        b = img.backend(vol)
+        name = parts[-1] if parts else (vol.label or vol.name)
+        dest = args.dest
+        if os.path.isdir(dest):
+            dest = os.path.join(dest, name)
+        if not e.is_dir:
+            with open(dest, "wb") as f:
+                f.write(b.read(parts))
+            os.utime(dest, (e.date, e.date))
+            return 0
+        if not args.recursive:
+            print(f"buildhdf get: {vol.name}:{'/'.join(parts)} is a drawer (use -R to copy it)", file=sys.stderr)
+            return 2
+        os.makedirs(dest, exist_ok=True)
+        drawers = [(dest, e)]
+        for p, sub in walk(b, parts):
+            host = os.path.join(dest, *p[len(parts):])
+            if sub.is_dir:
+                os.makedirs(host, exist_ok=True)
+                drawers.append((host, sub))
+            else:
+                with open(host, "wb") as f:
+                    f.write(b.read(p))
+                os.utime(host, (sub.date, sub.date))
+        for host, sub in reversed(drawers):  # after their contents, which change them
+            if sub.date:
+                os.utime(host, (sub.date, sub.date))
     return 0
 
 
@@ -227,6 +296,25 @@ def main(argv=None) -> int:
     c = sub.add_parser("cache", help="show the step cache's size, or empty it")
     c.add_argument("action", nargs="?", choices=["show", "clean"], default="show")
     c.set_defaults(fn=_cmd_cache)
+
+    ls = sub.add_parser("ls", help="list the partitions of an image, or the files at Amiga paths in it")
+    ls.add_argument("image", help=".hdf, .adf or .iso")
+    ls.add_argument("path", nargs="*", help="DH0:C, Workbench:S/Startup-Sequence, ... (none: the partitions)")
+    ls.add_argument("-l", "--long", action="store_true", help="protection bits, size and date")
+    ls.add_argument("-R", "--recursive", action="store_true", help="drawers' contents too")
+    ls.set_defaults(fn=_cmd_ls)
+
+    c = sub.add_parser("cat", help="print files from an image")
+    c.add_argument("image", help=".hdf, .adf or .iso")
+    c.add_argument("path", nargs="+", help="DH0:S/Startup-Sequence, ...")
+    c.set_defaults(fn=_cmd_cat)
+
+    g = sub.add_parser("get", help="copy a file or drawer out of an image")
+    g.add_argument("image", help=".hdf, .adf or .iso")
+    g.add_argument("path", help="DH0:Prefs/Env-Archive, ...")
+    g.add_argument("dest", nargs="?", default=".", help="host file or folder (default: the current folder)")
+    g.add_argument("-R", "--recursive", action="store_true", help="copy a drawer with everything in it")
+    g.set_defaults(fn=_cmd_get)
 
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING, format="%(message)s")

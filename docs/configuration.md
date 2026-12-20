@@ -39,6 +39,9 @@ buildhdf build BUILD.yaml [--log]              # create a hardfile and run sever
     --from-step N      run the steps from step N on again, even if they are cached
 buildhdf cache [clean]                         # the step cache's size, or empty it
 buildhdf parse SCRIPT                          # syntax check
+buildhdf ls IMAGE [PATH...] [-l] [-R]          # the partitions, or the files at Amiga paths
+buildhdf cat IMAGE PATH...                     # print files
+buildhdf get IMAGE PATH [DEST] [-R]            # copy a file (or with -R a drawer) out
 ```
 
 `questions` reads the script without running it. It evaluates the constant strings
@@ -47,6 +50,22 @@ prompt, choices and default. Parts only known at runtime are shown as `<name>`. 
 lists everything the script *can* ask; a real run asks the questions on the path it
 takes. `askdisk` entries show the volumes a job must provide. With `--yaml`, rules
 whose default is computed at runtime are written commented out.
+
+### Looking inside an image
+
+`ls`, `cat` and `get` read `.hdf`, `.adf` and `.iso` files,
+never changing them. A path names the partition by its device name or its volume
+label, as on the Amiga: `DH0:S/Startup-Sequence` and `Workbench:S/Startup-Sequence`
+are the same file. A path without a colon is in the first partition. A hardfile
+without an RDB is `DH0`, an ADF `DF0` and an ISO `CD0`.
+
+```sh
+buildhdf ls a1200.hdf                          # device, label, dostype, size and space used
+buildhdf ls -l a1200.hdf DH0:Libs              # protection bits (hsparwed), size, date
+buildhdf ls -R a1200.hdf Work:                 # everything on the Work partition
+buildhdf cat a1200.hdf DH0:S/User-Startup
+buildhdf get -R a1200.hdf DH0:Prefs/Env-Archive saved/   # saved/Env-Archive/...
+```
 
 ## File basics
 
