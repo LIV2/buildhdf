@@ -181,6 +181,7 @@ def _cmd_cache(args) -> int:
           f"(limit {os.environ.get('BUILDHDF_STEP_CACHE_MAX') or stepcache.DEFAULT_MAX}, BUILDHDF_STEP_CACHE_MAX)")
     for build, chain in cache.builds():
         print(f"  {build}: {len(chain)} steps, {_size(sum(entries.get(k, 0) for k in chain))}")
+    return 0
 
 
 def _cmd_check(args) -> int:
@@ -218,6 +219,7 @@ def _cmd_includes(args) -> int:
     width = max((len(name) for name, _, _ in rows), default=0)
     for name, path, summary in rows:
         print(f"{name:<{width}}  {path if args.paths else summary}")
+    return 0
 
 
 def _cmd_ls(args) -> int:
