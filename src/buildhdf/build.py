@@ -151,7 +151,8 @@ def expand_includes(steps: list, base_dir: str, _chain: tuple = (), systems: lis
                 # defaults are declared, whether or not a when: runs the file's steps
                 if options is None:
                     raise config.ConfigError(f"{path}: an included file's options: are for builds")
-                options.append((path, machine.check_options(data["options"], f"{path}: options"), len(_chain) + 1))
+                defaults, decls = machine.declared_options(data["options"], f"{path}: options")
+                options.append((path, defaults, len(_chain) + 1, decls))
             if data.get("system"):
                 if when:
                     raise config.ConfigError(f"{path}: has a system:, so it can't be included with a when: "
@@ -202,7 +203,7 @@ def merge_options(build_options: dict, included: list) -> dict:
 
     out = dict(build_options or {})
     chosen: dict = {}  # name: (depth, file, value)
-    for path, opts, depth in included:
+    for path, opts, depth, *_ in included:
         for name, value in opts.items():
             if name in (build_options or {}):
                 continue  # the build's own win
@@ -217,8 +218,11 @@ def merge_options(build_options: dict, included: list) -> dict:
 
 
 class Build:
-    def __init__(self, config: dict, base_dir: str):
+    def __init__(self, config: dict, base_dir: str, validate: bool = True):
+        """``validate``: stop at an option value its include doesn't allow (check.py
+        reports them instead)."""
         from . import machine
+        from .config import ConfigError
 
         self.config = dict(config)
         self.base_dir = base_dir
@@ -227,6 +231,7 @@ class Build:
         build_options = machine.check_options(self.config.get("options"), "options")
         self.build_options = dict(build_options or {})  # the build file's own, without its includes'
         self.included_options: set = set()
+        self.option_files: list = []  # (file, defaults, depth, declarations), for check and options
         if self.config.get("step"):
             systems: list = []
             options: list = []
@@ -235,7 +240,12 @@ class Build:
                 self.config["system"] = merge_systems(self.config.get("system") or {}, systems)
             if options:
                 self.config["options"] = merge_options(build_options, options)
-                self.included_options = {n for _, o, _ in options for n in o}
+                self.included_options = {n for _, o, *_ in options for n in o}
+            self.option_files = options
+            if validate:
+                problems = self.option_problems()
+                if problems:
+                    raise ConfigError("\n".join(problems))
         # a mistake in a step's when: shows before anything is written
         for i, step in enumerate(self.config.get("step") or [], 1):
             if isinstance(step, dict):
@@ -244,10 +254,10 @@ class Build:
                     machine.check(when, m, f"step {i}: when")  # kickstart from a rom: is checked later
 
     @classmethod
-    def load(cls, path: str) -> "Build":
+    def load(cls, path: str, validate: bool = True) -> "Build":
         from . import config
 
-        build = cls(config.load(path), os.path.dirname(os.path.abspath(path)))
+        build = cls(config.load(path), os.path.dirname(os.path.abspath(path)), validate)
         build.path = os.path.abspath(path)
         return build
 
@@ -469,6 +479,53 @@ class Build:
         from .kickstart import resolve
 
         return machine.facts(resolve(self.system(step), self.base_dir), self.options(step))
+
+    def option_declarations(self) -> dict:
+        """The options the build's includes offer: name -> {"default": the value the
+        includes give, "choices": the values allowed (those every file that lists
+        some allows) or None, "help": the text of the deepest file that has one (the
+        file the option belongs to: cd.yaml, not the machine file that sets it),
+        "files": the files that declare it}."""
+        from . import machine
+
+        nearest: dict = {}  # name: (depth, the default), as merge_options picks it; None for a tie
+        for _, opts, depth, _ in self.option_files:
+            for name, value in opts.items():
+                if name not in nearest or depth < nearest[name][0]:
+                    nearest[name] = (depth, value)
+                elif depth == nearest[name][0] and nearest[name][1] != value:
+                    nearest[name] = (depth, None)  # two files differ: the build settles it
+        out: dict = {}
+        for path, _, depth, decls in self.option_files:
+            for name, decl in decls.items():
+                d = out.setdefault(name, {"default": nearest[name][1], "choices": None, "help": "",
+                                          "files": [], "_depth": -1, "_choice_files": []})
+                if path not in d["files"]:
+                    d["files"].append(path)
+                if decl["choices"] is not None:
+                    d["choices"] = decl["choices"] if d["choices"] is None else \
+                        [c for c in d["choices"] if machine.option_allows(decl["choices"], c)]
+                    d["_choice_files"].append(path)
+                if decl["help"] and depth >= d["_depth"]:
+                    d["help"], d["_depth"] = decl["help"], depth
+        return out
+
+    def option_problems(self) -> list[str]:
+        """The options whose value (the build's, or an include's default over
+        another's) isn't one of the choices an include allows."""
+        from . import machine
+        from .search import include_label
+
+        problems = []
+        options = self.config.get("options") or {}
+        for name, d in self.option_declarations().items():
+            if name not in options or d["choices"] is None or machine.option_allows(d["choices"], options[name]):
+                continue
+            where = "options" if name in self.build_options else "the includes' options"
+            choices = ", ".join(machine._text(c) for c in d["choices"])
+            files = ", ".join(include_label(f) for f in dict.fromkeys(d["_choice_files"]))
+            problems.append(f"{where}: {name}: {machine._text(options[name])!r} is not one of {choices} ({files})")
+        return problems
 
     def unused_options(self) -> list[str]:
         """The build's own options that no step uses and no included file

@@ -127,6 +127,15 @@ def find_include(name: str, including_dir: str, build_dir: str | None = None) ->
     raise ConfigError(f"include: {name} not found{hint}; looked in: " + ", ".join(dirs))
 
 
+def include_label(path: str) -> str:
+    """How an include file is named to the user: a built-in one by its name
+    (machines/a1200), another by its path."""
+    rel = os.path.relpath(os.path.abspath(path), BUILTIN_INCLUDES)
+    if not rel.startswith(".."):
+        return rel[:-5].replace(os.sep, "/") if rel.endswith(".yaml") else rel
+    return path
+
+
 def list_includes(build_dir: str | None = None) -> list[tuple[str, str, str]]:
     """Every include file the search path offers, as (name, path, the first line
     of its header comment); a name found twice is the first one's."""

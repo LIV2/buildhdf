@@ -19,7 +19,7 @@
 #   machine-tools: false   not the tools for the machine (machines/tools.yaml)
 
 options:
-  mmulib: true                     # true: the latest MMULib from Aminet; false: none
+  mmulib: {default: true, help: "true: the latest MMULib from Aminet; false: none"}
 
 step:
   - name: AmigaOS 3.1

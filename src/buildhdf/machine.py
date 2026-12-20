@@ -100,6 +100,48 @@ def check_options(options, where: str = "options") -> dict:
     return dict(options)
 
 
+OPTION_KEYS = ("default", "choices", "help")
+
+
+def declared_options(options, where: str = "options") -> tuple[dict, dict]:
+    """An included file's ``options:``: each a plain default (``glowicons: true``) or
+    a declaration, ``{default: classic, choices: [classic, lcars, none], help: the
+    dock's look}``. Returns the defaults and the declarations, name -> {"choices": a
+    list or None, "help": text}. A default that is true or false allows just those."""
+    if options is None:
+        return {}, {}
+    if not isinstance(options, dict):
+        raise ConfigError(f"{where}: expected a mapping like {{glowicons: false}}")
+    defaults, decls = {}, {}
+    for name, value in options.items():
+        choices, help_text = None, ""
+        if isinstance(value, dict):
+            extra = set(value) - set(OPTION_KEYS)
+            if extra or "default" not in value:
+                raise ConfigError(f"{where}: {name}: a declaration has default:, and perhaps choices: and "
+                                  f"help:" + (f" (not {', '.join(sorted(map(str, extra)))})" if extra else ""))
+            value, choices, help_text = value["default"], value.get("choices"), value.get("help") or ""
+            if choices is not None:
+                if not isinstance(choices, list) or not choices or not all(
+                        isinstance(c, (bool, int, float, str)) for c in choices):
+                    raise ConfigError(f"{where}: {name}: choices: expected a list of values")
+                if not option_allows(choices, value):
+                    raise ConfigError(f"{where}: {name}: the default {value!r} is not one of its choices")
+        if choices is None and isinstance(value, bool):
+            choices = [True, False]
+        defaults[name] = value
+        decls[name] = {"choices": choices, "help": str(help_text)}
+    check_options(defaults, where)
+    return defaults, decls
+
+
+def option_allows(choices, value) -> bool:
+    """Whether ``value`` (or each value of a list) is one of ``choices``, compared
+    as text, ignoring case: 256 is "256", true is "true"."""
+    allowed = {_text(c).strip().lower() for c in choices}
+    return all(_text(v).strip().lower() in allowed for v in (value if isinstance(value, list) else [value]))
+
+
 def _text(value) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"

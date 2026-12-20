@@ -16,7 +16,7 @@ system:
   chiprev: AGA
 
 options:
-  cd-device: scsi.device           # the built-in IDE, or a controller's
-  cd-unit: 1                       # 1: the IDE slave; 0: the master
+  cd-device: {default: scsi.device, help: "the built-in IDE, or a controller's"}
+  cd-unit: {default: 1, help: "1: the IDE slave; 0: the master"}
 
 step: []

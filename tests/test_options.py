@@ -1,0 +1,82 @@
+"""Options declared in includes: {default, choices, help} (machine.declared_options)."""
+
+import glob
+import os
+
+import pytest
+import yaml
+
+from buildhdf import machine
+from buildhdf.build import Build
+from buildhdf.config import ConfigError
+from buildhdf.search import BUILTIN_INCLUDES
+
+
+@pytest.fixture(autouse=True)
+def _no_user_dirs(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.delenv("BUILDHDF_INCLUDE_PATH", raising=False)
+    monkeypatch.delenv("BUILDHDF_MEDIA", raising=False)
+
+
+def _write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    return path
+
+
+# ------------------------------------------------------------ declarations
+
+def test_declared_options():
+    defaults, decls = machine.declared_options({
+        "style": {"default": "classic", "choices": ["classic", "lcars"], "help": "the look"},
+        "drawer": {"default": "C:", "help": "where it goes"},
+        "plain": 2,
+        "flag": True})
+    assert defaults == {"style": "classic", "drawer": "C:", "plain": 2, "flag": True}
+    assert decls["style"] == {"choices": ["classic", "lcars"], "help": "the look"}
+    assert decls["drawer"] == {"choices": None, "help": "where it goes"}
+    assert decls["flag"]["choices"] == [True, False]  # true or false: just those
+    with pytest.raises(ConfigError, match="a declaration has default:"):
+        machine.declared_options({"x": {"choices": [1]}})
+    with pytest.raises(ConfigError, match=r"not choice"):
+        machine.declared_options({"x": {"default": 1, "choice": [1]}})
+    with pytest.raises(ConfigError, match="the default 'x' is not one of its choices"):
+        machine.declared_options({"x": {"default": "x", "choices": ["a", "b"]}})
+    assert machine.option_allows(["auto", 32, 256], "256") and machine.option_allows([True, False], "TRUE")
+    assert not machine.option_allows([True, False], "yes")
+    assert machine.option_allows(["a", "b"], ["a", "b"]) and not machine.option_allows(["a"], ["a", "c"])
+
+
+def test_a_value_the_include_does_not_allow_stops_the_build_before_it_starts(tmp_path):
+    with pytest.raises(ConfigError, match=r"options: wbdock2-style: 'clasic' is not one of classic, funny, "
+                                          r"lcars, spellarium, none \(wbdock2\)"):
+        Build({"options": {"wbdock2-style": "clasic"}, "step": [{"include": "wbdock2"}]}, str(tmp_path))
+    Build({"options": {"wbdock2-style": "lcars", "ibrowse-colours": 256, "glowicons": False},
+           "step": [{"include": "wbdock2"}, {"include": "ibrowse"}, {"include": "os323"}]}, str(tmp_path))
+    with pytest.raises(ConfigError, match=r"options: glowicons: 'yes' is not one of true, false \(os323\)"):
+        Build({"options": {"glowicons": "yes"}, "step": [{"include": "os323"}]}, str(tmp_path))
+    # check reports them instead
+    b = Build({"options": {"roadshow": "lite"}, "step": [{"include": "roadshow"}]}, str(tmp_path), validate=False)
+    assert b.option_problems() == ["options: roadshow: 'lite' is not one of full, demo (roadshow)"]
+
+
+def test_every_built_in_option_is_declared_with_help():
+    """Every option of every include that comes with buildhdf says what it is for,
+    and its default is one of its choices."""
+    for path in glob.glob(os.path.join(BUILTIN_INCLUDES, "**", "*.yaml"), recursive=True):
+        options = yaml.safe_load(open(path)).get("options") or {}
+        for name, value in options.items():
+            assert isinstance(value, dict) and value.get("help"), f"{path}: {name}"
+        machine.declared_options(options, path)
+
+
+def test_option_declarations_take_the_owners_help(tmp_path):
+    """cd.yaml's help (the file the option belongs to, included deeper), the
+    machine file's default (nearer the build)."""
+    b = Build({"step": [{"include": "machines/a1200"}, {"include": "odfilesystem"}]}, str(tmp_path))
+    d = b.option_declarations()["cd-unit"]
+    assert d["default"] == 1 and "empty: the machine file gives it" in d["help"]
+    assert [os.path.basename(f) for f in d["files"]] == ["a1200.yaml", "cd.yaml"]

@@ -17,7 +17,8 @@
 # and the PPP drivers are installed.
 
 options:
-  roadshow: full                   # full (Roadshow.lha) or demo (Roadshow-Demo-1.15.lha), from the media
+  roadshow: {default: full, choices: [full, demo],
+             help: "full: Roadshow.lha from the media; demo: Roadshow-Demo-1.15.lha"}
 
 step:
   - include: network

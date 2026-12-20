@@ -201,6 +201,7 @@ def test_install_32_and_update_323(tmp_path):
     from buildhdf.amigafs import AmigaFSError
     from buildhdf.config import load
 
+    from buildhdf import machine
     from buildhdf.search import BUILTIN_INCLUDES
 
     include = load(os.path.join(BUILTIN_INCLUDES, "os323.yaml"))
@@ -212,7 +213,7 @@ def test_install_32_and_update_323(tmp_path):
         "target": {"image": "t.hdf", "size": "200Mi", "partition": [{"name": "DH0", "label": "Workbench",
                                                                       "size": "rest", "bootable": True}]},
         "system": {"kickstart": "47.96", "model": "A4000", "cpu": "68040", "total-mem": 16777216},
-        "options": include["options"],  # the include's defaults: GlowIcons
+        "options": machine.declared_options(include["options"])[0],  # the include's defaults: GlowIcons
         "step": steps,
     }
     results = Build(cfg, str(tmp_path)).run(log=lambda *a: None)

@@ -18,7 +18,7 @@ system:
   chiprev: OCS
 
 options:
-  cd-device: ""                    # none built in: the controller's: "scsi.device" ...
-  cd-unit: ""                      # none built in: the drive's unit there: 0, 1, 2 ...
+  cd-device: {default: "", help: "none built in: the controller's, scsi.device ..."}
+  cd-unit: {default: "", help: "none built in: the drive's unit there: 0, 1, 2 ..."}
 
 step: []

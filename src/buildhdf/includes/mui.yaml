@@ -9,6 +9,7 @@
 #   none        no MUI (the default): the includes that need it stop the build
 
 options:
-  mui: none                        # none, zune68 or installed
+  mui: {default: none, choices: [none, zune68, installed],
+        help: "the build's MUI; zune68.yaml sets zune68; installed: one on the disk"}
 
 step: []

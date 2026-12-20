@@ -19,7 +19,7 @@ system:
   chiprev: ECS
 
 options:
-  cd-device: scsi.device           # the built-in SCSI, or a controller's
-  cd-unit: 2                       # the drive's SCSI ID: 0 ... 6
+  cd-device: {default: scsi.device, help: "the built-in SCSI, or a controller's"}
+  cd-unit: {default: 2, help: "the drive's SCSI ID: 0 ... 6"}
 
 step: []

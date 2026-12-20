@@ -34,15 +34,17 @@
 # Wi-Fi also needs the network's name and password, which none of these set up.
 
 options:
-  network: none                    # genet, wifipi, a2065, ariadne, ariadne2, xsurf, zz9000,
-                                   # cnet, uaenet, any other with network-device, or none
-  network-device: ""               # the driver of an adapter not listed above
-  network-unit: 0                  # the driver's unit: 0, 1 ...
-  network-address: dhcp            # dhcp, or this Amiga's address
-  network-netmask: 255.255.255.0   # with a fixed address
-  network-gateway: ""              # with a fixed address: 192.168.1.1 ...
-  network-dns: ""                  # with a fixed address: 192.168.1.1 ...
-  network-boot: true               # true: bring the interface up when the Amiga starts; false
+  network: {default: none,
+            help: "the network adapter: genet, wifipi, a2065, ariadne, ariadne2, xsurf,
+                   zz9000, cnet, uaenet, another with network-device, or none"}
+  network-device: {default: "",
+                   help: "the driver of an adapter network doesn't list: plipbox.device ..."}
+  network-unit: {default: 0, help: "the driver's unit: 0, 1 ..."}
+  network-address: {default: dhcp, help: "dhcp, or this Amiga's address: 192.168.1.20 ..."}
+  network-netmask: {default: 255.255.255.0, help: "with a fixed address: the netmask"}
+  network-gateway: {default: "", help: "with a fixed address: the gateway, 192.168.1.1 ..."}
+  network-dns: {default: "", help: "with a fixed address: the name server, 192.168.1.1 ..."}
+  network-boot: {default: true, help: "true: bring the interface up when the Amiga starts"}
 
 step:
   - name: "Check options: network"

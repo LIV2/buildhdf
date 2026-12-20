@@ -38,6 +38,8 @@ buildhdf build BUILD.yaml [--log]              # create a hardfile and run sever
     --no-cache         run every step, without the step cache
     --from-step N      run the steps from step N on again, even if they are cached
 buildhdf cache [clean]                         # the step cache's size, or empty it
+buildhdf check BUILD.yaml [--offline]          # what the build would do and what would stop it; writes nothing
+buildhdf options BUILD.yaml [INCLUDE…] [--yaml]  # the options the build's includes offer
 buildhdf includes [BUILD.yaml] [--paths]       # the include files a build can use, and what each is for
 buildhdf parse SCRIPT                          # syntax check
 buildhdf ls IMAGE [PATH...] [-l] [-R]          # the partitions, or the files at Amiga paths
@@ -437,8 +439,8 @@ changes them; `os323.yaml` has two:
 ```yaml
 # os323.yaml
 options:
-  glowicons: true
-  mmulib: true
+  glowicons: {default: true, help: "true: GlowIcons; false: the standard icons"}
+  mmulib: {default: true, help: "true: the latest MMULib from Aminet; false: none"}
 step:
   - name: AmigaOS 3.2
     answer:
@@ -457,6 +459,14 @@ step:
 
 - A value is `true`/`false`, a number, text, or a list of those. A name is lower
   case (letters, digits, `-`, `_`) and not a `system:` key (`cpu`, `model`, …).
+- An included file declares each option as `{default: …, choices: […], help: …}`;
+  a plain value (`glowicons: true`) is a default with nothing else said.
+  `choices` lists the values allowed (`wbdock2-style: {default: classic, choices:
+  [classic, funny, lcars, spellarium, none], …}`); an option that takes any text, a
+  drawer or a path, has none, and one whose default is `true` or `false` allows just
+  those. A value an include doesn't allow stops the build before anything is
+  written, with the include's name and the values it allows. `help` says what the
+  option is for: `buildhdf options` shows it.
 - `when: {glowicons: true}` compares as text, ignoring case (`true` is `"true"`);
   numbers also with `>=`, `>`, `<=`, `<`. A list option matches when one of its
   values does.
@@ -477,6 +487,28 @@ step:
 
 A job file can have `options:` too, for `buildhdf run`; in a build, the build's
 options win over a step's own.
+
+`buildhdf options BUILD.yaml` lists every option the build's includes offer: its
+value, the files that offer it, its help and its choices. Include names after the
+build, or without one, add theirs (`buildhdf options os323 ibrowse`). With `--yaml`
+it prints them as the build's `options:` block, the build's own values set and the
+others commented out with their defaults; `examples/a1200.yaml`'s block is made that
+way.
+
+### Checking a build
+
+`buildhdf check BUILD.yaml` reports what the build would do, and what would stop
+it, without writing anything:
+
+- the machine, as the steps see it;
+- each step, whether it runs or is skipped, and the `when:` that skips it;
+- `fail:` steps that would stop the build (an include's check of its options);
+- option values an include doesn't allow, and options no step uses;
+- media (`{media}/…`) and host files that aren't there;
+- URLs that don't answer. With `--offline` it doesn't try them, and lists the ones
+  not in the download cache, which the build would need the network for.
+
+It exits with 1 when it finds a problem, so a script can run it before a long build.
 
 ### File systems
 

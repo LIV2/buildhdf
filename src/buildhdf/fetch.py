@@ -99,6 +99,13 @@ def _warn(log, text: str):
         logging.getLogger(__name__).warning("warning: %s", text)
 
 
+def cached_path(url: str) -> str:
+    """Where ``download`` keeps ``url``'s file in the cache."""
+    name = os.path.basename(url.split("?", 1)[0]) or "download"
+    key = hashlib.sha1(url.encode()).hexdigest()[:12]
+    return os.path.join(cache_dir(), f"{key}-{name}")
+
+
 def download(url: str, use_cache: bool = True, sha256: str | None = None, timeout: int = 120, log=None) -> str:
     """Download ``url`` and return the local file, kept in the cache. A cached
     file is checked with the server once per run (new_run): a conditional request
@@ -106,9 +113,7 @@ def download(url: str, use_cache: bool = True, sha256: str | None = None, timeou
     and an unchanged one (304) is not sent again. A server that gives neither has
     the file sent again. When the server can't be reached, the cached file is used,
     with a warning."""
-    name = os.path.basename(url.split("?", 1)[0]) or "download"
-    key = hashlib.sha1(url.encode()).hexdigest()[:12]
-    target = os.path.join(cache_dir(), f"{key}-{name}")
+    target = cached_path(url)
     meta_path = target + ".meta"
     cached = use_cache and os.path.isfile(target)
     if cached and target in _checked:
