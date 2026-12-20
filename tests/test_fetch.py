@@ -112,6 +112,62 @@ def test_download_cache_and_html_rejection(server, tmp_path):
         fetch.download(f"{base}/xSysInfo.lha", sha256="00" * 32)
 
 
+def _program(text: bytes) -> bytes:
+    return b"\0\0\x03\xf3" + text  # enough of a hunk file for fetch
+
+
+def test_download_is_checked_once_per_run(server, tmp_path):
+    """A cached download is checked with the server once per run: an unchanged file
+    (304) is kept, a newer one replaces it; in one run the URL is asked once."""
+    www, base = server
+    codes = []
+    orig = http.server.SimpleHTTPRequestHandler.send_response
+    http.server.SimpleHTTPRequestHandler.send_response = lambda self, code, *a: (codes.append(code), orig(self, code, *a))[1]
+    try:
+        tool = www / "tool"
+        tool.write_bytes(_program(b"v1"))
+        os.utime(tool, (1_000_000_000, 1_000_000_000))
+        fetch.new_run()
+        path = fetch.download(f"{base}/tool")
+        assert open(path, "rb").read() == _program(b"v1") and codes == [200]
+        assert fetch.download(f"{base}/tool") == path and codes == [200]  # this run: not asked again
+        fetch.new_run()
+        assert open(fetch.download(f"{base}/tool"), "rb").read() == _program(b"v1") and codes == [200, 304]
+        tool.write_bytes(_program(b"v2"))  # a newer release
+        os.utime(tool, (1_000_000_100, 1_000_000_100))
+        assert open(fetch.download(f"{base}/tool"), "rb").read() == _program(b"v1")  # same run
+        fetch.new_run()
+        assert open(fetch.download(f"{base}/tool"), "rb").read() == _program(b"v2") and codes[-1] == 200
+    finally:
+        http.server.SimpleHTTPRequestHandler.send_response = orig
+
+
+def test_download_offline_uses_the_cache(server, tmp_path):
+    www, base = server
+    (www / "tool").write_bytes(_program(b"v1"))
+    fetch.new_run()
+    path = fetch.download(f"{base}/tool")
+    warnings = []
+    # the same cache entry, but the server is gone: a closed port
+    import socket
+
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    fetch.new_run()
+    url = f"http://127.0.0.1:{port}/tool"
+    import hashlib
+
+    target = os.path.join(fetch.cache_dir(), hashlib.sha1(url.encode()).hexdigest()[:12] + "-tool")
+    shutil.copy(path, target)
+    assert fetch.download(url, log=warnings.append) == target
+    assert warnings and "using the cached copy" in warnings[0]
+    os.remove(target)
+    with pytest.raises(fetch.FetchError, match="cannot download"):
+        fetch.download(url)
+
+
 def test_header_scan():
     data = lha_archive([("Libs/x.library\0a file comment", b"x"), ("Catalogs/español/x.catalog", b"es")])
     assert fetch.lha_entries(data) == [("Libs/x.library", False), ("Catalogs/español/x.catalog", False)]

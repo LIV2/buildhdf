@@ -502,6 +502,9 @@ class Build:
         return StepResult(name, "ok", msg)
 
     def run(self, log=print) -> list[StepResult]:
+        from . import fetch
+
+        fetch.new_run()  # every URL is checked for a newer file, once in this build
         disk = self.target_disk()  # checked before anything is written
         if self.target.get("create", True):
             self.create_target(log)

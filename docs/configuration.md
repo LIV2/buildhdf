@@ -330,11 +330,17 @@ or an archive on your computer: `{url: ../media/AmigaOS-3.2.3.lha}` (relative to
 file that names it; not copied to the cache). A single Amiga program (a hunk file,
 such as the bare executable some GitHub releases have) works too: the volume then
 holds just it, under its name (`…/release_1.1/sdmac` gives `sdmac:sdmac`).
-buildhdf downloads it (once, cached in `~/.cache/buildhdf/downloads`), checks that
+buildhdf downloads it into `~/.cache/buildhdf/downloads`, checks that
 it really is an LHA or zip archive or a program (not an error page), extracts it into a temporary
 directory, and mounts it read-only under the archive's name (`Package.zip` becomes
 `Package:`). Optional: `sha256:`,
-`cache: false`, `name:`.
+`cache: false` (download it every time), `name:`.
+
+Each build takes the latest release: the first time a build uses a URL, buildhdf asks
+the server whether its file is newer than the cached copy (with the ETag and
+Last-Modified date it was sent with), and downloads it again only if it is. A server
+that sends neither has the file downloaded again each build. When the server can't be
+reached, or sends an error page, the cached copy is used, with a warning.
 
 Without `settings: script`, the archive's installer is found from its icons: the
 shallowest `.info` whose default tool is `Installer`, its `SCRIPT=` tooltype, and its
