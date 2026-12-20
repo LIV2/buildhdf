@@ -23,9 +23,8 @@ target:
 
 media: ../media                   # the folder of the OS media (the CD, the update archive)
 
-system:                           # the machine, for every step
+system:                           # the machine, for every step; machines/a4000 adds the model
   kickstart: "47.96"              # A4000 ROM on the 3.2 CD (kicka4000.rom)
-  model: A4000
   cpu: 68040
   fpu: FPU40                      # what (database "fpu") reports for the 68040's FPU
   vblank: 50
@@ -37,6 +36,8 @@ volume:                           # mounted in every step (a step's own volume w
     name: Downloads
 
 step:
+  - include: machines/a4000       # model and chipset, and where a CD drive is
+
   # AmigaOS 3.2 from the CD, then 3.2.3
   - include: os323
 

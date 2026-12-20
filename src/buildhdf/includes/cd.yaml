@@ -1,22 +1,27 @@
-# The CD drive: options the CD includes (odfilesystem.yaml) share. Set them in the
-# build, once for the machine:
+# The CD drive: options the CD includes (odfilesystem.yaml) share. The machine's
+# file gives them (machines/a1200.yaml: the IDE slave, scsi.device unit 1); the
+# build's options change them, such as for an emulator's drive:
 #
 #   options:
 #     cd-device: uaescsi.device      # WinUAE's CD drive, as unit 0
 #     cd-unit: 0
 #   step:
+#     - include: machines/a1200
+#     - include: os323
 #     - include: odfilesystem
 #
 # cd-device: the device the drive is on
-#   scsi.device       the built-in IDE (A600, A1200, A4000) or SCSI (A3000, A4000T)
+#   scsi.device       the built-in IDE (A600, A1200, A4000) or SCSI (A3000)
 #   uaescsi.device    WinUAE's and FS-UAE's CD drives (uaescsi), from unit 0
 #   2nd.scsi.device, gvpscsi.device, ...   a controller's own
 # cd-unit: the drive's unit on it
-#   auto      1, the IDE slave, on an A600, A1200 or A4000; else 2, SCSI ID 2
-#   0, 1, 2   that unit: the SCSI ID, or 0/1 for the IDE master/slave
+#   0, 1, 2   the SCSI ID, or 0/1 for the IDE master/slave
+#
+# Without a machine file or the build's options both are "", and the CD includes
+# stop the build.
 
 options:
-  cd-device: scsi.device           # scsi.device, uaescsi.device (WinUAE), 2nd.scsi.device, gvpscsi.device ...
-  cd-unit: auto                    # auto (1 on an A600, A1200 or A4000; else 2), or the unit: 0, 1, 2 ...
+  cd-device: ""                    # "": the machine's; scsi.device, uaescsi.device (WinUAE) ...
+  cd-unit: ""                      # "": the machine's; or the unit: 0, 1, 2 ...
 
 step: []

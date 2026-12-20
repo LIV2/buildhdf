@@ -8,8 +8,8 @@
 # The handler goes to L:ODFileSystem (the 68020 build on a 68020 or later), and a
 # DOSDriver DEVS:DOSDrivers/CD0 mounts it at boot, with the icon of the OS's own CD0
 # DOSDriver (SYS:Storage/DOSDrivers, else PC0's). A CD0 there already, such as the
-# one for L:CDFileSystem, is replaced. The drive is the build's, in the options of
-# cd.yaml:
+# one for L:CDFileSystem, is replaced. The drive is the machine's (its file in
+# machines/ gives cd-device and cd-unit, see cd.yaml), or the build's options:
 #   options:
 #     cd-device: uaescsi.device      # WinUAE's CD drive
 #     cd-unit: 0
@@ -36,6 +36,12 @@ options:
 
 step:
   - include: cd                    # cd-device and cd-unit: the drive
+
+  - name: "Check options: cd-device and cd-unit"
+    when: {any: [{cd-device: ""}, {cd-unit: ""}]}
+    fail: >-
+      the CD drive isn't known: start the build with its machine's file
+      (include: machines/a1200), or set cd-device and cd-unit in its options:
 
   - name: "Check: ODFileSystem needs Kickstart 2.04"
     when: {kickstart: "<37"}
@@ -73,13 +79,7 @@ step:
           /* ROM CD filesystems (the A4091's) register 'CD01' too: load this one */
           ForceLoad       = 1
           Activate        = 1
-      - {insert: "Unit            = {cd-unit}", into: "DEVS:DOSDrivers/{odfs-name}", after: "^Device",
-         when: {not: {cd-unit: auto}}}
-      # auto: the IDE slave on the machines with IDE, else SCSI ID 2
-      - {insert: "Unit            = 1", into: "DEVS:DOSDrivers/{odfs-name}", after: "^Device",
-         when: {cd-unit: auto, model: [A600, A1200, A4000]}}
-      - {insert: "Unit            = 2", into: "DEVS:DOSDrivers/{odfs-name}", after: "^Device",
-         when: {cd-unit: auto, not: {model: [A600, A1200, A4000]}}}
+      - {insert: "Unit            = {cd-unit}", into: "DEVS:DOSDrivers/{odfs-name}", after: "^Device"}
       - {insert: 'Control         = "{odfs-control}"', into: "DEVS:DOSDrivers/{odfs-name}",
          when: {not: {odfs-control: ""}}}
 

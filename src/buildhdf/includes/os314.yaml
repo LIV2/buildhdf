@@ -13,6 +13,7 @@
 # Options, set in the build's options: to change them:
 #   glowicons: false     the standard icons instead of GlowIcons
 #   mmulib: false        no MMULib (mmulib.yaml: the latest from Aminet)
+#   machine-tools: false   not the tools for the machine (machines/tools.yaml)
 
 options:
   glowicons: true                  # true: GlowIcons; false: the standard icons
@@ -59,3 +60,6 @@ step:
   # the latest MMULib from Aminet; options: mmulib: false leaves it out
   - include: mmulib
     when: {mmulib: true}
+
+  # the tools for the machine, such as the A3000's (machines/tools.yaml)
+  - include: machines/tools

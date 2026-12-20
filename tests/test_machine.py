@@ -464,9 +464,69 @@ def test_example_includes_load():
                            "odfs-photocd": False},
                "step": [{"include": "odfilesystem"}]}, root)
     assert b.config["options"]["odfs-name"] == "CD0" and b.unused_options() == []
-    b = Build({"options": {"a3000-tools": "SYS:Tools/", "devtest-drawer": "SYS:Tools/", "lha-guide": "none"},
-               "step": [{"include": n} for n in ("a3000", "devtest", "lha")]}, root)
+    b = Build({"options": {"machine-tools-drawer": "SYS:Tools/", "devtest-drawer": "SYS:Tools/", "lha-guide": "none"},
+               "step": [{"include": n} for n in ("machines/a3000", "machines/tools", "devtest", "lha")]}, root)
     assert b.config["system"]["model"] == "A3000" and b.unused_options() == []
+
+
+def _plan(b):
+    """The steps of a build that would run on its machine, by name."""
+    from buildhdf import machine
+
+    out = []
+    for i, step in enumerate(b.config["step"], 1):
+        whens = list(step.get("_when", [])) + ([step["when"]] if "when" in step else [])
+        if all(machine.check(w, b.machine(step), "when") for w in whens):
+            out.append(b.step_name(step, i))
+    return out
+
+
+@pytest.mark.parametrize("name, model, chiprev, device, unit", [
+    ("a500", "A500", "OCS", "", ""), ("a600", "A600", "ECS", "scsi.device", 1),
+    ("a1200", "A1200", "AGA", "scsi.device", 1), ("a2000", "A2000", "OCS", "", ""),
+    ("a3000", "A3000", "ECS", "scsi.device", 2), ("a4000", "A4000", "AGA", "scsi.device", 1)])
+def test_machine_files(tmp_path, name, model, chiprev, device, unit):
+    """A machine's file gives its model and chipset, and its facts as options:
+    where a CD drive is."""
+    b = Build({"step": [{"include": f"machines/{name}"}, {"include": "odfilesystem"}]}, str(tmp_path))
+    assert (b.config["system"]["model"], b.config["system"]["chiprev"]) == (model, chiprev)
+    assert (b.config["options"]["cd-device"], b.config["options"]["cd-unit"]) == (device, unit)
+    check = "Check options: cd-device and cd-unit"
+    assert (check in _plan(b)) is (device == "")  # no controller of its own: the build names one
+
+
+def test_the_cd_drive_is_the_machines_unless_the_build_says(tmp_path):
+    """The build's options win over the machine file's, which win over cd.yaml's
+    defaults (it is included deeper); without either, the CD include stops."""
+    steps = [{"include": "machines/a1200"}, {"include": "odfilesystem"}]
+    b = Build({"options": {"cd-device": "uaescsi.device", "cd-unit": 0}, "step": steps}, str(tmp_path))
+    assert (b.config["options"]["cd-device"], b.config["options"]["cd-unit"]) == ("uaescsi.device", 0)
+    b = Build({"system": {"model": "A1200"}, "step": [{"include": "odfilesystem"}]}, str(tmp_path))
+    assert b.config["options"]["cd-unit"] == "" and _plan(b)[0] == "Check options: cd-device and cd-unit"
+    b = Build({"options": {"cd-device": "scsi.device", "cd-unit": 1}, "step": [{"include": "odfilesystem"}]},
+              str(tmp_path))
+    assert "Check options: cd-device and cd-unit" not in _plan(b)
+
+
+def test_machine_tools_come_after_the_os(tmp_path):
+    """The OS includes end with machines/tools: an A3000 gets sdmac and ZIPTest in
+    the new C:, after the OS, whichever order the build names its files in."""
+    b = Build({"step": [{"include": "machines/a3000"}, {"include": "os323"}]}, str(tmp_path))
+    plan = _plan(b)
+    assert plan[:2] == ["AmigaOS 3.2", "AmigaOS 3.2.3"]
+    assert [n.split(" (")[0] for n in plan[-2:]] == ["sdmac 1.1", "ZIPTest 1.1"]
+    b = Build({"step": [{"include": "machines/a1200"}, {"include": "os31"}]}, str(tmp_path))
+    assert not any(n.startswith(("sdmac", "ZIPTest")) for n in _plan(b))
+    b = Build({"options": {"machine-tools": False}, "step": [{"include": "machines/a3000"}, {"include": "os314"}]},
+              str(tmp_path))
+    assert not any(n.startswith(("sdmac", "ZIPTest")) for n in _plan(b))
+
+
+def test_boards(tmp_path):
+    b = Build({"step": [{"include": "machines/a1200"}, {"include": "boards/68060"}]}, str(tmp_path))
+    assert (b.config["system"]["cpu"], b.config["system"]["model"]) == (68060, "A1200")
+    b = Build({"options": {"rtg": "picasso96"}, "step": [{"include": "boards/zz9000"}]}, str(tmp_path))
+    assert b.config["options"]["graphics-card"] == "zz9000"
 
 
 def test_option_path_is_the_build_files(tmp_path):

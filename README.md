@@ -83,7 +83,8 @@ together from include files, and `examples/` for the rest.
   steps that changed, and those after them. Downloads are checked for a newer release
   each build.
 - **Builds from parts**: include files that include others, each adding steps and
-  perhaps the machine (a CPU board's file sets `cpu: 68060`). Steps, answers and
+  perhaps the machine (`machines/a1200` sets the model, the chipset and where a CD
+  drive is; `boards/68060` sets `cpu: 68060`). Steps, answers and
   actions can depend on the machine (`when: {cpu: ">=68040"}`), and paths and answers
   can pick the build for its CPU (`{cpu}`, or `{68060: x.060, default: x.000}`).
   Includes offer options the build file sets: `options: {glowicons: false, mmulib: false}`.

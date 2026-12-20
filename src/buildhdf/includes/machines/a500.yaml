@@ -1,0 +1,24 @@
+# An Amiga 500: include it first in a build, before the OS, to make the machine
+# an A500 (OCS). An A500 with the ECS Agnus and Denise: copy this file beside the build
+# as machines/a500.yaml and set chiprev: ECS.
+#   step:
+#     - include: machines/a500
+#     - include: os323
+#
+# Its system: adds to the build's (the build may repeat the same values but not set
+# others). The CPU and Kickstart are the build's, or a board's file's
+# (boards/68060.yaml): a stock A500 has a 68000.
+#
+# The options are the machine's facts that includes use; the build's options:
+# change them. It has no hard disk or CD controller of its own: cd-device and
+# cd-unit are the controller's, which the build gives.
+
+system:
+  model: A500
+  chiprev: OCS
+
+options:
+  cd-device: ""                    # none built in: the controller's: "scsi.device" ...
+  cd-unit: ""                      # none built in: the drive's unit there: 0, 1, 2 ...
+
+step: []

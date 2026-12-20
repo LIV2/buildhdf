@@ -1,15 +1,15 @@
 # The graphics card: an option the RTG includes (picasso96.yaml, prismrtg.yaml,
-# zz9000.yaml) share. Set it in the build:
+# boards/zz9000.yaml) share. Set it in the build:
 #
 #   options:
 #     graphics-card: zz9000          # the card (below)
 #   step:
-#     - include: picasso96                # or prismrtg: one RTG system
-#     - include: zz9000                   # the ZZ9000's own drivers, after it
+#     - include: picasso96          # or prismrtg: one RTG system
+#     - include: boards/zz9000      # the ZZ9000's own drivers, after it
 #
 # graphics-card:
-#   zz9000       MNT ZZ9000 (Picasso96 installs it as an Altais; zz9000.yaml then
-#                sets it up as a ZZ9000; zz9000.yaml makes this the default)
+#   zz9000       MNT ZZ9000 (Picasso96 installs it as an Altais; boards/zz9000.yaml
+#                then sets it up as a ZZ9000, and makes this the default)
 #   uae          the RTG card of WinUAE, FS-UAE or Amiberry (uaegfx)
 #   picasso4     Village Tronic Picasso IV
 #   picasso2     Village Tronic Picasso II and II+
@@ -24,7 +24,7 @@
 # Piccolo, oMniBus, Pixel64, VA2000, "Matrox PCI", ...).
 #
 # rtg: which RTG system the build installs. The include that installs one sets
-# it (picasso96 or prismrtg), so zz9000.yaml can follow; the build doesn't.
+# it (picasso96 or prismrtg), so boards/zz9000.yaml can follow; the build doesn't.
 
 options:
   graphics-card: none              # zz9000, uae, picasso4, picasso2, cv64, cv64-3d, piccolo-sd64,
