@@ -5,7 +5,7 @@
 #     cd-device: uaescsi.device      # WinUAE's CD drive, as unit 0
 #     cd-unit: 0
 #   step:
-#     - include: include/odfilesystem.yaml
+#     - include: odfilesystem
 #
 # cd-device: the device the drive is on
 #   scsi.device       the built-in IDE (A600, A1200, A4000) or SCSI (A3000, A4000T)

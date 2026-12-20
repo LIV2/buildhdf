@@ -1,4 +1,4 @@
-"""The AmigaOS 3.2.3 update (examples/include/os323.yaml), and what it needs:
+"""The AmigaOS 3.2.3 update (the os323 include), and what it needs:
 local url: archives, level-1 drawer headers, DAControl INFO, Version RES and the
 ROM's module versions, AmigaModel's names."""
 
@@ -189,7 +189,7 @@ def _md5_list(path: Path) -> dict[str, str]:
 
 
 def test_install_32_and_update_323(tmp_path):
-    """examples/include/os323.yaml on a new disk: 3.2 from the CD, then the 3.2.3
+    """The os323 include on a new disk: 3.2 from the CD, then the 3.2.3
     update from the archive. The 3.2 ROM (exec 47.7, strap 45.1) gets the 3.2.3
     modules from the A4000D Modules ADF, which the script loads itself through
     DAControl. Every file is then checked against the MD5 lists the archive
@@ -201,7 +201,9 @@ def test_install_32_and_update_323(tmp_path):
     from buildhdf.amigafs import AmigaFSError
     from buildhdf.config import load
 
-    include = load(str(ROOT / "examples" / "include" / "os323.yaml"))
+    from buildhdf.search import BUILTIN_INCLUDES
+
+    include = load(os.path.join(BUILTIN_INCLUDES, "os323.yaml"))
     steps = include["step"][:2]  # the OS; not what follows
     assert [s["name"] for s in steps] == ["AmigaOS 3.2", "AmigaOS 3.2.3"]
     steps[0]["volume"][0]["iso"] = str(ISO)  # the media, wherever the test variables put them

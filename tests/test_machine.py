@@ -441,26 +441,31 @@ def test_user_startup_assigns(tmp_path):
 
 
 def test_example_includes_load():
-    """Every example build and include loads, with its options and checks."""
+    """Every built-in include loads, with its options and checks."""
     import glob
     import os
 
+    from buildhdf.search import BUILTIN_INCLUDES
+
     root = os.path.join(os.path.dirname(__file__), "..", "examples")
-    for path in glob.glob(os.path.join(root, "include", "*.yaml")):
-        b = Build({"step": [{"include": os.path.relpath(path, root)}]}, root)
+    paths = glob.glob(os.path.join(BUILTIN_INCLUDES, "**", "*.yaml"), recursive=True)
+    assert len(paths) > 20
+    for path in paths:
+        name = os.path.relpath(path, BUILTIN_INCLUDES)[:-5]
+        b = Build({"step": [{"include": name}]}, root)
         assert isinstance(b.config.get("options", {}), dict)
     b = Build({"options": {"network": "genet"},
-               "step": [{"include": f"include/{n}.yaml"} for n in ("os323", "aminetxduo", "whdload")]}, root)
+               "step": [{"include": n} for n in ("os323", "aminetxduo", "whdload")]}, root)
     assert b.config["options"]["network"] == "genet" and b.unused_options() == []
     b = Build({"options": {"ibrowse-colours": 256, "wbdock2-style": "lcars"},
-               "step": [{"include": f"include/{n}.yaml"} for n in ("zune68", "ibrowse", "wbdock2")]}, root)
+               "step": [{"include": n} for n in ("zune68", "ibrowse", "wbdock2")]}, root)
     assert b.config["options"]["mui"] == "zune68" and b.unused_options() == []
     b = Build({"options": {"cd-device": "uaescsi.device", "cd-unit": 0, "odfs-control": "UDF",
                            "odfs-photocd": False},
-               "step": [{"include": "include/odfilesystem.yaml"}]}, root)
+               "step": [{"include": "odfilesystem"}]}, root)
     assert b.config["options"]["odfs-name"] == "CD0" and b.unused_options() == []
     b = Build({"options": {"a3000-tools": "SYS:Tools/", "devtest-drawer": "SYS:Tools/", "lha-guide": "none"},
-               "step": [{"include": f"include/{n}.yaml"} for n in ("a3000", "devtest", "lha")]}, root)
+               "step": [{"include": n} for n in ("a3000", "devtest", "lha")]}, root)
     assert b.config["system"]["model"] == "A3000" and b.unused_options() == []
 
 

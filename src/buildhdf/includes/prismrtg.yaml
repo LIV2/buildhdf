@@ -1,17 +1,17 @@
 # PrismRTG (https://github.com/lainejones/PrismRTG), free RTG software written from
 # scratch: Workbench and programs on a graphics card in 256 colours, 16-bit and
 # 24/32-bit, with its own cybergraphics.library and Picasso96API.library. The
-# alternative to Picasso96 (include/picasso96.yaml): a build includes one of them.
+# alternative to Picasso96 (picasso96.yaml): a build includes one of them.
 #   options:
 #     graphics-card: zz9000
 #   step:
-#     - include: include/prismrtg.yaml
-#     - include: include/zz9000.yaml     # the card's network, audio and tools
+#     - include: prismrtg
+#     - include: zz9000                  # the card's network, audio and tools
 #
 # It drives the MNT ZZ9000, the Z3660, the Picasso II/II+, GBAPII++, Piccolo, Piccolo
 # SD64, Spectrum 28/24, Graffity and Picasso IV, the MiSTer Minimig core's RTG and
 # UAE's RTG card itself, and other cards through their Picasso96 driver. It finds
-# the card when the Amiga starts; graphics-card: (include/rtg.yaml) only picks the
+# the card when the Amiga starts; graphics-card: (rtg.yaml) only picks the
 # Workbench screen's default. Needs a 68020 or later and Kickstart 3.1.
 #
 # The Workbench screen after the first boot:
@@ -24,11 +24,11 @@
 # offers; running the installer again on the Amiga moves them back.
 
 options:
-  rtg: prismrtg                    # set by this file: include/rtg.yaml
+  rtg: prismrtg                    # set by this file: rtg.yaml
   prismrtg-screen: auto            # auto, 640x480, 800x600, 800x600x16, 1024x768x16 or keep
 
 step:
-  - include: rtg.yaml
+  - include: rtg
 
   - name: "Check: PrismRTG needs a 68020"
     when: {cpu: "<68020"}

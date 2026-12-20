@@ -4,8 +4,8 @@
 #   options:
 #     graphics-card: zz9000          # the card (below)
 #   step:
-#     - include: include/picasso96.yaml   # or prismrtg.yaml: one RTG system
-#     - include: include/zz9000.yaml      # the ZZ9000's own drivers, after it
+#     - include: picasso96                # or prismrtg: one RTG system
+#     - include: zz9000                   # the ZZ9000's own drivers, after it
 #
 # graphics-card:
 #   zz9000       MNT ZZ9000 (Picasso96 installs it as an Altais; zz9000.yaml then

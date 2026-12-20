@@ -1,14 +1,14 @@
 # IBrowse 3.1 (https://www.ibrowse-dev.net), the web browser, with AmiSSL 6.2 for
-# HTTPS (include/amissl.yaml). It needs MUI (include/mui.yaml), such as Zune68:
+# HTTPS (amissl.yaml). It needs MUI (mui.yaml), such as Zune68:
 #   step:
-#     - include: include/zune68.yaml     # or MUI, and options: {mui: installed}
-#     - include: include/roadshow.yaml   # a TCP/IP stack
-#     - include: include/ibrowse.yaml
+#     - include: zune68                  # or MUI, and options: {mui: installed}
+#     - include: roadshow                # a TCP/IP stack
+#     - include: ibrowse
 #
 # IBrowse is shareware: without a key it is the demo (one window, 30 minutes).
 # The key file you got when you registered goes into the IBrowse drawer with:
 #   options:
-#     ibrowse-key: media/IBrowse3Key     # relative to the build file
+#     ibrowse-key: "{media}/IBrowse3Key"   # or relative to the build file
 #
 # Its own installer, from ibrowse-dev.net. Options:
 #   ibrowse-drawer: "Work:"   the drawer the IBrowse drawer goes into; a drawer
@@ -17,10 +17,10 @@
 #                             (32 colours), 256 (256-colour images, which need
 #                             the PNG datatype, and animation) or truecolour
 #                             (256-colour images and a 24-bit animation); auto:
-#                             truecolour with a graphics card (include/rtg.yaml),
+#                             truecolour with a graphics card (rtg.yaml),
 #                             else 32
 #   ibrowse-amissl: true      false: no AmiSSL, so no HTTPS; or the build
-#                             includes include/amissl.yaml itself
+#                             includes amissl.yaml itself
 # The build of its image decoders and JavaScript for the CPU and FPU is chosen as
 # the installer does. Needs a 68020 or later.
 #
@@ -31,11 +31,11 @@ options:
   ibrowse-drawer: "Work:"          # where the IBrowse drawer goes: "SYS:", "Work:Internet/" ...
   ibrowse-colours: auto            # auto, 32, 256 or truecolour
   ibrowse-amissl: true             # false: no AmiSSL (no HTTPS), or the build includes it
-  ibrowse-key: ""                  # your key file: media/IBrowse3Key ("": the demo)
+  ibrowse-key: ""                  # your key file: "{media}/IBrowse3Key" ("": the demo)
 
 step:
-  - include: mui.yaml
-  - include: rtg.yaml
+  - include: mui
+  - include: rtg
 
   - name: "Check: IBrowse needs a 68020"
     when: {cpu: "<68020"}
@@ -43,10 +43,10 @@ step:
 
   - name: "Check: IBrowse needs MUI"
     when: {mui: none}
-    fail: "IBrowse needs MUI: include include/zune68.yaml before it, or set
+    fail: "IBrowse needs MUI: include zune68.yaml before it, or set
       options: mui: installed when MUI is on the disk already"
 
-  - include: amissl.yaml
+  - include: amissl
     when: {ibrowse-amissl: true}
 
   # ibrowse-drawer: "Work:Internet/": the installer would make Work:Internet with

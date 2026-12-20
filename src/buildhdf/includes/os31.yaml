@@ -1,8 +1,8 @@
 # AmigaOS 3.1 on a new disk, from the six floppies. Make it the build's first step:
 #   step:
-#     - include: include/os31.yaml
+#     - include: os31
 #
-# Needs the 3.1 ADFs in media/adf: amiga-os-310-install.adf, -workbench, -extras,
+# Needs the 3.1 ADFs in adf/ in a media folder: amiga-os-310-install.adf, -workbench, -extras,
 # -locale, -fonts and -storage. The install runs as from the Install floppy in DF0:,
 # and the script asks for the other floppies by name; they are all mounted, so it
 # finds them.
@@ -15,7 +15,7 @@
 # choices, copy this file and change answer: and keymaps:.
 #
 # Options, set in the build's options: to change them:
-#   mmulib: false        no MMULib (include/mmulib.yaml: the latest from Aminet)
+#   mmulib: false        no MMULib (mmulib.yaml: the latest from Aminet)
 
 options:
   mmulib: true                     # true: the latest MMULib from Aminet; false: none
@@ -31,12 +31,12 @@ step:
       language: english
       user-level: 0                 # DEFUSER=NOVICE, as in the icon
     volume:
-      - {image: ../../media/adf/amiga-os-310-install.adf, device: DF0}
-      - {image: ../../media/adf/amiga-os-310-workbench.adf}
-      - {image: ../../media/adf/amiga-os-310-extras.adf}
-      - {image: ../../media/adf/amiga-os-310-locale.adf}
-      - {image: ../../media/adf/amiga-os-310-fonts.adf}
-      - {image: ../../media/adf/amiga-os-310-storage.adf}
+      - {image: "{media}/adf/amiga-os-310-install.adf", device: DF0}
+      - {image: "{media}/adf/amiga-os-310-workbench.adf"}
+      - {image: "{media}/adf/amiga-os-310-extras.adf"}
+      - {image: "{media}/adf/amiga-os-310-locale.adf"}
+      - {image: "{media}/adf/amiga-os-310-fonts.adf"}
+      - {image: "{media}/adf/amiga-os-310-storage.adf"}
     answer:
       # The first question defaults to "Update Languages": answer it explicitly.
       - {prompt: 'Select "Install Release 3.1"', value: Install Release 3.1}
@@ -56,8 +56,8 @@ step:
   # Cloanto disk images have a packed SetPatch on the Workbench disk that the MMULibs installer doesn't recognize
   - name: SetPatch
     volume:
-      - {image: ../../media/adf/amiga-os-310-install.adf, device: DF0}
+      - {image: "{media}/adf/amiga-os-310-install.adf", device: DF0}
     actions: [{copy: "DF0:C/SetPatch", to: "SYS:C"}]
   # the latest MMULib from Aminet; options: mmulib: false leaves it out
-  - include: mmulib.yaml
+  - include: mmulib
     when: {mmulib: true}

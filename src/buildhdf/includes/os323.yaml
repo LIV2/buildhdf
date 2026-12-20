@@ -1,9 +1,9 @@
 # AmigaOS 3.2.3 on a new disk: 3.2 from the CD, then the 3.2.3 update, then the
-# latest MMULib from Aminet (include/mmulib.yaml) with the processor library for the
+# latest MMULib from Aminet (mmulib.yaml) with the processor library for the
 # build's CPU (none on a 68000 or 68010). Make it the build's first step, in place of
 # a 3.2 step:
 #   step:
-#     - include: include/os323.yaml
+#     - include: os323
 #
 # Options, set in the build's options: to change them:
 #   options:
@@ -12,8 +12,9 @@
 #                        installed: only the installer's separate "Install CPU
 #                        Support Libraries" does that, and 3.2.3 has none.
 #
-# Needs media/AmigaOS3.2CD.iso and Hyperion's media/AmigaOS-3.2.3.lha. The build's
-# system: describes the machine.
+# Needs AmigaOS3.2CD.iso and Hyperion's AmigaOS-3.2.3.lha in a media folder (the
+# build's media:, BUILDHDF_MEDIA, or media/ beside the build). The build's system:
+# describes the machine.
 #
 # 3.2 installs as the CD does it: Install3.2.adf from the CD as DA0:, and the script
 # loads the other ADFs itself. The update runs from Update3.2.3.adf as DA0:, as when
@@ -41,7 +42,7 @@ step:
       language: english
       user-level: 0
     volume:
-      - {iso: ../../media/AmigaOS3.2CD.iso, device: CD0}
+      - {iso: "{media}/AmigaOS3.2CD.iso", device: CD0}
       - {image: "AmigaOS3.2CD:ADF/Install3.2.adf", device: DA0}
     answer:
       - {function: askchoice, prompt: Please select one of the following, value: Install Release 3.2}
@@ -64,7 +65,7 @@ step:
       language: english
       user-level: 0
     volume:
-      - {url: ../../media/AmigaOS-3.2.3.lha, name: OS323}
+      - {url: "{media}/AmigaOS-3.2.3.lha", name: OS323}
       - {image: "OS323:Update3.2.3/ADFs/Update3.2.3.adf", device: DA0}
     answer:
       - {function: askoptions, prompt: Which languages should be updated, value: [English]}
@@ -72,5 +73,5 @@ step:
       - {function: askbool, prompt: moved to the, value: true}
 
   # the latest MMULib from Aminet; options: mmulib: false leaves it out
-  - include: mmulib.yaml
+  - include: mmulib
     when: {mmulib: true}

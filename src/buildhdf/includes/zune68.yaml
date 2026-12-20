@@ -1,10 +1,10 @@
 # Zune68 (https://github.com/reinauer/zune68), the AROS MUI replacement Zune
 # ported to AmigaOS 3: muimaster.library, the Zune preferences editor and the MUI
 # classes most programs use (NList, TextEditor, BetterString, TheBar, ...). A free
-# alternative to MUI for MUI programs such as IBrowse (include/ibrowse.yaml):
+# alternative to MUI for MUI programs such as IBrowse (ibrowse.yaml):
 #   step:
-#     - include: include/zune68.yaml
-#     - include: include/ibrowse.yaml
+#     - include: zune68
+#     - include: ibrowse
 #
 # Its own installer, from the GitHub release: muimaster.library goes into LIBS:, the
 # classes into MUI:Libs/MUI. Without a MUI: assign, the installer makes SYS:MUI the
@@ -17,11 +17,11 @@
 # the URL below.
 
 options:
-  mui: zune68                      # set by this file: include/mui.yaml
+  mui: zune68                      # set by this file: mui.yaml
   zune68-drawer: "SYS:MUI"         # MUI:, when it isn't assigned already: "Work:MUI" ...
 
 step:
-  - include: mui.yaml
+  - include: mui
 
   - name: Zune68 2026.11.26
     url: {url: "https://github.com/reinauer/zune68/releases/download/v2026.11.26/Zune68-2026.11.26-amigaos3-m68k.lha",

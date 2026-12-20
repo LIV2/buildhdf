@@ -3,7 +3,7 @@
 # speed, checks its geometry, data integrity and command support. From its GitHub
 # release:
 #   step:
-#     - include: include/devtest.yaml
+#     - include: devtest
 #
 # devtest goes into C:, or the drawer devtest-drawer gives. Its write tests (-d)
 # destroy the data on the drive they test.

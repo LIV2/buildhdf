@@ -2,8 +2,8 @@
 # install Chris Hooper's test tools for its hardware. After the OS, since the tools
 # go into its C: (its system: is the whole build's all the same):
 #   step:
-#     - include: include/os323.yaml
-#     - include: include/a3000.yaml
+#     - include: os323
+#     - include: a3000
 #
 #   sdmac 1.1    (https://github.com/cdhooper/amiga_sdmac_test) identifies and tests
 #                the SDMAC, the WD33C93A SCSI controller and Ramsey: sdmac, sdmac -t
@@ -12,7 +12,7 @@
 #
 # Both go into C:, or the drawer a3000-tools gives. The CPU is the build's: an A3000
 # has a 68030 (with an MMU) and a 68881 or 68882; a board such as
-# include/68060.yaml changes that.
+# 68060.yaml changes that.
 #
 # sdmac's release is a bare program, ZIPTest's an archive in its repository (a
 # commit's, so it doesn't change): a newer release means changing the URLs below.

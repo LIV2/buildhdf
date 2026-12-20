@@ -1,8 +1,8 @@
 # AmiSSL 6.2 (https://github.com/jens-maus/amissl), OpenSSL 4 as an Amiga shared
-# library: what IBrowse 3.1 (include/ibrowse.yaml), curl and other programs use for
+# library: what IBrowse 3.1 (ibrowse.yaml), curl and other programs use for
 # HTTPS. Its own installer, from its GitHub release:
 #   step:
-#     - include: include/amissl.yaml
+#     - include: amissl
 #
 # AmiSSL keeps everything in one drawer, AmiSSL: (libraries, certificates and the
 # OpenSSL tool), assigned in S:User-Startup with AmiSSL:Libs added to LIBS:. The

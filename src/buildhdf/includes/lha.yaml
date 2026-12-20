@@ -2,7 +2,7 @@
 # the lh4 to lh7 methods, self-extracting archives (-Qx) and mounting an archive as
 # a volume without unpacking it (Lha o). From its home page:
 #   step:
-#     - include: include/lha.yaml
+#     - include: lha
 #
 # Lha goes into C:, as its readme recommends (for Resident Lha, and -Qx, which reads
 # Lha from C:); an Lha there that is newer stays. Its guide goes into HELP:english,

@@ -1,7 +1,7 @@
 # WBDock2 2.907 (https://thomas-rapp.hier-im-netz.de/amiga/), Thomas Rapp's dock for
 # the Workbench: a bar of program icons, started from SYS:WBStartup.
 #   step:
-#     - include: include/wbdock2.yaml
+#     - include: wbdock2
 #
 # The WBDock2 drawer goes into SYS:Utilities, or another drawer (ending in : or /):
 #   options:

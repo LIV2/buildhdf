@@ -1,10 +1,10 @@
 # AmiTCP_NG 4.1.8, an open-source TCP/IP stack compatible with Roadshow
 # (https://github.com/MW0MWZ/AmiTCP_NG), with the build's network adapter set up
-# (include/network.yaml):
+# (network.yaml):
 #   options:
 #     network: genet
 #   step:
-#     - include: include/amitcp-ng.yaml
+#     - include: amitcp-ng
 #
 # The release archive's name has its version in it, so a newer release means
 # changing the URL below.
@@ -15,12 +15,12 @@
 # pool.ntp.org).
 
 step:
-  - include: network.yaml
+  - include: network
 
   - name: AmiTCP_NG
     url: https://github.com/MW0MWZ/AmiTCP_NG/releases/download/v4.1.8/AmiTCP_NG-v4.1.8.lha
 
-  - include: netinterface.yaml
+  - include: netinterface
 
   # a fixed address: AmiTCP_NG takes the gateway and name server in the interface file
   - name: AmiTCP_NG gateway and name server

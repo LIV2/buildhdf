@@ -238,7 +238,7 @@ MMULIB = os.environ.get("BUILDHDF_MMULIB_DIR")  # the extracted MMULib.lha (cont
 @pytest.mark.skipif(not MMULIB, reason="set BUILDHDF_MMULIB_DIR to an extracted MMULib.lha")
 @pytest.mark.parametrize("mmu", [True, False])
 def test_mmulib_without_mmu_starts_no_mutools(tmp_path, mmu):
-    """include/mmulib.yaml: MuFastRom and MuFastZero start at boot only with an MMU;
+    """mmulib.yaml: MuFastRom and MuFastZero start at boot only with an MMU;
     without, they fail and stop S:User-Startup."""
     from buildhdf.amigafs.adfs import AdfsBackend
     from buildhdf.build import Build
@@ -254,7 +254,9 @@ def test_mmulib_without_mmu_starts_no_mutools(tmp_path, mmu):
     b.write(["S", "User-Startup"], b";\n")
     b.close()
     (tmp_path / "include").mkdir()
-    text = open(os.path.join(os.path.dirname(__file__), "..", "examples", "include", "mmulib.yaml")).read()
+    from buildhdf.search import BUILTIN_INCLUDES
+
+    text = open(os.path.join(BUILTIN_INCLUDES, "mmulib.yaml")).read()
     (tmp_path / "include" / "mmulib.yaml").write_text(text.replace(
         "url: https://aminet.net/util/libs/MMULib.lha", "host: ../mmulib"))
     shutil.copytree(MMULIB, tmp_path / "mmulib" / "MMULib")
