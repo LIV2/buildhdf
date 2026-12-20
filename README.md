@@ -56,7 +56,8 @@ put together from include files, and `examples/` for the rest.
 
 - **Runs real Installer scripts**: the full language, including procedures, the ask
   functions, `copyfiles`/`copylib`, `startup`, `tooltype`/`iconinfo`, `getsum` and
-  `.Z` unpacking. Not implemented yet: `rexx`.
+  `.Z` unpacking. There is no ARexx: a job's `command:` rule decides what a `rexx`
+  statement returns.
 - **Scripted answers**: match questions by ask function and prompt;
   `buildhdf questions` lists everything a script can ask and prints a starting
   `answer:` list.

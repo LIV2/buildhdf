@@ -22,7 +22,7 @@ from .amigafs.backend import (
 from .answers import Question
 from .builtins_ask import yes_no
 from .builtins_core import fileonly, tackon
-from .errors import ERR_BADPARM, ScriptAbort, ScriptError
+from .errors import ERR_BADPARM, ERR_SCRIPT, ScriptAbort, ScriptError
 from .interp import PENDING, builtin
 from .values import to_int, to_str, wrap32
 
@@ -30,7 +30,7 @@ PENDING.difference_update({
     "copyfiles", "copylib", "makedir", "delete", "rename", "protect", "textfile",
     "startup", "makeassign", "run", "execute", "exists", "getsize", "getdiskspace",
     "getdevice", "getassign", "getenv", "earlier", "getsum", "foreach",
-    "expandpath", "askdisk",
+    "expandpath", "askdisk", "rexx",
 })
 
 
@@ -775,6 +775,29 @@ def _execute(it, nodes):
         return _with_execute_dir(it, lambda: amigados.execute_script(it, path, script_args))
     except AmigaFSError as e:
         raise it.dos_error(e)
+
+
+@builtin("rexx")
+def _rexx(it, nodes):
+    """(rexx SCRIPT ARGS...) runs "rx SCRIPT ARGS" (the arguments joined with
+    spaces, as InstallerLG does). buildhdf has no ARexx (vamos has no
+    RexxMast), so a job's command: rule matching that line decides the result,
+    as for a command it should not run; without one the step stops."""
+    a = it.args(nodes)
+    it.need(a, 1, "rexx")
+    line = " ".join(["rx"] + [to_str(v) for v in a.pos])
+    if not _acting(it, a, line):
+        return 0
+    it.need_vfs()
+    cl = amigados.parse_command_line(line)
+    rule = amigados.command_rule(it, line, cl) if cl is not None else None
+    if rule is None or rule.get("run", False):
+        raise ScriptError(ERR_SCRIPT, f"{line}: buildhdf can't run ARexx scripts; give the job a command: rule "
+                                      f"that matches this line (match: '^rx ', rc: 0) to decide its result")
+    it.emit("rexx", line)
+    rc = amigados.run_command_line(it, line)
+    it.vars["@ioerr"] = 0
+    return rc
 
 
 # ------------------------------------------------------------------ icons

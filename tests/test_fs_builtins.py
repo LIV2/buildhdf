@@ -431,3 +431,32 @@ def test_getsum_matches_showconfigenh():
     if not adf.exists():
         pytest.skip(f"{adf} not found (set BUILDHDF_ADF_DIR)")
     assert file_sum(read_adf_file(adf, "Tools/ShowConfig")) == 1381896957
+
+
+def test_rexx_without_a_rule_stops():
+    """buildhdf has no ARexx: without a command: rule, (rexx) stops the step and
+    names the line a rule should match."""
+    _, res, _ = run('(rexx "Src:Setup.rexx" "QUIET")')
+    assert res.status == "error"
+    assert "rx Src:Setup.rexx QUIET" in res.message and "command:" in res.message
+
+
+def test_rexx_takes_a_command_rule():
+    rules = [{"match": r"^rx \S*Setup\.rexx", "rc": 5, "output": "done\n", "env": {"SetupDone": "1"}}]
+    it, res, vfs = run('(set r (rexx "Src:Setup.rexx" "QUIET"))', settings={"_command_rules": rules})
+    assert res.status == "ok", res.message
+    assert it.vars["r"] == 5
+    assert vfs.read("ENV:SetupDone") == b"1"
+    assert ("rexx", "rx Src:Setup.rexx QUIET") in it.events
+
+
+def test_rexx_rule_cannot_run_it():
+    rules = [{"match": r"^rx ", "run": True}]
+    _, res, _ = run('(rexx "Src:Setup.rexx")', settings={"_command_rules": rules})
+    assert res.status == "error" and "can't run ARexx" in res.message
+
+
+def test_rexx_pretend():
+    it, res, _ = run('(set r (rexx "Src:Setup.rexx"))', pretend=True)
+    assert res.status == "ok" and it.vars["r"] == 0
+    assert ("pretend", "rx Src:Setup.rexx") in it.events

@@ -874,6 +874,15 @@ answer:
 
 MultiView, AmigaGuide, More, Ed and IconEdit are always skipped (return code 0).
 
+`(rexx SCRIPT ARGS)` is matched as the line `rx SCRIPT ARGS`. buildhdf can't run ARexx
+scripts, so a rule must decide the result (`run: true` isn't possible); without one the
+step stops and names the line:
+
+```yaml
+command:
+  - {match: '^rx \S*Setup\.rexx', rc: 0, env: {SetupDone: "1"}}
+```
+
 #### `vamos`
 
 | Key | Default | Meaning |
