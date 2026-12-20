@@ -35,6 +35,9 @@ buildhdf run -c JOB.yaml [SCRIPT]              # run (script from the job if omi
     --log              print the full event log
     --strict           report undefined variables, bad formats, failed file operations
 buildhdf build BUILD.yaml [--log]              # create a hardfile and run several jobs on it
+    --no-cache         run every step, without the step cache
+    --from-step N      run the steps from step N on again, even if they are cached
+buildhdf cache [clean]                         # the step cache's size, or empty it
 buildhdf parse SCRIPT                          # syntax check
 ```
 
@@ -106,6 +109,39 @@ Every step gets the target partitions as writable volumes, under their device na
 (an installer's `makeassign`, or `Assign` it runs) is still there in the later steps,
 as it would be on the Amiga until it restarts: Zune68's installer assigns `MUI:`, and
 IBrowse's, a step later, copies its classes there.
+
+### Rebuilding: the step cache
+
+buildhdf keeps the image as it is after each step, in `~/.cache/buildhdf/steps`. When
+you build again, the steps that haven't changed are not run: the image is restored
+from the last of them, and only the steps after it run. Adding a package at the end
+of a build that installs AmigaOS takes the time the package takes.
+
+A step runs again when anything it depends on changes, and so does every step after
+it:
+
+- the step itself: its settings, answers and actions, or its job file;
+- the machine (`system:`), or an option the step uses (a placeholder or a `when:`
+  key in it; other options don't count);
+- a file it reads: a local archive, image, ISO or script by its size and date, and
+  a `host:` folder by its files' sizes and dates;
+- a download, when the server has a newer file (see
+  [Packages from a URL](#packages-from-a-url));
+- the target's layout (size, partitions, RDB drivers), or buildhdf itself.
+
+A build that stops at a failed step starts from that step next time. `--from-step N`
+runs the steps from N on again anyway, for example after changing something buildhdf
+doesn't see, such as a program on a server that doesn't say when its file changed;
+`--no-cache` runs every step and keeps nothing.
+
+Images are copied as clones on file systems that can (APFS on macOS, Btrfs or XFS on
+Linux), so a copy takes almost no space until it changes; elsewhere they are copied
+sparsely. The cache holds the last run of each build file, and drops the builds used
+longest ago while it is larger than 20 GiB (`BUILDHDF_STEP_CACHE_MAX=50Gi` to change
+that). `buildhdf cache` shows what it holds, and `buildhdf cache clean` empties it.
+
+The step cache is not used for a real disk (`target: disk:`), nor with `target:
+create: false`, where the steps install onto what is already there: every step runs.
 
 ### Base disks
 
@@ -330,11 +366,17 @@ or an archive on your computer: `{url: ../media/AmigaOS-3.2.3.lha}` (relative to
 file that names it; not copied to the cache). A single Amiga program (a hunk file,
 such as the bare executable some GitHub releases have) works too: the volume then
 holds just it, under its name (`…/release_1.1/sdmac` gives `sdmac:sdmac`).
-buildhdf downloads it (once, cached in `~/.cache/buildhdf/downloads`), checks that
+buildhdf downloads it into `~/.cache/buildhdf/downloads`, checks that
 it really is an LHA or zip archive or a program (not an error page), extracts it into a temporary
 directory, and mounts it read-only under the archive's name (`Package.zip` becomes
 `Package:`). Optional: `sha256:`,
-`cache: false`, `name:`.
+`cache: false` (download it every time), `name:`.
+
+Each build takes the latest release: the first time a build uses a URL, buildhdf asks
+the server whether its file is newer than the cached copy (with the ETag and
+Last-Modified date it was sent with), and downloads it again only if it is. A server
+that sends neither has the file downloaded again each build. When the server can't be
+reached, or sends an error page, the cached copy is used, with a warning.
 
 Without `settings: script`, the archive's installer is found from its icons: the
 shallowest `.info` whose default tool is `Installer`, its `SCRIPT=` tooltype, and its
@@ -495,7 +537,8 @@ target:
     - {name: DH1, label: Work, size: rest}
 ```
 
-The whole disk is used, so `size:` is left out. With `create: true` (the default)
+The whole disk is used, so `size:` is left out. The [step
+cache](#rebuilding-the-step-cache) is not used: every step runs. With `create: true` (the default)
 the old contents are erased: the first and last MiB are zeroed (an old PC partition
 table and its backup copy at the end of the disk), and a new RDB and partitions are
 written. With `create: false` the steps install onto the disk's existing

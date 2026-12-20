@@ -48,6 +48,10 @@ Every step gets the build's volume: list (a step's own volume with the same
 name or device replaces an entry) and the target partitions as writable
 volumes, which replace any volume the job declares with the same device name. A step that ends with an
 error stops the build.
+
+With the step cache (``run(step_cache=True)``, as ``buildhdf build`` does), the
+image after each step is kept, and a rebuild restores it from the last unchanged
+step instead of running the steps up to there (stepcache.py).
 """
 
 from __future__ import annotations
@@ -81,6 +85,7 @@ class StepResult:
     message: str
     events: list = field(default_factory=list)
     questions: list = field(default_factory=list)
+    cached: bool = False  # restored from the step cache, not run
 
 
 STEP_DIR = "_dir"  # where an included step came from: its relative paths start there
@@ -211,6 +216,7 @@ class Build:
 
         self.config = dict(config)
         self.base_dir = base_dir
+        self.path = None  # the build file, when loaded from one (the step cache's name for it)
         build_options = machine.check_options(self.config.get("options"), "options")
         self.build_options = dict(build_options or {})  # the build file's own, without its includes'
         self.included_options: set = set()
@@ -234,7 +240,9 @@ class Build:
     def load(cls, path: str) -> "Build":
         from . import config
 
-        return cls(config.load(path), os.path.dirname(os.path.abspath(path)))
+        build = cls(config.load(path), os.path.dirname(os.path.abspath(path)))
+        build.path = os.path.abspath(path)
+        return build
 
     # ------------------------------------------------------------ target
 
@@ -298,17 +306,23 @@ class Build:
             out.append((tmp, spec))
         return out
 
-    def create_target(self, log=print):
-        image = self.image_path()
+    def _check_overwrite(self):
+        """The target may be written: a disk, or an image that exists, needs overwrite: true."""
         disk = self.target_disk()
         if disk:
             if not self.target.get("overwrite", False):
                 raise FileExistsError(f"{disk.description}: everything on it will be erased "
                                       "(set target: overwrite: true to do that)")
+        elif os.path.exists(self.image_path()) and not self.target.get("overwrite", False):
+            raise FileExistsError(f"{self.image_path()} exists (set target: overwrite: true to replace it)")
+
+    def create_target(self, log=print):
+        image = self.image_path()
+        disk = self.target_disk()
+        self._check_overwrite()
+        if disk:
             log(f"erasing {disk.description}")
         elif os.path.exists(image):
-            if not self.target.get("overwrite", False):
-                raise FileExistsError(f"{image} exists (set target: overwrite: true to replace it)")
             os.remove(image)
         filesystems = self._filesystem_files()
         # room in the RDB for the drivers: about one LSEG block per 492 bytes
@@ -501,12 +515,32 @@ class Build:
         log("    ok")
         return StepResult(name, "ok", msg)
 
-    def run(self, log=print) -> list[StepResult]:
+    def run(self, log=print, step_cache: bool = False, from_step: int | None = None) -> list[StepResult]:
+        """Create the target and run the steps. With ``step_cache`` the image after
+        each step is kept (stepcache.py), and a rebuild restores it from the last
+        unchanged step instead of running the steps up to there; ``from_step``
+        runs every step from that one (counted from 1) again."""
+        from . import fetch
+
+        fetch.new_run()  # every URL is checked for a newer file, once in this build
         disk = self.target_disk()  # checked before anything is written
+        cache = None
+        if step_cache:
+            if disk:
+                log("the step cache is not used for a real disk: every step runs")
+            elif not self.target.get("create", True):
+                log("the step cache is not used for an existing image (target: create: false): every step runs")
+            else:
+                from .stepcache import StepCache
+
+                cache = StepCache(self.path or os.path.join(self.base_dir, "<build>"))
         if self.target.get("create", True):
-            self.create_target(log)
+            if cache:
+                self._check_overwrite()  # created, or restored from the cache, before the first step runs
+            else:
+                self.create_target(log)
         try:
-            return self._run_steps(log)
+            return self._run_steps(log, cache, from_step)
         finally:
             if disk:
                 os.sync()
@@ -523,8 +557,21 @@ class Build:
         return str(step.get("name") or step.get("job") or url_name
                    or ("base" if "base" in step else "fail" if "fail" in step else f"step {i}"))
 
-    def _run_steps(self, log) -> list[StepResult]:
+    @staticmethod
+    def _cache_payload(cfg: dict, m: dict) -> dict:
+        """What a job step's step-cache key covers: its settings and the machine,
+        with only the options it uses (placeholders and when: keys left in a job
+        file), so changing another option doesn't run it again."""
         from . import machine
+
+        used = machine.used_options({k: v for k, v in cfg.items() if k != "options"})
+        cfg = {**cfg, "options": {k: v for k, v in (cfg.get("options") or {}).items() if k in used}}
+        m = {**m, "_options": {k: v for k, v in (m.get("_options") or {}).items() if k in used}}
+        return {"job": cfg, "machine": m}
+
+    def _run_steps(self, log, cache=None, from_step: int | None = None) -> list[StepResult]:
+        from . import machine
+        from . import stepcache
         from .config import ConfigError
 
         results = []
@@ -532,6 +579,63 @@ class Build:
         total = len(self.config.get("step", []))
         for name in self.unused_options():
             log(f"warning: options: {name} is not used by any step (a typo?)")
+        # With the step cache, nothing runs while the steps are those of a cached
+        # run: the image is restored from the last of them before the first step
+        # that changed (or at the end).
+        key = None
+        if cache:
+            try:
+                key = stepcache.layout_key(self.target, self.base_dir, log)
+            except (OSError, ValueError, RuntimeError) as e:
+                log(f"warning: the step cache is not used: {e}")
+                cache = None
+        replay = cache is not None
+        hit = None  # (key, step number) of the last step found in the cache
+        chain: list[str] = []  # this run's keys, recorded for the next
+
+        def materialize():
+            nonlocal replay
+            if not replay:
+                return
+            replay = False
+            if hit:
+                image = self.image_path()
+                if os.path.exists(image):
+                    os.remove(image)
+                cache.restore(hit[0], image)
+                log(f"    image restored from the step cache (after step {hit[1]})")
+            else:
+                self.create_target(log)
+
+        def step_key(payload, base):
+            nonlocal cache
+            try:
+                return stepcache.step_key(key, payload, base, self.image_path(), log)
+            except Exception as e:  # a download that fails: the step reports it when it runs
+                log(f"    warning: the step cache is not used from here on: {e}")
+                materialize()
+                cache = None
+                return None
+
+        def cached(k, i, name) -> bool:
+            nonlocal hit, carried, key
+            if not (replay and k and cache.has(k) and (from_step is None or i < from_step)):
+                return False
+            hit = (k, i)
+            carried = cache.state(k).get("carried") or {}
+            key = k
+            chain.append(k)
+            log(f"[{i}/{total}] {name}: from the step cache")
+            results.append(StepResult(name, "ok", "from the step cache", cached=True))
+            return True
+
+        def keep(k, name):
+            nonlocal key
+            if cache and k:
+                cache.store(k, self.image_path(), {"carried": carried}, name)
+                key = k
+                chain.append(k)
+
         for i, step in enumerate(self.config.get("step", []), 1):
             # the machine decides: when: (the step's and its includes'), {cpu} and
             # CPU choices in the step
@@ -546,14 +650,16 @@ class Build:
                 step = self._option_paths({k: v for k, v in step.items() if k not in ("when", STEP_WHEN)})
                 step = machine.apply(step, m, f"step {i}", skip=("system", "options", STEP_DIR))
             except (ConfigError, ValueError) as e:  # a bad ROM or a CPU choice with nothing for this CPU
+                materialize()
                 name = self.step_name(step, i)
                 log(f"[{i}/{total}] {name} ...\n    error: {e}")
                 results.append(StepResult(name, "error", str(e)))
                 log(f"build stopped at step {i} ({name})")
                 break
             name = self.step_name(step, i)
-            log(f"[{i}/{total}] {name} ...")
             if "fail" in step:  # an include's check: when: says when this build can't go on
+                materialize()
+                log(f"[{i}/{total}] {name} ...")
                 extra = set(step) - {"name", "fail", STEP_DIR}
                 msg = (f"a fail: step has only name:, fail: and when: (not {', '.join(sorted(extra))})" if extra
                        else str(step["fail"]))
@@ -562,12 +668,23 @@ class Build:
                 log(f"build stopped at step {i} ({name})")
                 break
             if "base" in step:
+                k = step_key({"base": step}, step.get(STEP_DIR, self.base_dir)) if cache else None
+                if cached(k, i, name):
+                    continue
+                materialize()
+                log(f"[{i}/{total}] {name} ...")
                 results.append(self._base(step, name, log))
                 if results[-1].status != "ok":
                     log(f"build stopped at step {i} ({name})")
                     break
+                keep(k, name)
                 continue
             cfg, base = self._step_config(step)
+            k = step_key(self._cache_payload(cfg, m), base) if cache else None
+            if cached(k, i, name):
+                continue
+            materialize()
+            log(f"[{i}/{total}] {name} ...")
             if carried:
                 cfg["_carried_assigns"] = copy.deepcopy(carried)
             job = Job(cfg, base)
@@ -587,4 +704,8 @@ class Build:
             if res.status not in OK_STATUSES:
                 log(f"build stopped at step {i} ({name})")
                 break
+            keep(k, name)
+        materialize()  # every step came from the cache (or there were none)
+        if cache is not None and chain:
+            cache.record(chain)
         return results

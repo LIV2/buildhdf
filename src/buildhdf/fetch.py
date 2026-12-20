@@ -3,7 +3,7 @@ A single Amiga program (a hunk file, such as a GitHub release's bare executable)
 is taken too: it becomes the only file of the volume, under its own name.
 
 A job or build volume ``{url: https://…/Package.lha}`` is downloaded (cached in
-``~/.cache/buildhdf/downloads``), extracted into a temporary directory with Lhasa
+``~/.cache/buildhdf/downloads``, and checked for a newer file once per run), extracted into a temporary directory with Lhasa
 (the ``lha`` command), and mounted read-only. A zip archive (``Package.zip``; the
 contents decide, not the name) is extracted with Python's ``zipfile``: see
 ``extract_zip``. A step without ``settings: script``
@@ -31,12 +31,15 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
+import logging
 import os
 import re
 import shutil
 import struct
 import subprocess
 import time
+import urllib.error
 import urllib.request
 import zipfile
 
@@ -73,38 +76,98 @@ def is_archive(data: bytes) -> bool:
     return is_lha(data) or is_zip(data) or is_program(data)
 
 
+_checked: set = set()  # cached files already revalidated in this run (new_run)
+
+
+def new_run():
+    """Start a new run (a build): each URL is checked with its server again, once."""
+    _checked.clear()
+
+
+def _read_meta(path: str) -> dict:
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _warn(log, text: str):
+    if log:
+        log(f"warning: {text}")
+    else:
+        logging.getLogger(__name__).warning("warning: %s", text)
+
+
 def download(url: str, use_cache: bool = True, sha256: str | None = None, timeout: int = 120, log=None) -> str:
-    """Download ``url`` (once; later runs use the cache) and return the local file."""
+    """Download ``url`` and return the local file, kept in the cache. A cached
+    file is checked with the server once per run (new_run): a conditional request
+    with the ETag and Last-Modified it was sent with, so a newer file replaces it
+    and an unchanged one (304) is not sent again. A server that gives neither has
+    the file sent again. When the server can't be reached, the cached file is used,
+    with a warning."""
     name = os.path.basename(url.split("?", 1)[0]) or "download"
     key = hashlib.sha1(url.encode()).hexdigest()[:12]
     target = os.path.join(cache_dir(), f"{key}-{name}")
-    if use_cache and os.path.isfile(target):
+    meta_path = target + ".meta"
+    cached = use_cache and os.path.isfile(target)
+    if cached and target in _checked:
         data = open(target, "rb").read()
     else:
-        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        headers = {"User-Agent": USER_AGENT}
+        meta = _read_meta(meta_path) if cached else {}
+        if meta.get("etag"):
+            headers["If-None-Match"] = meta["etag"]
+        if meta.get("last-modified"):
+            headers["If-Modified-Since"] = meta["last-modified"]
+        req = urllib.request.Request(url, headers=headers)
         last = None
-        for attempt in range(3):
+        data = None
+        for attempt in range(1 if cached else 3):
             try:
                 with urllib.request.urlopen(req, timeout=timeout) as r:
                     expected = r.headers.get("Content-Length")
+                    validators = {"etag": r.headers.get("ETag"), "last-modified": r.headers.get("Last-Modified")}
                     data = r.read()
                 if expected is not None and len(data) != int(expected):
                     raise FetchError(f"{url}: got {len(data)} of {expected} bytes")
                 break
+            except urllib.error.HTTPError as e:
+                if e.code == 304 and cached:  # not modified: the cached file is current
+                    data = None
+                    last = None
+                    break
+                last = e
             except Exception as e:  # network errors, short reads: retry
                 last = e
-                if log:
-                    log(f"download {url} failed ({e}), retrying")
+            data = None
+            if log and not cached:
+                log(f"download {url} failed ({last}), retrying")
+        if data is None and last is not None:
+            if not cached:
+                raise FetchError(f"cannot download {url}: {last}")
+            _warn(log, f"cannot check {url} ({last}): using the cached copy")
+        if data is None:  # not modified, or the server can't be reached
+            data = open(target, "rb").read()
         else:
-            raise FetchError(f"cannot download {url}: {last}")
-        if not is_archive(data):
-            hint = " (the server sent a web page, perhaps an error: try a mirror)" if data[:15].lower().lstrip().startswith((b"<!doctype", b"<html")) else ""
-            raise FetchError(f"{url} is not an LHA or zip archive, or an Amiga program{hint}")
-        os.makedirs(cache_dir(), exist_ok=True)
-        tmp = target + ".part"
-        with open(tmp, "wb") as f:
-            f.write(data)
-        os.replace(tmp, target)
+            if not is_archive(data):
+                hint = " (the server sent a web page, perhaps an error: try a mirror)" if data[:15].lower().lstrip().startswith((b"<!doctype", b"<html")) else ""
+                if cached:
+                    _warn(log, f"{url} is not an LHA or zip archive, or an Amiga program{hint}: "
+                               "using the cached copy")
+                    data = open(target, "rb").read()
+                else:
+                    raise FetchError(f"{url} is not an LHA or zip archive, or an Amiga program{hint}")
+            else:
+                os.makedirs(cache_dir(), exist_ok=True)
+                tmp = target + ".part"
+                with open(tmp, "wb") as f:
+                    f.write(data)
+                os.replace(tmp, target)
+                with open(meta_path + ".part", "w", encoding="utf-8") as f:
+                    json.dump({"url": url, **{k: v for k, v in validators.items() if v}}, f)
+                os.replace(meta_path + ".part", meta_path)
+        _checked.add(target)
     if sha256 and hashlib.sha256(data).hexdigest().lower() != sha256.lower():
         raise FetchError(f"{url}: SHA-256 mismatch")
     return target

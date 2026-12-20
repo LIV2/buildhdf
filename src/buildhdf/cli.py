@@ -142,7 +142,7 @@ def _cmd_build(args) -> int:
     from .build import OK_STATUSES, Build
 
     build = Build.load(args.build)
-    results = build.run()
+    results = build.run(step_cache=not args.no_cache, from_step=args.from_step)
     if args.log:
         for r in results:
             print(f"===== {r.name}")
@@ -150,11 +150,38 @@ def _cmd_build(args) -> int:
                 print(f"[{kind}] {text}")
     failed = [r for r in results if r.status not in OK_STATUSES]
     skipped = sum(r.status == "skipped" for r in results)
+    cached = sum(r.cached for r in results)
     done = len(results) - len(failed) - skipped
     print(f"build: {done}/{len(build.config.get('step', []))} steps completed"
+          + (f" ({cached} from the step cache)" if cached else "")
           + (f", {skipped} skipped (not for this machine)" if skipped else "")
           + (f", failed: {failed[0].name}: {failed[0].message}" if failed else ""))
     return 1 if failed or len(results) < len(build.config.get("step", [])) else 0
+
+
+def _size(n: int) -> str:
+    for unit in ("bytes", "KiB", "MiB", "GiB"):
+        if n < 1024 or unit == "GiB":
+            return f"{n} {unit}" if unit == "bytes" else f"{n:.1f} {unit}"
+        n /= 1024
+    return str(n)
+
+
+def _cmd_cache(args) -> int:
+    from . import stepcache
+
+    if args.action == "clean":
+        stepcache.clean()
+        print(f"emptied the step cache ({stepcache.cache_root()})")
+        return 0
+    cache = stepcache.StepCache("")
+    entries = cache.entries()
+    print(f"step cache: {stepcache.cache_root()}")
+    print(f"  {len(entries)} images, {_size(sum(entries.values()))} "
+          f"(limit {os.environ.get('BUILDHDF_STEP_CACHE_MAX') or stepcache.DEFAULT_MAX}, BUILDHDF_STEP_CACHE_MAX)")
+    for build, chain in cache.builds():
+        print(f"  {build}: {len(chain)} steps, {_size(sum(entries.get(k, 0) for k in chain))}")
+    return 0
 
 
 def main(argv=None) -> int:
@@ -191,7 +218,15 @@ def main(argv=None) -> int:
     b = sub.add_parser("build", help="create a hardfile and run several install jobs on it")
     b.add_argument("build", help="YAML build file (target, system, step)")
     b.add_argument("--log", action="store_true", help="print every step's event log")
+    b.add_argument("--no-cache", action="store_true",
+                   help="run every step, without the step cache (the image after each step, for rebuilds)")
+    b.add_argument("--from-step", type=int, metavar="N",
+                   help="run the steps from step N (counted from 1) again, even if they are in the step cache")
     b.set_defaults(fn=_cmd_build)
+
+    c = sub.add_parser("cache", help="show the step cache's size, or empty it")
+    c.add_argument("action", nargs="?", choices=["show", "clean"], default="show")
+    c.set_defaults(fn=_cmd_cache)
 
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING, format="%(message)s")
