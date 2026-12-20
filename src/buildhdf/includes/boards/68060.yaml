@@ -7,7 +7,7 @@
 # actions, {cpu} in paths, and CPU choices like {68060: x.060, default: x.000}.
 # A board's own tools go in its steps; a file for one board can include this one:
 #   step:
-#     - include: 68060
+#     - include: boards/68060
 #     - url: ...                      # the board's tools
 
 system:

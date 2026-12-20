@@ -1,0 +1,25 @@
+# An Amiga 3000: include it first in a build, before the OS, to make the machine
+# an A3000 (ECS). The OS includes then also install Chris Hooper's tools for the
+# A3000's hardware, sdmac and ZIPTest (machines/tools.yaml).
+#   step:
+#     - include: machines/a3000
+#     - include: os323
+#
+# Its system: adds to the build's (the build may repeat the same values but not set
+# others). The CPU and Kickstart are the build's, or a board's file's
+# (boards/68060.yaml): a stock A3000 has a 68030 with an MMU and a 68881 or
+# 68882: cpu: 68030 and fpu: "68882".
+#
+# The options are the machine's facts that includes use; the build's options:
+# change them. A CD drive is on the built-in SCSI (scsi.device); its unit is its
+# SCSI ID, 2 here: set cd-unit for another.
+
+system:
+  model: A3000
+  chiprev: ECS
+
+options:
+  cd-device: scsi.device           # the built-in SCSI, or a controller's
+  cd-unit: 2                       # the drive's SCSI ID: 0 ... 6
+
+step: []

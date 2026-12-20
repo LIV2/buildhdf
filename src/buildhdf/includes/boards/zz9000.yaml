@@ -3,8 +3,8 @@
 # (ZZ9000Net.device), ZZ9000AX audio (AHI and MHI), and ZZTop with the other tools.
 # After the build's RTG system:
 #   step:
-#     - include: picasso96                 # or prismrtg.yaml
-#     - include: zz9000
+#     - include: picasso96                 # or prismrtg
+#     - include: boards/zz9000
 #
 # This makes graphics-card: zz9000 the default (rtg.yaml). With Picasso96,
 # the drivers' own installer runs: it needs Picasso96 installed first, with the card
@@ -34,7 +34,7 @@ step:
     when: {rtg: none}
     fail: >-
       the ZZ9000 drivers need an RTG system installed first: include
-      picasso96.yaml or prismrtg.yaml before zz9000.yaml
+      picasso96 or prismrtg before boards/zz9000
 
   # With Picasso96: the drivers' installer, from a copy in SYS:T. Two of the names it
   # writes are too long for FFS (30 characters), which fails the install (on a real

@@ -1,0 +1,37 @@
+# The tools for the build's machine, chosen by its model. The OS includes (os31,
+# os314, os323) include this file at their end, so the tools land in the new C:
+# whichever machine file the build starts with; a build that installs its OS
+# another way (a base: disk) includes it after that:
+#   step:
+#     - base: {image: "{media}/workbench-322.hdf"}
+#     - include: machines/tools
+#
+#   A3000   sdmac 1.1    (https://github.com/cdhooper/amiga_sdmac_test) identifies and
+#                        tests the SDMAC, the WD33C93A SCSI controller and Ramsey:
+#                        sdmac, sdmac -t
+#           ZIPTest 1.1  (https://github.com/cdhooper/amiga_ziptest) tests the ZIP
+#                        fast memory chip by chip, even memory AmigaOS doesn't find:
+#                        ziptest
+#
+# They go into C:, or the drawer machine-tools-drawer gives; machine-tools: false
+# leaves them out.
+#
+# sdmac's release is a bare program, ZIPTest's an archive in its repository (a
+# commit's, so it doesn't change): a newer release means changing the URLs below.
+
+options:
+  machine-tools: true              # true: the machine's tools; false: none
+  machine-tools-drawer: "C:"       # where they go: "C:", "SYS:Tools/" ...
+
+step:
+  - name: sdmac 1.1 (A3000 SDMAC and SCSI test)
+    when: {model: A3000, machine-tools: true}
+    url: https://github.com/cdhooper/amiga_sdmac_test/releases/download/release_1.1/sdmac
+    actions:
+      - {copy: sdmac, to: "{machine-tools-drawer}"}
+
+  - name: ZIPTest 1.1 (A3000 ZIP memory test)
+    when: {model: A3000, machine-tools: true}
+    url: https://raw.githubusercontent.com/cdhooper/amiga_ziptest/89ba332a4a37d8df5920dbf4b660583f6f2e7be7/releases/ZIPTest-1.1.lha
+    actions:
+      - {copy: ZIPTest/ziptest, to: "{machine-tools-drawer}"}

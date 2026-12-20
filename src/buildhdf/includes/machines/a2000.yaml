@@ -1,0 +1,24 @@
+# An Amiga 2000: include it first in a build, before the OS, to make the machine
+# an A2000 (OCS). An A2000 with the ECS chips: copy this file beside the build as
+# machines/a2000.yaml and set chiprev: ECS.
+#   step:
+#     - include: machines/a2000
+#     - include: os323
+#
+# Its system: adds to the build's (the build may repeat the same values but not set
+# others). The CPU and Kickstart are the build's, or a board's file's
+# (boards/68060.yaml): a stock A2000 has a 68000.
+#
+# The options are the machine's facts that includes use; the build's options:
+# change them. It has no hard disk or CD controller of its own: cd-device and
+# cd-unit are the controller's (an A2091's scsi.device, a GVP's gvpscsi.device ...).
+
+system:
+  model: A2000
+  chiprev: OCS
+
+options:
+  cd-device: ""                    # none built in: the controller's: "gvpscsi.device" ...
+  cd-unit: ""                      # none built in: the drive's unit there: 0, 1, 2 ...
+
+step: []

@@ -1,11 +1,11 @@
 # An A1200 with a 68060 board, put together from include files:
-#   the machine here (partitions, Kickstart, model), the CPU from 68060.yaml,
-#   AmigaOS 3.2.3 (with MMULib's 68060.library) from os323.yaml, then xSysInfo
-#   and WHDLoad.
+#   the disk and the Kickstart here, the machine from machines/a1200 (model,
+#   chipset, where a CD drive is), the CPU from boards/68060, AmigaOS 3.2.3 (with
+#   MMULib's 68060.library) from os323, then xSysInfo and WHDLoad.
 #
 #   buildhdf build examples/a1200.yaml
 #
-# Swap 68060.yaml for another board's file, or leave it out and set cpu:
+# Swap boards/68060 for another board's file, or leave it out and set cpu:
 # below: the same includes then install what suits that CPU.
 
 target:
@@ -18,9 +18,8 @@ target:
 
 media: ../media                   # the folder of the OS media (the CD, the update archive)
 
-system:                           # the machine; 68060.yaml adds cpu and fpu
+system:                           # machines/a1200 adds model and chiprev, boards/68060 cpu and fpu
   kickstart: "47.96"              # A1200 ROM on the 3.2 CD (kicka1200.rom)
-  model: A1200
   vblank: 50
   total-mem: 69206016             # 2 MiB chip + 64 MiB fast
 
@@ -39,8 +38,8 @@ options:                          # choices the includes offer
   # amissl-drawer: auto           # auto (Work: if it exists, else SYS:), "SYS:" ...
   # wbdock2-style: classic        # classic, funny, lcars, spellarium or none
   # wbdock2-drawer: "SYS:Utilities/"  # where the WBDock2 drawer goes
-  # cd-device: scsi.device        # the CD drive's device: scsi.device, uaescsi.device (WinUAE) ...
-  # cd-unit: auto                 # its unit: auto (1 here, the IDE slave), or 0, 1, 2 ...
+  # cd-device: uaescsi.device     # the CD drive's device (machines/a1200: scsi.device, the IDE)
+  # cd-unit: 0                    # its unit (machines/a1200: 1, the IDE slave): 0, 1, 2 ...
   # odfs-name: CD0                # the CD drive's name: CD0, OD0 ...
   # odfs-control: ""              # mount options: "LOWERCASE UDF" ...
   # odfs-cdda-icon: true          # true: the disk icon of audio CDs; false
@@ -50,7 +49,8 @@ options:                          # choices the includes offer
   # lha-guide: "HELP:english/"    # where Lha.guide goes: "SYS:Tools/" ... or none
 
 step:
-  - include: 68060
+  - include: machines/a1200
+  - include: boards/68060
   - include: os323
   - include: xsysinfo
   - include: whdload

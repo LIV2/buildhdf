@@ -1,0 +1,22 @@
+# An Amiga 1200: include it first in a build, before the OS, to make the machine
+# an A1200 (AGA).
+#   step:
+#     - include: machines/a1200
+#     - include: os323
+#
+# Its system: adds to the build's (the build may repeat the same values but not set
+# others). The CPU and Kickstart are the build's, or a board's file's
+# (boards/68060.yaml): a stock A1200 has a 68EC020 (no MMU, no FPU).
+#
+# The options are the machine's facts that includes use; the build's options:
+# change them. A CD drive is on the IDE port as the slave, unit 1.
+
+system:
+  model: A1200
+  chiprev: AGA
+
+options:
+  cd-device: scsi.device           # the built-in IDE, or a controller's
+  cd-unit: 1                       # 1: the IDE slave; 0: the master
+
+step: []

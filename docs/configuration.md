@@ -96,8 +96,9 @@ Examples:
 - `examples/a4000-32.yaml` installs AmigaOS 3.2 for an A4000/040 from the CD ISO, then
   MMULib, xSysInfo and Picasso96 (uaegfx), onto `Workbench` (DH0) and `Work` (DH1).
 - `examples/a1200.yaml` puts an A1200 together from the include files that come
-  with buildhdf: its CPU comes from `68060`, AmigaOS 3.2.3 (with MMULib's library for
-  that CPU) from `os323`, and xSysInfo from `xsysinfo`. See
+  with buildhdf: the machine comes from `machines/a1200`, its CPU from
+  `boards/68060`, AmigaOS 3.2.3 (with MMULib's library for that CPU) from `os323`,
+  and xSysInfo from `xsysinfo`. See
   [Sharing steps](#sharing-steps-with-include) and
   [Choosing by the machine](#choosing-by-the-machine).
 - `examples/a4000-32-prism.yaml` is the same with PrismRTG instead of Picasso96.
@@ -247,6 +248,39 @@ An include step can have a `when:` (see
 [Choosing by the machine](#choosing-by-the-machine)): its steps, and those of the
 files it includes, then run only on a machine it matches. A file with a `system:`
 can't be included that way, since the machine would then depend on itself.
+
+### Machines and boards
+
+A build starts with its machine's file, then a file for each board that changes
+the machine, then the OS:
+
+```yaml
+system: {kickstart: "47.96"}
+step:
+  - include: machines/a1200         # model: A1200, chiprev: AGA, the CD drive
+  - include: boards/68060           # cpu: 68060 and its FPU
+  - include: os323
+```
+
+| File | Machine |
+|---|---|
+| `machines/a500`, `machines/a2000` | `model`, `chiprev: OCS`. No hard disk or CD controller: the build names the controller's device and unit. For the ECS chips, copy the file beside the build and change `chiprev`. |
+| `machines/a600` | `model: A600`, `chiprev: ECS`; a CD drive is the IDE slave, `scsi.device` unit 1. |
+| `machines/a1200`, `machines/a4000` | `model`, `chiprev: AGA`; a CD drive is the IDE slave, `scsi.device` unit 1. |
+| `machines/a3000` | `model: A3000`, `chiprev: ECS`; a CD drive is SCSI ID 2 on `scsi.device`. The OS includes then install the A3000's tools (see [Recipe: an Amiga 3000](#recipe-an-amiga-3000)). |
+| `boards/68060` | A 68060 accelerator: `cpu: 68060` and its FPU. A file for one board can include it and add the board's tools. |
+| `boards/zz9000` | The MNT ZZ9000's drivers (see [Recipe: graphics cards](#recipe-graphics-cards)). |
+
+A machine's file gives `model` and `chiprev` in its `system:`, and the machine's
+facts that includes use, such as where a CD drive is (`cd-device`, `cd-unit`), as
+options. The build's options change those; they also win over the defaults of the
+includes deeper down (`cd.yaml`, which `odfilesystem.yaml` includes), because the
+build includes the machine's file itself. The CPU, FPU and Kickstart vary from one
+machine to the next, so they are the build's, or a board's file's.
+
+The OS includes (`os31`, `os314`, `os323`) end with `machines/tools`: the tools for
+the build's model, such as the A3000's, which so land in the new `C:` after the OS,
+whatever order the build names its files in.
 
 ### Media
 
@@ -716,14 +750,14 @@ options:
 step:
   - include: os323
   - include: picasso96                # or prismrtg
-  - include: zz9000                   # the card's own drivers, after the RTG system
+  - include: boards/zz9000            # the card's own drivers, after the RTG system
 ```
 
 | Include | What it installs |
 |---|---|
 | `picasso96.yaml` | Picasso96. By default the last shareware release, 2.0 from Aminet. `picasso96:` takes the path of another archive instead, such as the current P96 3.x you bought from Individual Computers; the path is relative to the build file, or in a media folder (`"{media}/Picasso96-3.6.2.lha"`). `picasso96-drawer` says where its Picasso96 drawer goes (default `SYS:`). |
 | `prismrtg.yaml` | PrismRTG 1.4.1 from GitHub, free RTG software with its own cybergraphics.library and Picasso96API.library. It finds the card at boot; `prismrtg-screen` picks the Workbench screen (`640x480`, `800x600`, `800x600x16`, `1024x768x16`, `keep`; `auto`: 16-bit on UAE). If Picasso96 is on the disk, it moves Picasso96 aside to `SYS:Storage/Picasso96-parked`. |
-| `zz9000.yaml` | The MNT ZZ9000's drivers from BlitterStudio's release 2.9.1: the card's Picasso96 driver and settings, ZZ9000Net.device (`zz9000-mac` is the card's MAC address), ZZ9000AX audio for AHI and MHI, and ZZTop with the other tools. It makes `graphics-card: zz9000` the default. With PrismRTG it copies the network, audio and USB drivers and the tools itself, because the drivers' installer needs Picasso96. `zz9000-zorro: 3` installs the Zorro III screen-mode profile. `zz9000-usb: true` installs the Poseidon driver. |
+| `boards/zz9000.yaml` | The MNT ZZ9000's drivers from BlitterStudio's release 2.9.1: the card's Picasso96 driver and settings, ZZ9000Net.device (`zz9000-mac` is the card's MAC address), ZZ9000AX audio for AHI and MHI, and ZZTop with the other tools. It makes `graphics-card: zz9000` the default. With PrismRTG it copies the network, audio and USB drivers and the tools itself, because the drivers' installer needs Picasso96. `zz9000-zorro: 3` installs the Zorro III screen-mode profile. `zz9000-usb: true` installs the Poseidon driver. |
 
 `graphics-card:` is `zz9000`, `uae` (the RTG card of WinUAE, FS-UAE or Amiberry),
 `picasso4`, `picasso2`, `cv64`, `cv64-3d`, `piccolo-sd64`, `spectrum`, `retina-z3`,
@@ -734,7 +768,7 @@ be active, and including both stops the build (`options: rtg:`).
 The ZZ9000 drivers' installer writes two names too long for FFS, which allows 30
 characters, so it fails there, on a real Amiga too:
 `DEVS:Picasso96Settings.pre-ZZ9000-2.4` and the icon of
-`ZZ9000Drivers_Installer.guide`. `zz9000.yaml` runs it so that it writes
+`ZZ9000Drivers_Installer.guide`. `boards/zz9000.yaml` runs it so that it writes
 neither.
 
 ## Recipe: web browsing
@@ -782,10 +816,9 @@ screen, goes into `LIBS:` too.
 ## Recipe: CDs and DVDs
 
 ```yaml
-options:
-  cd-device: uaescsi.device            # WinUAE's CD drive
-  cd-unit: 0
 step:
+  - include: machines/a1200             # a CD drive on the IDE port, as the slave
+  - include: os323
   - include: odfilesystem
 ```
 
@@ -794,13 +827,22 @@ a read-only filesystem for CDs, DVDs and Blu-rays (ISO 9660 with Rock Ridge and
 Joliet, UDF, HFS and HFS+, audio tracks as files), as `L:ODFileSystem`: the 68020
 build on a 68020 or later. It writes the DOSDriver `DEVS:DOSDrivers/CD0`, which
 mounts the drive at boot, with the icon of the OS's CD0 DOSDriver; a CD0 there
-already is replaced. The drive is the machine's, set in the options of
-`cd.yaml`, which any CD include shares:
+already is replaced. The drive is the machine's: its file in `machines/` gives the
+options of `cd.yaml`, which any CD include shares, and the build's options change
+them. Without a machine file or those options, the CD include stops the build.
 
-| Option | Default | |
+| Option | Machine's | |
 |---|---|---|
-| `cd-device` | `scsi.device` | The drive's device: `scsi.device` (the built-in IDE of an A600, A1200 or A4000, the SCSI of an A3000 or A4000T), `uaescsi.device` (WinUAE's and FS-UAE's CD drives), or a controller's own (`2nd.scsi.device`, `gvpscsi.device`…). |
-| `cd-unit` | `auto` | The drive's unit: `auto` is 1 (the IDE slave) on an A600, A1200 or A4000, else 2 (SCSI ID 2); or the number (`0` for WinUAE's first `uaescsi.device` drive). |
+| `cd-device` | `scsi.device` (A600, A1200, A3000, A4000); none (A500, A2000) | The drive's device: `scsi.device` (the built-in IDE of an A600, A1200 or A4000, the SCSI of an A3000), `uaescsi.device` (WinUAE's and FS-UAE's CD drives), or a controller's own (`2nd.scsi.device`, `gvpscsi.device`…). |
+| `cd-unit` | 1, the IDE slave (A600, A1200, A4000); 2, SCSI ID 2 (A3000); none (A500, A2000) | The drive's unit: the SCSI ID, 0 or 1 for the IDE master or slave, `0` for WinUAE's first `uaescsi.device` drive. |
+
+For an emulator's CD drive:
+
+```yaml
+options:
+  cd-device: uaescsi.device            # WinUAE's CD drive
+  cd-unit: 0
+```
 
 ODFileSystem's own:
 
@@ -814,17 +856,20 @@ ODFileSystem's own:
 ## Recipe: an Amiga 3000
 
 ```yaml
+system: {kickstart: "47.96", cpu: 68030, fpu: "68882"}
 step:
+  - include: machines/a3000
   - include: os323
-  - include: a3000
 ```
 
-`a3000.yaml` makes the machine an A3000 (`model: A3000`, `chiprev: ECS`;
-the CPU stays the build's) and installs Chris Hooper's tools for its hardware into
-`C:` (`a3000-tools: "SYS:Tools/"` for another drawer): `sdmac` 1.1, which
-identifies and tests the SDMAC, the WD33C93A SCSI controller and Ramsey, and
-`ziptest` from ZIPTest 1.1, which tests the ZIP memory chip by chip. Include it after
-the OS, whose `C:` they go into; its `system:` is the whole build's all the same.
+`machines/a3000.yaml` makes the machine an A3000 (`model: A3000`, `chiprev: ECS`,
+a CD drive at SCSI ID 2; the CPU stays the build's). The OS includes then install
+Chris Hooper's tools for its hardware into `C:`, from `machines/tools.yaml`, which
+they include at their end: `sdmac` 1.1, which identifies and tests the SDMAC, the
+WD33C93A SCSI controller and Ramsey, and `ziptest` from ZIPTest 1.1, which tests the
+ZIP memory chip by chip. `machine-tools-drawer: "SYS:Tools/"` puts them in another
+drawer; `machine-tools: false` leaves them out. A build that installs its OS another
+way, such as from a `base:` disk, includes `machines/tools` after it.
 
 `devtest.yaml` installs his `devtest` 2.0 into `C:` (`devtest-drawer`), for
 any machine: it probes, benchmarks and tests block devices (`devtest -p

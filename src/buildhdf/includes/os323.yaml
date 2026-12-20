@@ -11,6 +11,8 @@
 #     mmulib: false      no MMULib. The CD's own MMULibs (46.21, much older) is never
 #                        installed: only the installer's separate "Install CPU
 #                        Support Libraries" does that, and 3.2.3 has none.
+#     machine-tools: false   not the tools for the machine (machines/tools.yaml: the
+#                        A3000's sdmac and ZIPTest)
 #
 # Needs AmigaOS3.2CD.iso and Hyperion's AmigaOS-3.2.3.lha in a media folder (the
 # build's media:, BUILDHDF_MEDIA, or media/ beside the build). The build's system:
@@ -75,3 +77,6 @@ step:
   # the latest MMULib from Aminet; options: mmulib: false leaves it out
   - include: mmulib
     when: {mmulib: true}
+
+  # the tools for the machine, such as the A3000's (machines/tools.yaml)
+  - include: machines/tools
