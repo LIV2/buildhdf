@@ -253,6 +253,16 @@ def _cmd_get(args) -> int:
     return 0
 
 
+def _cmd_diff(args) -> int:
+    from .image import Image, diff
+
+    with Image(args.a) as a, Image(args.b) as b:
+        lines = diff(a, b, dates=args.dates, text=args.text)
+    if lines:
+        print("\n".join(lines))
+    return 1 if lines else 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="buildhdf", description="Run Amiga Installer scripts")
     ap.add_argument("-v", "--verbose", action="store_true", help="log every event while running")
@@ -315,6 +325,13 @@ def main(argv=None) -> int:
     g.add_argument("dest", nargs="?", default=".", help="host file or folder (default: the current folder)")
     g.add_argument("-R", "--recursive", action="store_true", help="copy a drawer with everything in it")
     g.set_defaults(fn=_cmd_get)
+
+    d = sub.add_parser("diff", help="compare the files of two images (exit status 1 when they differ)")
+    d.add_argument("a", help="the first .hdf, .adf or .iso")
+    d.add_argument("b", help="the second")
+    d.add_argument("--dates", action="store_true", help="report files whose dates differ too")
+    d.add_argument("--text", action="store_true", help="show the changes in text files (S:Startup-Sequence ...)")
+    d.set_defaults(fn=_cmd_diff)
 
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING, format="%(message)s")

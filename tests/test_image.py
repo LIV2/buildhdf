@@ -1,6 +1,7 @@
-"""Looking inside images: buildhdf ls, cat and get."""
+"""Looking inside images: buildhdf ls, cat, get and diff."""
 
 import os
+import shutil
 
 import pytest
 
@@ -111,6 +112,43 @@ def test_get(tmp_path):
     assert main(["get", "-R", img, "DH0:", str(out)]) == 0
     assert (out / "System" / "S" / "Startup-Sequence").read_bytes() == b"echo hello\n"
     assert (out / "System" / "Libs" / "x.library").exists()
+
+
+def test_diff(tmp_path, capsys):
+    a = _make(tmp_path, "a.hdf")
+    shutil.copy(a, tmp_path / "same.hdf")
+    assert main(["diff", a, str(tmp_path / "same.hdf")]) == 0
+    assert capsys.readouterr().out == ""
+
+    b = _make(tmp_path, "b.hdf", startup=b"echo hello\nwbstartup\n")
+    w = AdfsBackend(b, part="DH0", read_only=False)
+    w.set_meta(["C", "Tool"], protect=0)
+    w.write(["New"], b"new")
+    w.delete(["Readme"])
+    w.close()
+    assert main(["diff", a, b]) == 1
+    out = capsys.readouterr().out.splitlines()
+    assert out == ["DH0:",
+                   "  ~ C/Tool (protection ----rw-d -> ----rwed)",
+                   "  + New",
+                   "  - Readme",
+                   "  ~ S/Startup-Sequence (size 11 -> 21)"]
+    assert main(["diff", "--text", a, b]) == 1
+    out = capsys.readouterr().out
+    assert "    +wbstartup" in out and "    --- DH0:S/Startup-Sequence" in out
+
+
+def test_diff_dates(tmp_path, capsys):
+    a = _make(tmp_path, "a.hdf")
+    b = str(tmp_path / "b.hdf")
+    shutil.copy(a, b)
+    w = AdfsBackend(b, part="DH0", read_only=False)
+    w.set_meta(["Readme"], date=1200000000.0)
+    w.close()
+    assert main(["diff", a, b]) == 0
+    capsys.readouterr()
+    assert main(["diff", "--dates", a, b]) == 1
+    assert "~ Readme (date " in capsys.readouterr().out
 
 
 def test_protect_str():

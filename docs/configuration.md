@@ -42,6 +42,7 @@ buildhdf parse SCRIPT                          # syntax check
 buildhdf ls IMAGE [PATH...] [-l] [-R]          # the partitions, or the files at Amiga paths
 buildhdf cat IMAGE PATH...                     # print files
 buildhdf get IMAGE PATH [DEST] [-R]            # copy a file (or with -R a drawer) out
+buildhdf diff A B [--text] [--dates]           # the files that differ between two images
 ```
 
 `questions` reads the script without running it. It evaluates the constant strings
@@ -53,7 +54,7 @@ whose default is computed at runtime are written commented out.
 
 ### Looking inside an image
 
-`ls`, `cat` and `get` read `.hdf`, `.adf` and `.iso` files,
+`ls`, `cat`, `get` and `diff` read `.hdf`, `.adf` and `.iso` files,
 never changing them. A path names the partition by its device name or its volume
 label, as on the Amiga: `DH0:S/Startup-Sequence` and `Workbench:S/Startup-Sequence`
 are the same file. A path without a colon is in the first partition. A hardfile
@@ -65,7 +66,15 @@ buildhdf ls -l a1200.hdf DH0:Libs              # protection bits (hsparwed), siz
 buildhdf ls -R a1200.hdf Work:                 # everything on the Work partition
 buildhdf cat a1200.hdf DH0:S/User-Startup
 buildhdf get -R a1200.hdf DH0:Prefs/Env-Archive saved/   # saved/Env-Archive/...
+buildhdf diff old.hdf new.hdf --text           # what a change to the build did
 ```
+
+`diff` pairs the partitions by device name, then lists the files and drawers only
+in the first image (`-`), only in the second (`+`), and those whose content, size,
+protection bits or comment differ (`~`). Dates are left out, since every build
+writes new ones, unless you give `--dates`. With `--text` it shows the changed lines
+of text files such as `S:Startup-Sequence`. It exits with status 0 when the images
+hold the same files and 1 when they don't.
 
 ## File basics
 

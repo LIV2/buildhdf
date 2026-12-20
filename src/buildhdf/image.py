@@ -1,5 +1,6 @@
 """Looking inside images: the partitions of a hardfile, an ADF or an ISO, and
-Amiga paths in them (``buildhdf ls``, ``cat`` and ``get``).
+Amiga paths in them (``buildhdf ls``, ``cat``, ``get`` and
+``diff``).
 
 An RDB hardfile has one volume per partition, named by its device name (DH0); a
 hardfile without an RDB is DH0, an ADF DF0 and an ISO CD0. A path picks the
@@ -171,3 +172,88 @@ def partition_lines(img: Image) -> list[str]:
             rows.append((v.name, v.label, v.dostype, size_str(v.size), size_str(v.used)))
     widths = [max(len(r[i]) for r in rows) for i in range(4)]
     return [" ".join(c.ljust(w) for c, w in zip(r[:4], widths)) + " " + r[4] for r in rows]
+
+
+# ----------------------------------------------------------------- diff
+
+
+def _tree(img: Image, vol: Volume) -> dict:
+    b = img.backend(vol)
+    return {"/".join(p).lower(): ("/".join(p), e) for p, e in walk(b)}
+
+
+def _is_text(data: bytes) -> bool:
+    if b"\0" in data[:8192]:
+        return False
+    sample = data[:8192]
+    odd = sum(1 for c in sample if c < 32 and c not in b"\t\n\r\x0c\x1b")
+    return odd <= len(sample) // 100
+
+
+def diff(a: Image, b: Image, dates: bool = False, text: bool = False) -> list[str]:
+    """The differences between two images, as lines; [] when they hold the same
+    files. Volumes pair by device name (an image with one volume pairs with the
+    other's one)."""
+    import difflib
+
+    out = []
+    if len(a.volumes) == 1 and len(b.volumes) == 1:
+        pairs = [(a.volumes[0], b.volumes[0])]
+    else:
+        names = [v.name for v in a.volumes] + [v.name for v in b.volumes if v.name not in [x.name for x in a.volumes]]
+        pairs = []
+        for n in names:
+            va = next((v for v in a.volumes if v.name == n), None)
+            vb = next((v for v in b.volumes if v.name == n), None)
+            if va is None:
+                out.append(f"+ {n}: (a partition only in {os.path.basename(b.path)})")
+            elif vb is None:
+                out.append(f"- {n}: (a partition only in {os.path.basename(a.path)})")
+            else:
+                pairs.append((va, vb))
+    for va, vb in pairs:
+        title = va.name if va.name == vb.name else f"{va.name} / {vb.name}"
+        if va.error or vb.error:
+            out.append(f"! {title}: can't be read: {va.error or vb.error}")
+            continue
+        ta, tb = _tree(a, va), _tree(b, vb)
+        lines = []
+        for key in sorted(set(ta) | set(tb)):
+            if key not in tb:
+                lines.append(f"- {ta[key][0]}" + ("/" if ta[key][1].is_dir else ""))
+                continue
+            if key not in ta:
+                lines.append(f"+ {tb[key][0]}" + ("/" if tb[key][1].is_dir else ""))
+                continue
+            (pa, ea), (pb, eb) = ta[key], tb[key]
+            what = []
+            if ea.is_dir != eb.is_dir:
+                what.append("drawer" if eb.is_dir else "file")
+            elif not ea.is_dir:
+                if ea.size != eb.size:
+                    what.append(f"size {ea.size} -> {eb.size}")
+                else:
+                    da, db = a.backend(va).read(pa.split("/")), b.backend(vb).read(pb.split("/"))
+                    if da != db:
+                        what.append("content")
+            if ea.protect != eb.protect:
+                what.append(f"protection {protect_str(ea.protect)} -> {protect_str(eb.protect)}")
+            if ea.comment != eb.comment:
+                what.append(f"comment {ea.comment!r} -> {eb.comment!r}")
+            if dates and round(ea.date, 2) != round(eb.date, 2):
+                what.append(f"date {date_str(ea.date)} -> {date_str(eb.date)}")
+            if pa != pb:
+                what.append(f"name {pa} -> {pb}")
+            if not what:
+                continue
+            lines.append(f"~ {pb}" + ("/" if eb.is_dir else "") + f" ({', '.join(what)})")
+            if text and not ea.is_dir and not eb.is_dir and ("content" in what or ea.size != eb.size):
+                da, db = a.backend(va).read(pa.split("/")), b.backend(vb).read(pb.split("/"))
+                if _is_text(da) and _is_text(db):
+                    lines.extend("    " + ln.rstrip("\n") for ln in difflib.unified_diff(
+                        da.decode("latin-1").splitlines(True), db.decode("latin-1").splitlines(True),
+                        f"{va.name}:{pa}", f"{vb.name}:{pb}", n=2))
+        if lines:
+            out.append(f"{title}:")
+            out.extend("  " + ln for ln in lines)
+    return out
