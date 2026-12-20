@@ -1,10 +1,10 @@
 # AmiNetXDuo, the open-source IPv4+IPv6 TCP/IP stack, the latest from Aminet
 # (https://github.com/tinic/AmiNetXDuo), set up for the build's network adapter
-# (include/network.yaml):
+# (network.yaml):
 #   options:
 #     network: genet
 #   step:
-#     - include: include/aminetxduo.yaml
+#     - include: aminetxduo
 #
 # Its installer looks for the network hardware with a probe that finds nothing
 # when buildhdf runs it, so the build's network: answers its questions instead.
@@ -30,11 +30,11 @@ options:
   aminetxduo-web: false            # true: the web server (volumes, Shell, screen; no password)
 
 step:
-  - include: network.yaml
+  - include: network
 
   - name: AmiNetXDuo needs an adapter
     when: {network: none}
-    fail: "AmiNetXDuo sets up a network adapter: give one in the build's options: network: (see include/network.yaml)"
+    fail: "AmiNetXDuo sets up a network adapter: give one in the build's options: network: (see network.yaml)"
 
   - name: AmiNetXDuo
     url: https://aminet.net/comm/net/AmiNetXDuo.lha

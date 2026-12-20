@@ -3,16 +3,16 @@
 # (ZZ9000Net.device), ZZ9000AX audio (AHI and MHI), and ZZTop with the other tools.
 # After the build's RTG system:
 #   step:
-#     - include: include/picasso96.yaml    # or prismrtg.yaml
-#     - include: include/zz9000.yaml
+#     - include: picasso96                 # or prismrtg.yaml
+#     - include: zz9000
 #
-# This makes graphics-card: zz9000 the default (include/rtg.yaml). With Picasso96,
+# This makes graphics-card: zz9000 the default (rtg.yaml). With Picasso96,
 # the drivers' own installer runs: it needs Picasso96 installed first, with the card
 # as an Altais, which picasso96.yaml does for graphics-card: zz9000. PrismRTG drives
 # the card itself; there the network, audio and USB drivers are copied without the
 # installer, which won't run without Picasso96.
 #
-# The card's network is network: zz9000 (include/network.yaml) for a TCP/IP stack.
+# The card's network is network: zz9000 (network.yaml) for a TCP/IP stack.
 # Its MAC address is on a label on the card; give it as:
 #   options:
 #     zz9000-mac: "68:82:f2:01:02:34"
@@ -21,20 +21,20 @@
 # ZZFwUpdate from the release, on the Amiga.
 
 options:
-  graphics-card: zz9000            # set by this file: include/rtg.yaml
+  graphics-card: zz9000            # set by this file: rtg.yaml
   zz9000-zorro: 2                  # 2: the Zorro II-safe screen modes, 3: Zorro III (more memory)
   zz9000-mac: "68:82:f2:01:02:00"  # the installer's example: give the card's own
   zz9000-usb: false                # true: zzusbhw.device for Poseidon (needs Poseidon installed)
 
 step:
-  - include: rtg.yaml
-  - include: network.yaml          # network: zz9000, for a TCP/IP stack
+  - include: rtg
+  - include: network               # network: zz9000, for a TCP/IP stack
 
   - name: "Check options: rtg"
     when: {rtg: none}
     fail: >-
       the ZZ9000 drivers need an RTG system installed first: include
-      include/picasso96.yaml or include/prismrtg.yaml before include/zz9000.yaml
+      picasso96.yaml or prismrtg.yaml before zz9000.yaml
 
   # With Picasso96: the drivers' installer, from a copy in SYS:T. Two of the names it
   # writes are too long for FFS (30 characters), which fails the install (on a real

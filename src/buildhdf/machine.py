@@ -62,7 +62,8 @@ PLACEHOLDERS = ("cpu", "cpu-short", "fpu", "model", "kickstart", "chiprev", "vbl
 NO_FPU = ("", "nofpu", "none", "no", "0", "false")
 MMU_CPUS = ("68030", "68040", "68060")
 
-RESERVED = set(DEFAULTS) | set(PLACEHOLDERS) | {"mmu", "not", "any", "resident", "rom", "boards", "devices", "ports"}
+RESERVED = set(DEFAULTS) | set(PLACEHOLDERS) | {"mmu", "not", "any", "resident", "rom", "boards", "devices", "ports",
+                                               "media"}  # media: {media}/..., the media folders (search.py)
 _NAME = re.compile(r"^[a-z][a-z0-9_-]*$")
 _PLACEHOLDER = re.compile(r"\{([a-z][a-z0-9_-]*)\}")
 _OP = re.compile(r"^\s*(>=|<=|!=|==|=|>|<)?\s*(.*?)\s*$")
@@ -91,7 +92,8 @@ def check_options(options, where: str = "options") -> dict:
         if not isinstance(name, str) or not _NAME.match(name):
             raise ConfigError(f"{where}: {name!r}: an option's name is lower case: letters, digits, - and _")
         if name in RESERVED:
-            raise ConfigError(f"{where}: {name!r} is a system: key or a when: word; give the option another name")
+            raise ConfigError(f"{where}: {name!r} is a system: key, a when: word or {{media}}; "
+                              "give the option another name")
         values = value if isinstance(value, list) else [value]
         if not all(isinstance(v, (bool, int, float, str)) for v in values):
             raise ConfigError(f"{where}: {name}: expected true/false, a number, text or a list of those")

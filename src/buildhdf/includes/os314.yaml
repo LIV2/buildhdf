@@ -1,8 +1,8 @@
 # AmigaOS 3.1.4 on a new disk, from the seven floppies. Make it the build's first step:
 #   step:
-#     - include: include/os314.yaml
+#     - include: os314
 #
-# Needs the 3.1.4 ADFs in media/adf/3.1.4:
+# Needs the 3.1.4 ADFs in adf/3.1.4/ in a media folder.
 # The install runs as from the Install floppy in DF0:,
 # and the script asks for the other floppies by name; they are all mounted, so it
 # finds them.
@@ -12,7 +12,7 @@
 #
 # Options, set in the build's options: to change them:
 #   glowicons: false     the standard icons instead of GlowIcons
-#   mmulib: false        no MMULib (include/mmulib.yaml: the latest from Aminet)
+#   mmulib: false        no MMULib (mmulib.yaml: the latest from Aminet)
 
 options:
   glowicons: true                  # true: GlowIcons; false: the standard icons
@@ -29,13 +29,13 @@ step:
       language: english
       user-level: 0                 # DEFUSER=NOVICE, as in the icon
     volume:
-      - {image: ../../media/adf/3.1.4/Install3_1_4.adf, device: DF0}
-      - {image: ../../media/adf/3.1.4/Workbench3_1_4.adf}
-      - {image: ../../media/adf/3.1.4/Extras3_1_4.adf}
-      - {image: ../../media/adf/3.1.4/ModulesA2000_3.1.4.adf}
-      - {image: ../../media/adf/3.1.4/Fonts.adf}
-      - {image: ../../media/adf/3.1.4/Storage3_1_4.adf}
-      - {image: ../../media/adf/3.1.4/Locale.adf}
+      - {image: "{media}/adf/3.1.4/Install3_1_4.adf", device: DF0}
+      - {image: "{media}/adf/3.1.4/Workbench3_1_4.adf"}
+      - {image: "{media}/adf/3.1.4/Extras3_1_4.adf"}
+      - {image: "{media}/adf/3.1.4/ModulesA2000_3.1.4.adf"}
+      - {image: "{media}/adf/3.1.4/Fonts.adf"}
+      - {image: "{media}/adf/3.1.4/Storage3_1_4.adf"}
+      - {image: "{media}/adf/3.1.4/Locale.adf"}
     answer:
       # The first question defaults to "Update Languages": answer it explicitly.
       - {prompt: 'Select "Install Release', value: "Install Release 3.1.4"}
@@ -53,9 +53,9 @@ step:
   - name: GlowIcons
     when: {glowicons: true}
     volume:
-      - {image: ../../media/adf/3.1.4/Storage3_1_4.adf}
+      - {image: "{media}/adf/3.1.4/Storage3_1_4.adf"}
     actions:
       - {copy: "Storage3.1.4:GlowIcons/#?", to: "DH0:", contents: true}
   # the latest MMULib from Aminet; options: mmulib: false leaves it out
-  - include: mmulib.yaml
+  - include: mmulib
     when: {mmulib: true}

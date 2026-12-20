@@ -181,6 +181,16 @@ def _cmd_cache(args) -> int:
           f"(limit {os.environ.get('BUILDHDF_STEP_CACHE_MAX') or stepcache.DEFAULT_MAX}, BUILDHDF_STEP_CACHE_MAX)")
     for build, chain in cache.builds():
         print(f"  {build}: {len(chain)} steps, {_size(sum(entries.get(k, 0) for k in chain))}")
+
+
+def _cmd_includes(args) -> int:
+    from .search import list_includes
+
+    build_dir = os.path.dirname(os.path.abspath(args.build)) if args.build else None
+    rows = list_includes(build_dir)
+    width = max((len(name) for name, _, _ in rows), default=0)
+    for name, path, summary in rows:
+        print(f"{name:<{width}}  {path if args.paths else summary}")
     return 0
 
 
@@ -227,6 +237,11 @@ def main(argv=None) -> int:
     c = sub.add_parser("cache", help="show the step cache's size, or empty it")
     c.add_argument("action", nargs="?", choices=["show", "clean"], default="show")
     c.set_defaults(fn=_cmd_cache)
+
+    i = sub.add_parser("includes", help="list the include files a build can use, with what each is for")
+    i.add_argument("build", nargs="?", help="a build file: its folder's includes too")
+    i.add_argument("--paths", action="store_true", help="print each file's path instead")
+    i.set_defaults(fn=_cmd_includes)
 
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING, format="%(message)s")

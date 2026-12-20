@@ -105,15 +105,18 @@ def _dos_long(value, what: str) -> str:
 
 
 def expand_includes(steps: list, base_dir: str, _chain: tuple = (), systems: list | None = None,
-                    _when: tuple = (), options: list | None = None) -> list:
+                    _when: tuple = (), options: list | None = None, build_dir: str | None = None) -> list:
     """Replace each ``- include: file.yaml`` (or a list of files) with that file's
-    ``step:`` list, recursively. Paths inside included steps stay relative to the
-    file they are written in. An include's ``when:`` goes on each of its steps. An
+    ``step:`` list, recursively; search.find_include finds the file, by its path
+    or its name (``include: os323``). Paths inside included steps stay relative to
+    the file they are written in. An include's ``when:`` goes on each of its steps. An
     included file's ``system:`` is appended to ``systems`` as (file, system), its
     ``rom:`` made absolute; its ``options:`` to ``options`` as (file, options,
     depth), depth 1 for a file the build includes."""
     from . import config
+    from .search import find_include, is_media
 
+    build_dir = build_dir or base_dir
     out = []
     for i, step in enumerate(steps or [], 1):
         if not isinstance(step, dict) or "include" not in step:
@@ -129,11 +132,12 @@ def expand_includes(steps: list, base_dir: str, _chain: tuple = (), systems: lis
         when = _when + ((step["when"],) if "when" in step else ())
         files = step["include"] if isinstance(step["include"], list) else [step["include"]]
         for f in files:
-            path = os.path.abspath(os.path.join(base_dir, os.path.expanduser(str(f))))
+            try:
+                path = find_include(str(f), base_dir, build_dir)
+            except config.ConfigError as e:
+                raise config.ConfigError(f"step {i}: {e}") from None
             if path in _chain:
                 raise config.ConfigError(f"include loop: {' -> '.join(_chain + (path,))}")
-            if not os.path.isfile(path):
-                raise config.ConfigError(f"step {i}: include: {f} not found ({path})")
             data = config.load(path)
             other = set(data) - {"step", "system", "options"}
             if other:
@@ -154,10 +158,11 @@ def expand_includes(steps: list, base_dir: str, _chain: tuple = (), systems: lis
                 if systems is None:
                     raise config.ConfigError(f"{path}: an included file's system: is for builds")
                 system = dict(data["system"])
-                if system.get("rom"):
+                if system.get("rom") and not is_media(system["rom"]):
                     system["rom"] = os.path.join(sub_dir, os.path.expanduser(str(system["rom"])))
                 systems.append((path, system))
-            for sub in expand_includes(data.get("step") or [], sub_dir, _chain + (path,), systems, when, options):
+            for sub in expand_includes(data.get("step") or [], sub_dir, _chain + (path,), systems, when, options,
+                                       build_dir):
                 if isinstance(sub, dict):
                     sub = dict(sub)
                     sub.setdefault(STEP_DIR, sub_dir)
@@ -293,9 +298,10 @@ class Build:
         out = []
         for spec in self.target.get("filesystem", []):
             if "file" in spec:
-                out.append((os.path.join(self.base_dir, os.path.expanduser(spec["file"])), spec))
+                out.append((os.path.join(self.base_dir, os.path.expanduser(self.media(spec["file"]))), spec))
                 continue
-            b = AdfsBackend(os.path.join(self.base_dir, os.path.expanduser(spec["image"])), part=spec.get("part"))
+            b = AdfsBackend(os.path.join(self.base_dir, os.path.expanduser(self.media(spec["image"]))),
+                            part=spec.get("part"))
             try:
                 data = b.read(split_parts(spec["path"]))
             finally:
@@ -432,11 +438,23 @@ class Build:
         cfg["volume"] = vols + targets  # sources first: images inside them may be referenced
         return cfg, base
 
+    def media_dirs(self) -> list[str]:
+        """The folders ``{media}/...`` paths are looked for in (search.py)."""
+        from .search import media_dirs
+
+        return media_dirs(self.base_dir, self.config.get("media"))
+
+    def media(self, value):
+        """A ``{media}/...`` value as the host file it names; anything else as it is."""
+        from .search import find_media, is_media
+
+        return find_media(value, self.media_dirs()) if is_media(value) else value
+
     def system(self, step: dict | None = None) -> dict:
         """The build's system: (its rom: made absolute), over a step's own."""
         system = dict(self.config.get("system", {}))
         if system.get("rom"):
-            system["rom"] = os.path.join(self.base_dir, os.path.expanduser(str(system["rom"])))
+            system["rom"] = os.path.join(self.base_dir, os.path.expanduser(str(self.media(system["rom"]))))
         return {**((step or {}).get("system") or {}), **system}
 
     def options(self, step: dict | None = None) -> dict:
@@ -466,8 +484,10 @@ class Build:
         host:, iso: or image: (url: "{picasso96}" in an include, with options:
         picasso96: media/Picasso96.lha), is relative to the build file that set
         it, not to the include: made absolute here, before the placeholder is
-        filled in. URLs and Amiga paths are left alone."""
+        filled in. URLs and Amiga paths are left alone. A ``{media}/...`` path,
+        there or in the option, becomes the media file it names."""
         from .fetch import is_url
+        from .search import is_media
 
         if isinstance(value, dict):
             return {k: v if k in (STEP_DIR, "system", "options") else
@@ -475,7 +495,11 @@ class Build:
         if isinstance(value, list):
             return [self._option_paths(v, key) for v in value]
         if key and isinstance(value, str):
+            if is_media(value):
+                return self.media(value)
             m = re.fullmatch(r"\{([a-z][a-z0-9_-]*)\}", value.strip())
+            if m and is_media((self.config.get("options") or {}).get(m.group(1))):
+                return self.media(self.config["options"][m.group(1)])
             if m and isinstance(self.build_options.get(m.group(1)), str):
                 path = os.path.expanduser(self.build_options[m.group(1)])
                 if path and not is_url(path) and not (":" in path and not os.path.isabs(path)):
@@ -493,6 +517,7 @@ class Build:
             value = vol.get(key)
             if not value or (key == "url" and is_url(str(value))):
                 continue
+            value = self.media(value)
             path = os.path.expanduser(str(value))
             if key in ("image", "url") and ":" in path and not os.path.isabs(path):
                 continue  # on another volume

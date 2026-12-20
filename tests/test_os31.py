@@ -95,7 +95,7 @@ def test_full_install_onto_hdf(tmp_path, os31_install_script):
 
 
 def test_include_on_new_disk(tmp_path, os31_install_script):
-    """examples/include/os31.yaml as a build's first step: 3.1 from the six floppies
+    """The os31 include as a build's first step: 3.1 from the six floppies
     onto a new hardfile with two partitions, for a 3.1 ROM."""
     from pathlib import Path
 
@@ -103,8 +103,9 @@ def test_include_on_new_disk(tmp_path, os31_install_script):
     from buildhdf.amigafs.adfs import AdfsBackend
     from buildhdf.build import Build
     from buildhdf.config import load
+    from buildhdf.search import BUILTIN_INCLUDES
 
-    steps = load(str(Path(__file__).resolve().parent.parent / "examples" / "include" / "os31.yaml"))["step"][:1]
+    steps = load(str(Path(BUILTIN_INCLUDES) / "os31.yaml"))["step"][:1]
     assert [s["name"] for s in steps] == ["AmigaOS 3.1"]  # the OS; not MMULib after it
     for vol in steps[0]["volume"]:  # the floppies, wherever BUILDHDF_ADF_DIR puts them
         vol["image"] = str(ADF_DIR / Path(vol["image"]).name)

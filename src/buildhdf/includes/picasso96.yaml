@@ -1,33 +1,33 @@
 # Picasso96, the RTG system: Workbench and programs on a graphics card, for the
-# build's graphics-card (include/rtg.yaml):
+# build's graphics-card (rtg.yaml):
 #   options:
 #     graphics-card: uae
 #   step:
-#     - include: include/picasso96.yaml
+#     - include: picasso96
 #
 # By default the last shareware release from Aminet, 2.0 (2001), downloaded once
 # and cached. Its authors ask for a shareware fee unless you have a Picasso IV or
 # Pixel64. For the current P96 from Individual Computers (3.x, sold at icomp.de),
-# give your archive, relative to the build file or absolute:
+# give your archive, relative to the build file, absolute, or in a media folder:
 #   options:
-#     picasso96: media/Picasso96-3.6.2.lha
+#     picasso96: "{media}/Picasso96-3.6.2.lha"
 #
-# Needs a 68020 or later and Kickstart 3.0. PrismRTG (include/prismrtg.yaml) is the
+# Needs a 68020 or later and Kickstart 3.0. PrismRTG (prismrtg.yaml) is the
 # alternative: the two can't both be active, and a build includes one of them.
 
 options:
-  picasso96: aminet                # aminet, or the path of a P96 archive: media/Picasso96-3.6.2.lha
+  picasso96: aminet                # aminet, or the path of a P96 archive: "{media}/Picasso96-3.6.2.lha"
   picasso96-drawer: "SYS:"         # where the Picasso96 drawer (tools, docs) goes: "Work:" ...
-  rtg: picasso96                   # set by this file: include/rtg.yaml
+  rtg: picasso96                   # set by this file: rtg.yaml
 
 step:
-  - include: rtg.yaml
+  - include: rtg
 
   - name: "Check options: graphics-card"
     when: {graphics-card: none}
     fail: >-
       Picasso96 installs the driver for the build's graphics card: give one in its
-      options: graphics-card: (see include/rtg.yaml)
+      options: graphics-card: (see rtg.yaml)
 
   - name: Picasso96 2.0
     when: {picasso96: aminet}

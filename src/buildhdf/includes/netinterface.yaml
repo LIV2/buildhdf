@@ -4,7 +4,7 @@
 # where its stack wants them.
 
 step:
-  - include: network.yaml          # the options (and their check), for this file on its own
+  - include: network               # the options (and their check), for this file on its own
 
   - name: "Network interface {network}"
     when: {not: {network: none}}

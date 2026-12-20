@@ -38,6 +38,7 @@ buildhdf build BUILD.yaml [--log]              # create a hardfile and run sever
     --no-cache         run every step, without the step cache
     --from-step N      run the steps from step N on again, even if they are cached
 buildhdf cache [clean]                         # the step cache's size, or empty it
+buildhdf includes [BUILD.yaml] [--paths]       # the include files a build can use, and what each is for
 buildhdf parse SCRIPT                          # syntax check
 ```
 
@@ -54,8 +55,9 @@ Job and build files are YAML mappings (`.yaml`). Existing `.toml` files still lo
 Versions must be quoted (`kickstart: "40.68"`): YAML would read `40.10` as the number
 40.1.
 
-Paths on the host are relative to the file that names them. Amiga paths
-(`Vol:dir/file`) are resolved in the job's volumes.
+Paths on the host are relative to the file that names them. In a build, a path that
+starts with `{media}/` is looked for in the media folders instead (see
+[Media](#media)). Amiga paths (`Vol:dir/file`) are resolved in the job's volumes.
 
 ## Job files
 
@@ -93,9 +95,9 @@ Examples:
 
 - `examples/a4000-32.yaml` installs AmigaOS 3.2 for an A4000/040 from the CD ISO, then
   MMULib, xSysInfo and Picasso96 (uaegfx), onto `Workbench` (DH0) and `Work` (DH1).
-- `examples/a1200.yaml` puts an A1200 together from include files: its CPU comes from
-  `include/68060.yaml`, AmigaOS 3.2.3 (with MMULib's library for that CPU) from
-  `include/os323.yaml`, and xSysInfo from `include/xsysinfo.yaml`. See
+- `examples/a1200.yaml` puts an A1200 together from the include files that come
+  with buildhdf: its CPU comes from `68060`, AmigaOS 3.2.3 (with MMULib's library for
+  that CPU) from `os323`, and xSysInfo from `xsysinfo`. See
   [Sharing steps](#sharing-steps-with-include) and
   [Choosing by the machine](#choosing-by-the-machine).
 - `examples/a4000-32-prism.yaml` is the same with PrismRTG instead of Picasso96.
@@ -177,7 +179,24 @@ A step `include: file.yaml` (or a list of files) is replaced by that file's step
 several builds can share them. The included file has a `step:` list and perhaps a
 `system:` and `options:` (below), and can include others. Paths in its steps (`host:`, `job:`,
 `base:` images, volumes) are relative to the included file, so it works from builds
-in any folder:
+in any folder.
+
+buildhdf comes with include files for AmigaOS, MMULib, the TCP/IP stacks, RTG, MUI,
+IBrowse and more; `buildhdf includes` lists them, with what each is for. A build
+names one without a path: `include: os323` (`.yaml` may be left out). An include is
+looked for, in order, in:
+
+1. the folder of the file that includes it,
+2. the build file's folder,
+3. each folder of `BUILDHDF_INCLUDE_PATH` (separated by `:`),
+4. `~/.config/buildhdf/include` (`$XDG_CONFIG_HOME/buildhdf/include`),
+5. the includes that come with buildhdf.
+
+So a file of your own beside the build, `xsysinfo.yaml`, replaces the built-in one
+of that name; a build or job file of the same name is passed over. The built-in
+includes find each other in their own folder first, so a file of yours replaces one
+the build names, not one they include. With `include: common/apps.yaml`, the same
+search looks for `common/apps.yaml` in each folder:
 
 ```yaml
 # common/apps.yaml
@@ -203,7 +222,7 @@ target: {image: a1200.hdf, size: 2Gi, partition: [...]}
 system: {kickstart: "47.96", model: A1200}
 step:
   - include: boards/tf1260.yaml     # the CPU, and the board's tools
-  - include: include/os323.yaml
+  - include: os323                  # built in
   - include: apps/xsysinfo.yaml
 
 # boards/tf1260.yaml
@@ -222,10 +241,36 @@ included file.
 An included file's `options:` are defaults the build can change (see
 [Options](#options)).
 
+The built-in includes find the OS media in the media folders, below.
+
 An include step can have a `when:` (see
 [Choosing by the machine](#choosing-by-the-machine)): its steps, and those of the
 files it includes, then run only on a machine it matches. A file with a `system:`
 can't be included that way, since the machine would then depend on itself.
+
+### Media
+
+The OS media, the CD image, the floppy images and the archives you bought, are named
+`{media}/` and a path: `iso: "{media}/AmigaOS3.2CD.iso"`. That works as the whole of
+a `url:`, `host:`, `iso:`, `image:`, a `target: filesystem:` `file:` or `image:`, a
+`system: rom:`, and a path option the build sets (`ibrowse-key: "{media}/IBrowse3Key"`).
+Quote it: YAML reads a value that starts with `{` as a mapping. The rest of the path is
+looked for, in order, in:
+
+1. the build's `media:`, a folder or a list of folders, relative to the build file,
+2. each folder of `BUILDHDF_MEDIA` (separated by `:`),
+3. `media/` beside the build file,
+4. `~/.local/share/buildhdf/media` (`$XDG_DATA_HOME/buildhdf/media`).
+
+A file in none of them stops the step with the list of folders searched. So keep your
+media in one place and point every build at it:
+
+```yaml
+media: ~/Amiga/media                # AmigaOS3.2CD.iso, AmigaOS-3.2.3.lha, adf/...
+```
+
+The examples in this repository use `media: ../media`, the `media/` folder at its top.
+`media` can't be the name of an option.
 
 ### Choosing by the machine
 
@@ -243,7 +288,7 @@ step:
     when: {cpu: ">=68020"}
     answer:
       - {prompt: Install the FPU emulation, value: true, when: {fpu: false}}
-  - include: include/rtg.yaml
+  - include: rtg
     when: {model: [A3000, A4000]}
   - actions:
       - {copy: Tools/Fast, to: "C:", when: {cpu: ">=68040", kickstart: ">=47"}}
@@ -292,7 +337,7 @@ actions:
     to: "C:"
     newname: tool
 answer:
-  - prompt: Replace which processor          # MMULib, in include/mmulib.yaml
+  - prompt: Replace which processor          # MMULib, in mmulib.yaml
     value: {68060: ['68060'], 68040: ['68040'], 68030: ['68030'], 68020: ['68020']}
 ```
 
@@ -305,10 +350,10 @@ anything.
 
 `options:` are choices of your own that `when:` and placeholders can use like
 `system:` keys. An included file offers them with defaults, and the build file
-changes them; `include/os323.yaml` has two:
+changes them; `os323.yaml` has two:
 
 ```yaml
-# include/os323.yaml
+# os323.yaml
 options:
   glowicons: true
   mmulib: true
@@ -325,7 +370,7 @@ options:
   glowicons: false        # the standard icons
   mmulib: false           # no MMULib
 step:
-  - include: include/os323.yaml
+  - include: os323
 ```
 
 - A value is `true`/`false`, a number, text, or a list of those. A name is lower
@@ -562,8 +607,8 @@ how to eject it (`diskutil eject disk4`, or `sync; eject /dev/sdb`).
 
 ## Recipe: AmigaOS 3.1
 
-`examples/include/os31.yaml` installs AmigaOS 3.1 on a new disk from the six floppies
-in `media/adf` (`amiga-os-310-install.adf`, `-workbench`, `-extras`, `-locale`, `-fonts`
+`os31.yaml` installs AmigaOS 3.1 on a new disk from the six floppies
+in `adf/` in a [media folder](#media) (`amiga-os-310-install.adf`, `-workbench`, `-extras`, `-locale`, `-fonts`
 and `-storage`). Make it the build's first step, and describe a 3.1 machine in the
 build's `system:`:
 
@@ -572,7 +617,7 @@ system:
   kickstart: "40.68"            # or rom: a 3.1 Kickstart image
   model: A1200
 step:
-  - include: include/os31.yaml
+  - include: os31
   - url: http://au.aminet.net/util/moni/SnoopDos.lha
     to: "Work:SnoopDos"
 ```
@@ -582,10 +627,10 @@ choices, copy the include and change its `answer:` and `keymaps:`.
 
 ## Recipe: AmigaOS 3.2.3
 
-`examples/include/os323.yaml` installs AmigaOS on a new disk: 3.2 from
-`media/AmigaOS3.2CD.iso`, then the 3.2.3 update from Hyperion's
-`media/AmigaOS-3.2.3.lha`, then the latest MMULib from Aminet
-(`include/mmulib.yaml`; the CD's MMULibs 46.21 is much older) with the processor
+`os323.yaml` installs AmigaOS on a new disk: 3.2 from
+`AmigaOS3.2CD.iso`, then the 3.2.3 update from Hyperion's
+`AmigaOS-3.2.3.lha`, both from a [media folder](#media), then the latest MMULib from Aminet
+(`mmulib.yaml`; the CD's MMULibs 46.21 is much older) with the processor
 library for the build's CPU (on a 68020 or later; see
 [Choosing by the machine](#choosing-by-the-machine)). The CD's own MMULibs is never
 installed: only the installer's separate "Install CPU Support Libraries" choice does
@@ -597,7 +642,7 @@ Make it the build's first step, as `examples/a4000-32.yaml` does:
 
 ```yaml
 step:
-  - include: include/os323.yaml
+  - include: os323
   - url: http://au.aminet.net/util/moni/xSysInfo.lha
   ...
 ```
@@ -626,17 +671,17 @@ options:
   # network-gateway: 192.168.1.1
   # network-dns: 192.168.1.1
 step:
-  - include: include/os323.yaml
-  - include: include/roadshow.yaml   # or amitcp-ng.yaml, or aminetxduo.yaml
-  - include: include/whdload.yaml
+  - include: os323
+  - include: roadshow                # or amitcp-ng, or aminetxduo
+  - include: whdload
 ```
 
 | Include | The stack |
 |---|---|
-| `include/roadshow.yaml` | Roadshow 1.15, the commercial stack, from `media/Roadshow.lha` (the archive as sold: it holds `Roadshow-1.15.lha`), or with `roadshow: demo` from `media/Roadshow-Demo-1.15.lha`. The 68020 build of `bsdsocket.library` on a 68020 or later. |
-| `include/amitcp-ng.yaml` | AmiTCP_NG 4.1.8 from its GitHub release, an open-source stack that reads Roadshow's configuration files. |
-| `include/aminetxduo.yaml` | AmiNetXDuo, the latest from Aminet: an open-source IPv4 and IPv6 stack with its own drivers for the Raspberry Pi. Its installer's questions are answered from the options; `aminetxduo-stack` (`auto`, `everything`, `minimal`, `micro`, `fat`) picks its build, by default from `system: total-mem` and the CPU as its installer would, and `aminetxduo-web: true` turns on its web server (every volume, a Shell and the screen, with no password). It needs an adapter. |
-| `include/whdload.yaml` | Not a stack: WHDLoad, the latest from whdload.de, into `C:`. |
+| `roadshow.yaml` | Roadshow 1.15, the commercial stack, from `Roadshow.lha` in a [media folder](#media) (the archive as sold: it holds `Roadshow-1.15.lha`), or with `roadshow: demo` from `Roadshow-Demo-1.15.lha`. The 68020 build of `bsdsocket.library` on a 68020 or later. |
+| `amitcp-ng.yaml` | AmiTCP_NG 4.1.8 from its GitHub release, an open-source stack that reads Roadshow's configuration files. |
+| `aminetxduo.yaml` | AmiNetXDuo, the latest from Aminet: an open-source IPv4 and IPv6 stack with its own drivers for the Raspberry Pi. Its installer's questions are answered from the options; `aminetxduo-stack` (`auto`, `everything`, `minimal`, `micro`, `fat`) picks its build, by default from `system: total-mem` and the CPU as its installer would, and `aminetxduo-web: true` turns on its web server (every volume, a Shell and the screen, with no password). It needs an adapter. |
+| `whdload.yaml` | Not a stack: WHDLoad, the latest from whdload.de, into `C:`. |
 
 `network:` is one of `genet` and `wifipi` (a Raspberry Pi on a PiStorm with Emu68),
 `a2065`, `ariadne`, `ariadne2`, `xsurf`, `zz9000`, `cnet` (an NE2000-compatible
@@ -645,7 +690,7 @@ installed and nothing is set up). Any other name needs its SANA-II driver as
 `network-device: plipbox.device`; `network-unit` gives the unit. For Roadshow and
 AmiTCP_NG the includes write `DEVS:NetInterfaces/<network>` (and for a fixed
 address, the gateway and name server where each stack reads them), and the
-network starts at boot unless `network-boot: false`. `include/network.yaml` lists
+network starts at boot unless `network-boot: false`. `network.yaml` lists
 the adapters and their drivers.
 
 The adapter's driver itself comes with the card, Emu68 or the emulator, not with
@@ -660,29 +705,29 @@ in its [options](#options):
 ```yaml
 options:
   graphics-card: zz9000
-  # picasso96: media/Picasso96-3.6.2.lha   # P96 from Individual Computers
+  # picasso96: "{media}/Picasso96-3.6.2.lha"   # P96 from Individual Computers
 step:
-  - include: include/os323.yaml
-  - include: include/picasso96.yaml   # or prismrtg.yaml
-  - include: include/zz9000.yaml      # the card's own drivers, after the RTG system
+  - include: os323
+  - include: picasso96                # or prismrtg
+  - include: zz9000                   # the card's own drivers, after the RTG system
 ```
 
 | Include | What it installs |
 |---|---|
-| `include/picasso96.yaml` | Picasso96. By default the last shareware release, 2.0 from Aminet. `picasso96:` takes the path of another archive instead, such as the current P96 3.x you bought from Individual Computers; the path is relative to the build file. `picasso96-drawer` says where its Picasso96 drawer goes (default `SYS:`). |
-| `include/prismrtg.yaml` | PrismRTG 1.4.1 from GitHub, free RTG software with its own cybergraphics.library and Picasso96API.library. It finds the card at boot; `prismrtg-screen` picks the Workbench screen (`640x480`, `800x600`, `800x600x16`, `1024x768x16`, `keep`; `auto`: 16-bit on UAE). If Picasso96 is on the disk, it moves Picasso96 aside to `SYS:Storage/Picasso96-parked`. |
-| `include/zz9000.yaml` | The MNT ZZ9000's drivers from BlitterStudio's release 2.9.1: the card's Picasso96 driver and settings, ZZ9000Net.device (`zz9000-mac` is the card's MAC address), ZZ9000AX audio for AHI and MHI, and ZZTop with the other tools. It makes `graphics-card: zz9000` the default. With PrismRTG it copies the network, audio and USB drivers and the tools itself, because the drivers' installer needs Picasso96. `zz9000-zorro: 3` installs the Zorro III screen-mode profile. `zz9000-usb: true` installs the Poseidon driver. |
+| `picasso96.yaml` | Picasso96. By default the last shareware release, 2.0 from Aminet. `picasso96:` takes the path of another archive instead, such as the current P96 3.x you bought from Individual Computers; the path is relative to the build file, or in a media folder (`"{media}/Picasso96-3.6.2.lha"`). `picasso96-drawer` says where its Picasso96 drawer goes (default `SYS:`). |
+| `prismrtg.yaml` | PrismRTG 1.4.1 from GitHub, free RTG software with its own cybergraphics.library and Picasso96API.library. It finds the card at boot; `prismrtg-screen` picks the Workbench screen (`640x480`, `800x600`, `800x600x16`, `1024x768x16`, `keep`; `auto`: 16-bit on UAE). If Picasso96 is on the disk, it moves Picasso96 aside to `SYS:Storage/Picasso96-parked`. |
+| `zz9000.yaml` | The MNT ZZ9000's drivers from BlitterStudio's release 2.9.1: the card's Picasso96 driver and settings, ZZ9000Net.device (`zz9000-mac` is the card's MAC address), ZZ9000AX audio for AHI and MHI, and ZZTop with the other tools. It makes `graphics-card: zz9000` the default. With PrismRTG it copies the network, audio and USB drivers and the tools itself, because the drivers' installer needs Picasso96. `zz9000-zorro: 3` installs the Zorro III screen-mode profile. `zz9000-usb: true` installs the Poseidon driver. |
 
 `graphics-card:` is `zz9000`, `uae` (the RTG card of WinUAE, FS-UAE or Amiberry),
 `picasso4`, `picasso2`, `cv64`, `cv64-3d`, `piccolo-sd64`, `spectrum`, `retina-z3`,
 `bvision`, or the name of any other card as Picasso96's installer lists it.
-`include/rtg.yaml` lists them. A build includes one RTG system: the two can't both
+`rtg.yaml` lists them. A build includes one RTG system: the two can't both
 be active, and including both stops the build (`options: rtg:`).
 
 The ZZ9000 drivers' installer writes two names too long for FFS, which allows 30
 characters, so it fails there, on a real Amiga too:
 `DEVS:Picasso96Settings.pre-ZZ9000-2.4` and the icon of
-`ZZ9000Drivers_Installer.guide`. `include/zz9000.yaml` runs it so that it writes
+`ZZ9000Drivers_Installer.guide`. `zz9000.yaml` runs it so that it writes
 neither.
 
 ## Recipe: web browsing
@@ -692,23 +737,23 @@ IBrowse needs MUI, a TCP/IP stack and, for HTTPS, AmiSSL:
 ```yaml
 options:
   network: genet
-  # ibrowse-key: media/IBrowse3Key     # your key file: the full version
+  # ibrowse-key: "{media}/IBrowse3Key"     # your key file: the full version
 step:
-  - include: include/os323.yaml
-  - include: include/roadshow.yaml     # see Recipe: networking
-  - include: include/zune68.yaml       # MUI
-  - include: include/ibrowse.yaml      # IBrowse, and AmiSSL
+  - include: os323
+  - include: roadshow                  # see Recipe: networking
+  - include: zune68                    # MUI
+  - include: ibrowse                   # IBrowse, and AmiSSL
 ```
 
 | Include | What it installs |
 |---|---|
-| `include/zune68.yaml` | Zune68, the free MUI replacement from its GitHub release: `muimaster.library`, the Zune preferences editor and the classes most MUI programs use. Without a `MUI:` assign, its installer makes `SYS:MUI` the `MUI:` drawer (`zune68-drawer` picks another) and assigns it in `S:User-Startup`. It makes `mui: zune68` the default. |
-| `include/amissl.yaml` | AmiSSL 6.2 from its GitHub release, OpenSSL for Amiga programs, in one drawer, `AmiSSL:`: `Work:AmiSSL` when there is a `Work:`, else `SYS:AmiSSL`, or `amissl-drawer: "SYS:"`. The 68060 build of its libraries on a 68060. `amissl-path: false` leaves `AmiSSL:` out of the Shell's path. Needs a 68020. |
-| `include/ibrowse.yaml` | IBrowse 3.1 from ibrowse-dev.net, and AmiSSL (`ibrowse-amissl: false` leaves it out). Without a key it is the demo; `ibrowse-key:` is the path of your key file (relative to the build file), copied into the IBrowse drawer. `ibrowse-drawer` says where that drawer goes (default `Work:`; a drawer below a volume ends in `/`: `"Work:Internet/"`). `ibrowse-colours` picks the toolbar images and transfer animation: `32`, `256` or `truecolour`; `auto`, the default, is `truecolour` with a `graphics-card:` and `32` without. Needs a 68020 and MUI. |
+| `zune68.yaml` | Zune68, the free MUI replacement from its GitHub release: `muimaster.library`, the Zune preferences editor and the classes most MUI programs use. Without a `MUI:` assign, its installer makes `SYS:MUI` the `MUI:` drawer (`zune68-drawer` picks another) and assigns it in `S:User-Startup`. It makes `mui: zune68` the default. |
+| `amissl.yaml` | AmiSSL 6.2 from its GitHub release, OpenSSL for Amiga programs, in one drawer, `AmiSSL:`: `Work:AmiSSL` when there is a `Work:`, else `SYS:AmiSSL`, or `amissl-drawer: "SYS:"`. The 68060 build of its libraries on a 68060. `amissl-path: false` leaves `AmiSSL:` out of the Shell's path. Needs a 68020. |
+| `ibrowse.yaml` | IBrowse 3.1 from ibrowse-dev.net, and AmiSSL (`ibrowse-amissl: false` leaves it out). Without a key it is the demo; `ibrowse-key:` is the path of your key file (relative to the build file, or `"{media}/IBrowse3Key"`), copied into the IBrowse drawer. `ibrowse-drawer` says where that drawer goes (default `Work:`; a drawer below a volume ends in `/`: `"Work:Internet/"`). `ibrowse-colours` picks the toolbar images and transfer animation: `32`, `256` or `truecolour`; `auto`, the default, is `truecolour` with a `graphics-card:` and `32` without. Needs a 68020 and MUI. |
 
 `mui:` is `zune68`, `installed` (MUI is on the disk already: a `base:` image or a
 step of the build's own installed it) or `none` (the default), with which
-`include/ibrowse.yaml` stops the build. `include/mui.yaml` lists them.
+`ibrowse.yaml` stops the build. `mui.yaml` lists them.
 
 ## Recipe: a dock
 
@@ -716,10 +761,10 @@ step of the build's own installed it) or `none` (the default), with which
 options:
   wbdock2-style: funny                 # classic, funny, lcars, spellarium, none
 step:
-  - include: include/wbdock2.yaml
+  - include: wbdock2
 ```
 
-`include/wbdock2.yaml` installs WBDock2 2.907, Thomas Rapp's dock, into
+`wbdock2.yaml` installs WBDock2 2.907, Thomas Rapp's dock, into
 `SYS:Utilities` (`wbdock2-drawer: "Work:"` for another drawer, ending in `:` or `/`)
 and starts it from `SYS:WBStartup` in the chosen style. The dock's programs are the
 lines of its config file there (`WBDock`, or `FUNNYDOCK`, `LCARS`, `SPELLARIUM`);
@@ -734,16 +779,16 @@ options:
   cd-device: uaescsi.device            # WinUAE's CD drive
   cd-unit: 0
 step:
-  - include: include/odfilesystem.yaml
+  - include: odfilesystem
 ```
 
-`include/odfilesystem.yaml` installs ODFileSystem 1.0.0-rc1 from its GitHub release,
+`odfilesystem.yaml` installs ODFileSystem 1.0.0-rc1 from its GitHub release,
 a read-only filesystem for CDs, DVDs and Blu-rays (ISO 9660 with Rock Ridge and
 Joliet, UDF, HFS and HFS+, audio tracks as files), as `L:ODFileSystem`: the 68020
 build on a 68020 or later. It writes the DOSDriver `DEVS:DOSDrivers/CD0`, which
 mounts the drive at boot, with the icon of the OS's CD0 DOSDriver; a CD0 there
 already is replaced. The drive is the machine's, set in the options of
-`include/cd.yaml`, which any CD include shares:
+`cd.yaml`, which any CD include shares:
 
 | Option | Default | |
 |---|---|---|
@@ -763,24 +808,24 @@ ODFileSystem's own:
 
 ```yaml
 step:
-  - include: include/os323.yaml
-  - include: include/a3000.yaml
+  - include: os323
+  - include: a3000
 ```
 
-`include/a3000.yaml` makes the machine an A3000 (`model: A3000`, `chiprev: ECS`;
+`a3000.yaml` makes the machine an A3000 (`model: A3000`, `chiprev: ECS`;
 the CPU stays the build's) and installs Chris Hooper's tools for its hardware into
 `C:` (`a3000-tools: "SYS:Tools/"` for another drawer): `sdmac` 1.1, which
 identifies and tests the SDMAC, the WD33C93A SCSI controller and Ramsey, and
 `ziptest` from ZIPTest 1.1, which tests the ZIP memory chip by chip. Include it after
 the OS, whose `C:` they go into; its `system:` is the whole build's all the same.
 
-`include/devtest.yaml` installs his `devtest` 2.0 into `C:` (`devtest-drawer`), for
+`devtest.yaml` installs his `devtest` 2.0 into `C:` (`devtest-drawer`), for
 any machine: it probes, benchmarks and tests block devices (`devtest -p
 scsi.device`). Its write tests destroy the data on the drive they test.
 
 ## Recipe: Lha
 
-`include/lha.yaml` installs Thomas Richter's LhA 40 from its home page into `C:`
+`lha.yaml` installs Thomas Richter's LhA 40 from its home page into `C:`
 (`lha-drawer: "SYS:Tools/"` for another drawer, with its icon), as its readme
 recommends for `Resident Lha` and self-extracting archives (`-Qx`), and its guide
 into `HELP:english` (`lha-guide:` another drawer, or `none`). An Lha in `C:` that
@@ -835,7 +880,7 @@ of a `url:` archive, or `icon` given without `script`.
 | `model` | `A1200` | `C:AmigaModel`. Printed as the real one does: `A4000` is `A4000D`, `A2000` is `A2000B`. |
 | `cpu` | `68020` | `(database "cpu")`, `C:CPU CPUTYPE`, `TestCPU`; also the CPU vamos emulates. |
 | `fpu` | `NOFPU` | `(database "fpu")`, e.g. `68882`, `FPU40`. |
-| `mmu` | the CPU's | `true` or `false`: whether the CPU has an MMU, for `when: {mmu: false}`. A 68030, 68040 or 68060 has one, unless `cpu` names an EC part (`68EC030`); a 68020 (without a 68851), a 68080 and older CPUs have none. `include/mmulib.yaml` starts MuFastRom and MuFastZero at boot only with one. |
+| `mmu` | the CPU's | `true` or `false`: whether the CPU has an MMU, for `when: {mmu: false}`. A 68030, 68040 or 68060 has one, unless `cpu` names an EC part (`68EC030`); a 68020 (without a 68851), a 68080 and older CPUs have none. `mmulib.yaml` starts MuFastRom and MuFastZero at boot only with one. |
 | `vblank` | `50` | `(database "vblank")`: 50 PAL, 60 NTSC. |
 | `chiprev` | `AGA` | `(database "chiprev")`. |
 | `total-mem`, `graphics-mem` | 9437184, 1048576 | `(database …)`. |
@@ -974,6 +1019,7 @@ names, which must match exactly one drawer. Any entry can have a `when:`, and an
 | `target` | mapping | The hardfile to create (below). |
 | `system` | mapping | The machine, for every step. It overrides a step's own `system`. Included files can add to it (see [Sharing steps](#sharing-steps-with-include)). |
 | `options` | mapping | Choices for every step, over the defaults of the included files (see [Options](#options)). |
+| `media` | text or list | The folders `{media}/...` paths are looked for in first, relative to the build file (see [Media](#media)). |
 | `volume` | list | Volumes mounted in every step. A step's volume with the same `name` or `device` replaces one. |
 | `step` | list | The jobs and base disks, in order. A failing step stops the build. |
 
@@ -1004,7 +1050,7 @@ MaxTransfer and Mask, as in HDToolBox, e.g. `max-transfer: 0xFFFFFF`; defaults
 #### `step` entries
 
 A step is either `job: file.yaml` (a job file, relative to the build file), the
-sections of a job file inline, `include: file.yaml` (see
+sections of a job file inline, `include: file.yaml` or `include: name` (see
 [Sharing steps](#sharing-steps-with-include)), or a `base:`. Extra keys:
 
 | Key | Meaning |
@@ -1014,7 +1060,7 @@ sections of a job file inline, `include: file.yaml` (see
 | `host` | Shorthand: the step's package as host folder(s) or file(s). |
 | `icon` | With one `url` or `host`: the installer icon inside that package. |
 | `when` | Only on a machine this matches; on others the step is skipped (see [Choosing by the machine](#choosing-by-the-machine)). Also on an `include:` step. |
-| `fail` | A message: the build stops there with it, as an error. With `when:`, an include's check of the build's options (`include/aminetxduo.yaml` stops a build without `network:`). A `fail:` step has only `name:` and `when:` besides. |
+| `fail` | A message: the build stops there with it, as an error. With `when:`, an include's check of the build's options (`aminetxduo.yaml` stops a build without `network:`). A `fail:` step has only `name:` and `when:` besides. |
 
 A step with `base:` (and at most `name:` and `when:`) copies a source disk into the target
 instead of running a job. `base:` is one mapping or a list of them:

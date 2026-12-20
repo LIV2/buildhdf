@@ -3,13 +3,13 @@
 # HFS and HFS+, multisession discs, and audio tracks as WAV or AIFF files. From its
 # GitHub release:
 #   step:
-#     - include: include/odfilesystem.yaml
+#     - include: odfilesystem
 #
 # The handler goes to L:ODFileSystem (the 68020 build on a 68020 or later), and a
 # DOSDriver DEVS:DOSDrivers/CD0 mounts it at boot, with the icon of the OS's own CD0
 # DOSDriver (SYS:Storage/DOSDrivers, else PC0's). A CD0 there already, such as the
 # one for L:CDFileSystem, is replaced. The drive is the build's, in the options of
-# include/cd.yaml:
+# cd.yaml:
 #   options:
 #     cd-device: uaescsi.device      # WinUAE's CD drive
 #     cd-unit: 0
@@ -35,7 +35,7 @@ options:
                                    # PhotoCD-DT, for Photo CD pictures (needs picture.datatype V44)
 
 step:
-  - include: cd.yaml               # cd-device and cd-unit: the drive
+  - include: cd                    # cd-device and cd-unit: the drive
 
   - name: "Check: ODFileSystem needs Kickstart 2.04"
     when: {kickstart: "<37"}

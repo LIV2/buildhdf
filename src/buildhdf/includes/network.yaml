@@ -50,5 +50,5 @@ step:
       network-device: ""
       not: {network: [none, genet, wifipi, a2065, ariadne, ariadne2, xsurf, zz9000, cnet, uaenet]}
     fail: >-
-      options: network: {network} is not an adapter include/network.yaml knows;
+      options: network: {network} is not an adapter network.yaml knows;
       give its SANA-II driver as network-device: (e.g. network-device: plipbox.device)

@@ -1,11 +1,11 @@
 # An A1200 with a 68060 board, put together from include files:
-#   the machine here (partitions, Kickstart, model), the CPU from include/68060.yaml,
-#   AmigaOS 3.2.3 (with MMULib's 68060.library) from include/os323.yaml, then xSysInfo
+#   the machine here (partitions, Kickstart, model), the CPU from 68060.yaml,
+#   AmigaOS 3.2.3 (with MMULib's 68060.library) from os323.yaml, then xSysInfo
 #   and WHDLoad.
 #
 #   buildhdf build examples/a1200.yaml
 #
-# Swap include/68060.yaml for another board's file, or leave it out and set cpu:
+# Swap 68060.yaml for another board's file, or leave it out and set cpu:
 # below: the same includes then install what suits that CPU.
 
 target:
@@ -16,7 +16,9 @@ target:
     - {name: DH0, label: Workbench, size: 500Mi, bootable: true}
     - {name: DH1, label: Work, size: rest}
 
-system:                           # the machine; include/68060.yaml adds cpu and fpu
+media: ../media                   # the folder of the OS media (the CD, the update archive)
+
+system:                           # the machine; 68060.yaml adds cpu and fpu
   kickstart: "47.96"              # A1200 ROM on the 3.2 CD (kicka1200.rom)
   model: A1200
   vblank: 50
@@ -27,7 +29,7 @@ options:                          # choices the includes offer
   mmulib: true                    # true: the latest MMULib from Aminet; false: none
   # network: uaenet               # the network adapter, for a TCP/IP stack below: genet,
                                   # wifipi, a2065, ariadne, ariadne2, xsurf, zz9000, cnet,
-                                  # uaenet (see include/network.yaml)
+                                  # uaenet (see network.yaml)
   # network-address: dhcp         # dhcp, or this Amiga's address: 192.168.1.20
   # roadshow: full                # full (media/Roadshow.lha) or demo
   # zune68-drawer: "SYS:MUI"      # MUI:, when it isn't assigned already
@@ -48,14 +50,14 @@ options:                          # choices the includes offer
   # lha-guide: "HELP:english/"    # where Lha.guide goes: "SYS:Tools/" ... or none
 
 step:
-  - include: include/68060.yaml
-  - include: include/os323.yaml
-  - include: include/xsysinfo.yaml
-  - include: include/whdload.yaml
-  # - include: include/roadshow.yaml   # or amitcp-ng.yaml or aminetxduo.yaml
-  # - include: include/zune68.yaml     # MUI, for IBrowse
-  # - include: include/ibrowse.yaml    # IBrowse 3.1 (the demo) with AmiSSL
-  # - include: include/wbdock2.yaml    # a dock on the Workbench
-  # - include: include/odfilesystem.yaml   # CDs, DVDs and Blu-rays as CD0:
-  # - include: include/devtest.yaml    # a block device test: devtest -p scsi.device
-  # - include: include/lha.yaml        # Lha 40 into C:
+  - include: 68060
+  - include: os323
+  - include: xsysinfo
+  - include: whdload
+  # - include: roadshow                # or amitcp-ng or aminetxduo
+  # - include: zune68                  # MUI, for IBrowse
+  # - include: ibrowse                 # IBrowse 3.1 (the demo) with AmiSSL
+  # - include: wbdock2                 # a dock on the Workbench
+  # - include: odfilesystem            # CDs, DVDs and Blu-rays as CD0:
+  # - include: devtest                 # a block device test: devtest -p scsi.device
+  # - include: lha                     # Lha 40 into C:

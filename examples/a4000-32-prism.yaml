@@ -17,9 +17,11 @@ target:
       # dostype: PDS3             # Work on PFS3 instead of FFS (needs the driver below)
   # filesystem:                   # pfs3aio in the RDB so Kickstart can mount PFS3 at boot
   #   - dostype: PDS3
-  #     image: ../media/workbench-322.hdf   # or: file: path/to/pfs3aio
+  #     image: "{media}/workbench-322.hdf"   # or: file: path/to/pfs3aio
   #     part: DH0
   #     path: L/pfs3aio
+
+media: ../media                   # the folder of the OS media (the CD, the update archive)
 
 system:                           # the machine, for every step
   kickstart: "47.96"              # A4000 ROM on the 3.2 CD (kicka4000.rom)
@@ -36,7 +38,7 @@ volume:                           # mounted in every step (a step's own volume w
 
 step:
   # AmigaOS 3.2 from the CD, then 3.2.3
-  - include: include/os323.yaml
+  - include: os323
   # The packages: downloaded and extracted; script, icon, app-name and user level
   # come from each archive's installer icon, and sys: defaults to DH0:.
   - url: http://au.aminet.net/util/moni/xSysInfo.lha

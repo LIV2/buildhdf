@@ -43,14 +43,16 @@ system:                                               # the machine, for every s
   cpu: 68040
 
 step:
-  - include: include/os323.yaml                       # AmigaOS 3.2, 3.2.3, latest MMULib
+  - include: os323                                    # AmigaOS 3.2, 3.2.3, latest MMULib
   - url: http://au.aminet.net/util/moni/xSysInfo.lha  # its installer runs, found from its icon
   - url: http://au.aminet.net/util/moni/SnoopDos.lha  # no installer: copied to a drawer
     to: "Work:SnoopDos"
 ```
 
-See `examples/a4000-32.yaml` for the full version, `examples/a1200.yaml` for a build
-put together from include files, and `examples/` for the rest.
+`os323` is one of the include files that come with buildhdf (`buildhdf includes`
+lists them); it finds the AmigaOS CD and update in your media folder. See
+`examples/a4000-32.yaml` for the full version, `examples/a1200.yaml` for a build put
+together from include files, and `examples/` for the rest.
 
 ## Features
 
@@ -85,7 +87,8 @@ put together from include files, and `examples/` for the rest.
   actions can depend on the machine (`when: {cpu: ">=68040"}`), and paths and answers
   can pick the build for its CPU (`{cpu}`, or `{68060: x.060, default: x.000}`).
   Includes offer options the build file sets: `options: {glowicons: false, mmulib: false}`.
-  Ready-made includes install AmigaOS 3.1, 3.1.4 and 3.2.3, MMULib, xSysInfo, WHDLoad,
+  Ready-made includes, installed with buildhdf and named without a path
+  (`include: os323`), install AmigaOS 3.1, 3.1.4 and 3.2.3, MMULib, xSysInfo, WHDLoad,
   and the Roadshow, AmiTCP_NG and AmiNetXDuo TCP/IP stacks, set up for the network
   adapter the build names (`network: genet`), and Picasso96 or PrismRTG with the
   MNT ZZ9000's drivers, set up for the graphics card it names (`graphics-card: zz9000`),
@@ -130,18 +133,21 @@ doesn't change with every commit, so `--upgrade` alone keeps the copy you have.
 
 ### Your AmigaOS files
 
-AmigaOS itself isn't included. The examples (in this repository's `examples/` folder)
-and the tests expect your own copies in a `media/` folder in a clone of the project
-(copies or symbolic links; it is in `.gitignore`):
+AmigaOS itself isn't included. A build finds your copies in a media folder: the
+build's `media:` folder, a folder of `BUILDHDF_MEDIA`, `media/` beside the build, or
+`~/.local/share/buildhdf/media` (see
+[Media](docs/configuration.md#media)). The examples (in this repository's
+`examples/` folder) and the tests expect them in a `media/` folder in a clone of the
+project (copies or symbolic links; it is in `.gitignore`):
 
 | File | Used by | Test variable |
 |---|---|---|
-| `media/adf/amiga-os-310-*.adf` | the 3.1 floppies: `examples/os31.yaml`, `examples/include/os31.yaml` | `BUILDHDF_ADF_DIR` |
+| `media/adf/amiga-os-310-*.adf` | the 3.1 floppies: `examples/os31.yaml`, the `os31` include | `BUILDHDF_ADF_DIR` |
 | `media/AmigaOS3.2CD.iso` | the 3.2 CD: `examples/os32.yaml`, `a4000-32*.yaml` | `BUILDHDF_OS32_ISO` |
 | `media/workbench-322.hdf` | an installed 3.2.2 hardfile (`base:` steps, the pfs3aio driver) | `BUILDHDF_WB322_HDF` |
-| `media/AmigaOS-3.2.3.lha` | Hyperion's 3.2.3 update: `examples/include/os323.yaml` | `BUILDHDF_OS323_LHA` |
+| `media/AmigaOS-3.2.3.lha` | Hyperion's 3.2.3 update: the `os323` include | `BUILDHDF_OS323_LHA` |
 | `media/AmigaOS39.iso` | the AmigaOS 3.9 CD: its Rock Ridge names and Amiga protection bits | `BUILDHDF_OS39_ISO` |
-| `media/Roadshow.lha` | Roadshow 1.15 as sold (or `media/Roadshow-Demo-1.15.lha`): `examples/include/roadshow.yaml` | |
+| `media/Roadshow.lha` | Roadshow 1.15 as sold (or `media/Roadshow-Demo-1.15.lha`): the `roadshow` include | |
 
 ## Usage
 
@@ -149,6 +155,7 @@ and the tests expect your own copies in a `media/` folder in a clone of the proj
 buildhdf build BUILD.yaml          # create a hardfile (or card) and run several installs on it
 buildhdf run -c JOB.yaml           # run one Installer script against some volumes
 buildhdf questions SCRIPT --yaml   # list a script's questions as a starting answer: list
+buildhdf includes                  # the include files that come with buildhdf
 buildhdf parse SCRIPT              # syntax check
 ```
 

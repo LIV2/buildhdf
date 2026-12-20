@@ -1,7 +1,7 @@
 # WHDLoad, the latest from whdload.de: WHDLoad and its tools in C:, its settings in
 # S:WHDLoad.prefs, the documentation in HELP:WHDLoad.
 #   step:
-#     - include: include/whdload.yaml
+#     - include: whdload
 #
 # Downloaded once and cached in ~/.cache/buildhdf/downloads; delete the cached
 # *-WHDLoad_usr.lha there to pick up a newer release.

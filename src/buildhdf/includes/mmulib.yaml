@@ -3,8 +3,8 @@
 # release, delete the cached *-MMULib.lha there, or add cache: false to the url:
 # to download it on every build. Include it after the OS:
 #   step:
-#     - include: include/os323.yaml     # which includes this file already
-#     - include: include/mmulib.yaml    # or on its own, after another OS step
+#     - include: os323                  # which includes this file already
+#     - include: mmulib                 # or on its own, after another OS step
 #
 # Its installer probes the machine (TestCPU, FindResident…); buildhdf answers
 # those from the build's system:. Only on a 68020 or later, and only the
