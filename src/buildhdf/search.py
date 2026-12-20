@@ -23,10 +23,18 @@ The rest of the path is looked for in, in order:
 2. each folder of ``BUILDHDF_MEDIA``,
 3. ``media/`` beside the build file,
 4. ``$XDG_DATA_HOME/buildhdf/media`` (``~/.local/share/buildhdf/media``).
+
+The OS media in KNOWN_MEDIA are also recognised by their contents: when none of the
+folders has ``AmigaOS3.2CD.iso``, a file of that size and SHA-1 anywhere in them, under
+any name, is taken. Files are hashed only when their size fits, and the hashes are
+kept in ``~/.cache/buildhdf/media-sha1.json`` by path, size and date, so a CD image
+is read once.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import re
 
@@ -34,6 +42,21 @@ from .config import ConfigError
 
 BUILTIN_INCLUDES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "includes")
 MEDIA = re.compile(r"^\{media\}[/\\](.+)$")
+
+
+# The OS media by their file name in the includes: (size, SHA-1) of the copies
+# known to be good. A copy that differs, such as a floppy image written to, is
+# found by its name only.
+KNOWN_MEDIA = {
+    "AmigaOS3.2CD.iso": [(77899776, "386d1738b36c8127671205779b8bdb0a3d3c788d")],
+    "AmigaOS-3.2.3.lha": [(18380328, "d4f7d722b2e3f38980214839cc45402764680e38")],
+    "amiga-os-310-install.adf": [(901120, "99abe93ab7f1f75272c7c0b3ba637b977f5f3b4e")],
+    "amiga-os-310-workbench.adf": [(901120, "7778b558c4d25376387b2a103a0a1b7d1a3e54e8")],
+    "amiga-os-310-extras.adf": [(901120, "bb1ab9acfc90b8911c78cba3b07a305306391a6c")],
+    "amiga-os-310-fonts.adf": [(901120, "df890f6d92002a332f26f35004c9446651d4f5fc")],
+    "amiga-os-310-locale.adf": [(901120, "51c754634343eacb69f9f2c114acbfa2f14ca6f6")],
+    "amiga-os-310-storage.adf": [(901120, "0ff271946f3071a84572dd8e3b9651f8fce783e8")],
+}
 
 
 class MediaError(ConfigError):
@@ -180,5 +203,75 @@ def find_media(value: str, dirs: list[str]) -> str:
         path = os.path.join(d, rest)
         if os.path.exists(path):
             return path
+    found = find_known_media(os.path.basename(rest), dirs)
+    if found:
+        return found
     raise MediaError(f"{value}: not found in the media folders: {', '.join(dirs)} "
                      "(set media: in the build, or BUILDHDF_MEDIA)")
+
+
+def _hash_cache_file() -> str:
+    base = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    return os.path.join(base, "buildhdf", "media-sha1.json")
+
+
+def _sha1(path: str, cache: dict) -> str:
+    st = os.stat(path)
+    key = os.path.realpath(path)
+    hit = cache.get(key)
+    if hit and hit[0] == st.st_size and hit[1] == st.st_mtime_ns:
+        return hit[2]
+    h = hashlib.sha1()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    cache[key] = [st.st_size, st.st_mtime_ns, h.hexdigest()]
+    return cache[key][2]
+
+
+def find_known_media(name: str, dirs: list[str]) -> str | None:
+    """A file in the media folders (and the folders below them) whose contents are
+    the known medium ``name``, whatever it is called; None if there is none."""
+    known = KNOWN_MEDIA.get(name)
+    if not known:
+        return None
+    sizes = {size for size, _ in known}
+    sums = {sha1 for _, sha1 in known}
+    cache_file = _hash_cache_file()
+    try:
+        with open(cache_file) as f:
+            cache = json.load(f)
+    except (OSError, ValueError):
+        cache = {}
+    before = dict(cache)
+    found, seen = None, set()
+    for d in dirs:
+        for root, subdirs, files in os.walk(d, followlinks=True):
+            real = os.path.realpath(root)
+            if real in seen:  # a link back up
+                subdirs.clear()
+                continue
+            seen.add(real)
+            subdirs.sort()
+            for f in sorted(files):
+                path = os.path.join(root, f)
+                try:
+                    if os.path.getsize(path) in sizes and _sha1(path, cache) in sums:
+                        found = path
+                        break
+                except OSError:
+                    continue
+            if found:
+                break
+        if found:
+            break
+    if cache != before:
+        try:
+            os.makedirs(os.path.dirname(cache_file), exist_ok=True)
+            tmp = cache_file + ".part"
+            with open(tmp, "w") as f:
+                json.dump(cache, f)
+            os.replace(tmp, cache_file)
+        except OSError:
+            pass  # only a cache
+    return found

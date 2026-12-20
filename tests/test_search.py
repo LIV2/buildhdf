@@ -136,3 +136,47 @@ def test_the_example_builds_load():
     for name in ("a1200.yaml", "a4000-32.yaml", "a4000-32-prism.yaml"):
         b = Build.load(os.path.join(root, name))
         assert b.media_dirs()[0] == os.path.abspath(os.path.join(root, "..", "media"))
+
+
+def test_known_media_are_found_by_their_contents(tmp_path, monkeypatch):
+    """A known medium under another name, in a folder below a media folder, is
+    found by its size and SHA-1; the hash is kept, and taken again only when the
+    file changes."""
+    import hashlib
+
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    data = b"Amiga" * 100
+    monkeypatch.setitem(search.KNOWN_MEDIA, "Disk.adf", [(len(data), hashlib.sha1(data).hexdigest())])
+    _write(tmp_path / "media" / "other" / "x.adf", "y" * len(data))  # the size fits, the contents don't
+    disk = tmp_path / "media" / "other" / "Workbench (1993).adf"
+    disk.write_bytes(data)
+    b = Build({"step": []}, str(tmp_path))
+    assert b.media("{media}/adf/Disk.adf") == str(disk)
+    cache = (tmp_path / "cache" / "buildhdf" / "media-sha1.json").read_text()
+    assert "Workbench (1993).adf" in cache
+
+    calls = []
+    monkeypatch.setattr(search, "hashlib", type("H", (), {"sha1": lambda: calls.append(1) or hashlib.sha1()}))
+    assert b.media("{media}/adf/Disk.adf") == str(disk)
+    assert calls == []  # from the cache
+    os.utime(disk, ns=(1, 1))
+    assert b.media("{media}/adf/Disk.adf") == str(disk)
+    assert calls  # changed: hashed again
+    disk.write_bytes(b"x" * len(data))
+    with pytest.raises(search.MediaError):
+        b.media("{media}/adf/Disk.adf")
+
+
+def test_a_real_floppy_under_another_name(tmp_path, monkeypatch):
+    from conftest import ADF_DIR
+
+    fonts = ADF_DIR / "amiga-os-310-fonts.adf"
+    if not fonts.exists():
+        pytest.skip(f"{fonts} not found (set BUILDHDF_ADF_DIR)")
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    (tmp_path / "media").mkdir()
+    (tmp_path / "media" / "Fonts 3.1.adf").symlink_to(fonts)
+    if search._sha1(str(fonts), {}) != search.KNOWN_MEDIA["amiga-os-310-fonts.adf"][0][1]:
+        pytest.skip("a different copy of the Fonts floppy")
+    found = search.find_media("{media}/adf/amiga-os-310-fonts.adf", [str(tmp_path / "media")])
+    assert found == str(tmp_path / "media" / "Fonts 3.1.adf")

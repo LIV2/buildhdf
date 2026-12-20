@@ -262,6 +262,13 @@ looked for, in order, in:
 3. `media/` beside the build file,
 4. `~/.local/share/buildhdf/media` (`$XDG_DATA_HOME/buildhdf/media`).
 
+The AmigaOS 3.1 floppies, the 3.2 CD and the 3.2.3 update are also recognised by
+their contents: when no folder has `AmigaOS3.2CD.iso`, a file anywhere in the media
+folders (or the folders below them) with that CD's contents is taken, whatever it is
+called. Only files of the right size are read, and each is read once: the checksums
+are kept in `~/.cache/buildhdf/media-sha1.json`. A copy that differs, such as a
+floppy image that was written to, is found by its name only.
+
 A file in none of them stops the step with the list of folders searched. So keep your
 media in one place and point every build at it:
 
