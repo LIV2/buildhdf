@@ -92,6 +92,9 @@ put together from include files, and `examples/` for the rest.
   the IBrowse web browser with Zune68 (MUI) and AmiSSL, the WBDock2 dock,
   ODFileSystem for CDs, DVDs and Blu-rays (with PhotoCD-DT), the A3000's sdmac and
   ZIPTest, devtest, and LhA.
+- **Looking inside images**: list, print, copy out and compare the files of `.hdf`,
+  `.adf` and `.iso` images, and list the versions of their programs. Each build writes
+  a manifest beside the image: what every step installed, and the versions.
 - **Extras**: AmigaOS 3.2 virtual floppies (`DAControl`) and keymap selection.
 
 ## Installing
@@ -150,6 +153,11 @@ buildhdf build BUILD.yaml          # create a hardfile (or card) and run several
 buildhdf run -c JOB.yaml           # run one Installer script against some volumes
 buildhdf questions SCRIPT --yaml   # list a script's questions as a starting answer: list
 buildhdf parse SCRIPT              # syntax check
+buildhdf ls IMAGE [DH0:C]          # the partitions of an image, or the files at a path
+buildhdf cat IMAGE DH0:S/Startup-Sequence
+buildhdf get -R IMAGE DH0:Prefs    # copy files or drawers out of an image
+buildhdf diff OLD.hdf NEW.hdf      # what differs between two images
+buildhdf manifest IMAGE            # the versions of the commands and libraries on it
 ```
 
 All options, the job and build file syntax, and every configuration key are in

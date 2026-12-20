@@ -39,6 +39,11 @@ buildhdf build BUILD.yaml [--log]              # create a hardfile and run sever
     --from-step N      run the steps from step N on again, even if they are cached
 buildhdf cache [clean]                         # the step cache's size, or empty it
 buildhdf parse SCRIPT                          # syntax check
+buildhdf ls IMAGE [PATH...] [-l] [-R]          # the partitions, or the files at Amiga paths
+buildhdf cat IMAGE PATH...                     # print files
+buildhdf get IMAGE PATH [DEST] [-R]            # copy a file (or with -R a drawer) out
+buildhdf diff A B [--text] [--dates]           # the files that differ between two images
+buildhdf manifest IMAGE                        # the versions of the commands, libraries ...
 ```
 
 `questions` reads the script without running it. It evaluates the constant strings
@@ -47,6 +52,42 @@ prompt, choices and default. Parts only known at runtime are shown as `<name>`. 
 lists everything the script *can* ask; a real run asks the questions on the path it
 takes. `askdisk` entries show the volumes a job must provide. With `--yaml`, rules
 whose default is computed at runtime are written commented out.
+
+### Looking inside an image
+
+`ls`, `cat`, `get`, `diff` and `manifest` read `.hdf`, `.adf` and `.iso` files, and
+never change them. A path names the partition by its device name or its volume label,
+as on the Amiga: `DH0:S/Startup-Sequence` and `Workbench:S/Startup-Sequence` are the
+same file. A path without a colon is in the first partition. A hardfile
+without an RDB is `DH0`, an ADF `DF0` and an ISO `CD0`.
+
+```sh
+buildhdf ls a1200.hdf                          # device, label, dostype, size and space used
+buildhdf ls -l a1200.hdf DH0:Libs              # protection bits (hsparwed), size, date
+buildhdf ls -R a1200.hdf Work:                 # everything on the Work partition
+buildhdf cat a1200.hdf DH0:S/User-Startup
+buildhdf get -R a1200.hdf DH0:Prefs/Env-Archive saved/   # saved/Env-Archive/...
+buildhdf diff old.hdf new.hdf --text           # what a change to the build did
+```
+
+`diff` pairs the partitions by device name, then lists the files and drawers only
+in the first image (`-`), only in the second (`+`), and those whose content, size,
+protection bits or comment differ (`~`). Dates are left out, since every build
+writes new ones, unless you give `--dates`. With `--text` it shows the changed lines
+of text files such as `S:Startup-Sequence`. It exits with status 0 when the images
+hold the same files and 1 when they don't.
+
+`manifest` lists the version string (`$VER:`) of every program in `C`, `L`, `Libs`,
+`Devs` and `Classes`, and of libraries, devices, handlers, datatypes and classes
+elsewhere, with `(no $VER)` for one that has none.
+
+A build writes a manifest of its own beside the image: `a1200.hdf` gets
+`a1200.manifest.txt`. It lists, for each step, the files and drawers the step
+added (`+`), changed (`~`) or deleted (`-`), with the skipped steps and the step
+that stopped the build, and ends with the version list. A step that came from the
+step cache shows the changes it made when it ran. `target: manifest: false`
+leaves it out; `manifest: lists/a1200.txt` writes it there instead. For a real
+disk it goes beside the build file (`disk4.manifest.txt`).
 
 ## File basics
 
@@ -986,6 +1027,7 @@ names, which must match exactly one drawer. Any entry can have a `when:`, and an
 | `size` | `500Mi` | The image's size (`1Gi`, `300Mi`). A disk is used whole. |
 | `overwrite` | `false` | Replace an existing image; erase a disk. |
 | `create` | `true` | `false`: use the existing image or disk as it is. |
+| `manifest` | `true` | Write what each step installed, and the versions, beside the image (`a1200.manifest.txt`); `false`: don't; a path: write it there. See [Looking inside an image](#looking-inside-an-image). |
 | `rdb-cyls` | from the drivers' sizes | Cylinders reserved for the RDB. |
 | `partition` | one bootable `DH0` `Workbench` partition | The partitions (below). |
 | `filesystem` | none | File system drivers to put in the RDB (below). |
