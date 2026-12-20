@@ -16,8 +16,8 @@
 #   machine-tools: false   not the tools for the machine (machines/tools.yaml)
 
 options:
-  glowicons: true                  # true: GlowIcons; false: the standard icons
-  mmulib: true                     # true: the latest MMULib from Aminet; false: none
+  glowicons: {default: true, help: "true: GlowIcons; false: the standard icons"}
+  mmulib: {default: true, help: "true: the latest MMULib from Aminet; false: none"}
 
 step:
   - name: AmigaOS 3.1.4

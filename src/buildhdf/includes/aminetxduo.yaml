@@ -26,8 +26,10 @@
 # *-AmiNetXDuo.lha there to pick up a newer release.
 
 options:
-  aminetxduo-stack: auto           # auto, everything, minimal, micro or fat
-  aminetxduo-web: false            # true: the web server (volumes, Shell, screen; no password)
+  aminetxduo-stack: {default: auto, choices: [auto, everything, minimal, micro, fat],
+                     help: "its build; auto: by total-mem and the CPU, as its installer picks"}
+  aminetxduo-web: {default: false,
+                   help: "true: its web server (every volume, a Shell and the screen; no password)"}
 
 step:
   - include: network

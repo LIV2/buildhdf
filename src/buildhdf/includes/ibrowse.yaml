@@ -28,10 +28,12 @@
 # URL below.
 
 options:
-  ibrowse-drawer: "Work:"          # where the IBrowse drawer goes: "SYS:", "Work:Internet/" ...
-  ibrowse-colours: auto            # auto, 32, 256 or truecolour
-  ibrowse-amissl: true             # false: no AmiSSL (no HTTPS), or the build includes it
-  ibrowse-key: ""                  # your key file: "{media}/IBrowse3Key" ("": the demo)
+  ibrowse-drawer: {default: "Work:",
+                   help: 'where the IBrowse drawer goes: "SYS:", "Work:Internet/" ...'}
+  ibrowse-colours: {default: auto, choices: [auto, 32, 256, truecolour],
+                    help: "the toolbar images; auto: truecolour with a graphics card, else 32"}
+  ibrowse-amissl: {default: true, help: "false: no AmiSSL (no HTTPS), or the build includes it"}
+  ibrowse-key: {default: "", help: 'your key file: "{media}/IBrowse3Key" ("": the demo)'}
 
 step:
   - include: mui

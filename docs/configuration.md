@@ -396,8 +396,8 @@ changes them; `os323.yaml` has two:
 ```yaml
 # os323.yaml
 options:
-  glowicons: true
-  mmulib: true
+  glowicons: {default: true, help: "true: GlowIcons; false: the standard icons"}
+  mmulib: {default: true, help: "true: the latest MMULib from Aminet; false: none"}
 step:
   - name: AmigaOS 3.2
     answer:
@@ -416,6 +416,14 @@ step:
 
 - A value is `true`/`false`, a number, text, or a list of those. A name is lower
   case (letters, digits, `-`, `_`) and not a `system:` key (`cpu`, `model`, …).
+- An included file declares each option as `{default: …, choices: […], help: …}`;
+  a plain value (`glowicons: true`) is a default with nothing else said.
+  `choices` lists the values allowed (`wbdock2-style: {default: classic, choices:
+  [classic, funny, lcars, spellarium, none], …}`); an option that takes any text, a
+  drawer or a path, has none, and one whose default is `true` or `false` allows just
+  those. A value an include doesn't allow stops the build before anything is
+  written, with the include's name and the values it allows. `help` says what the
+  option is for.
 - `when: {glowicons: true}` compares as text, ignoring case (`true` is `"true"`);
   numbers also with `>=`, `>`, `<=`, `<`. A list option matches when one of its
   values does.

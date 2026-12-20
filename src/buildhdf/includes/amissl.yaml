@@ -16,8 +16,10 @@
 # changing the URL below.
 
 options:
-  amissl-drawer: auto              # auto (Work: if it exists, else SYS:), "SYS:", "Work:Net/" ...
-  amissl-path: true                # true: Path AmiSSL: ADD, for the OpenSSL tool; false
+  amissl-drawer: {default: auto,
+                  help: 'where the AmiSSL drawer goes: auto (Work: if it exists, else SYS:),
+                        "SYS:", "Work:Net/" ...'}
+  amissl-path: {default: true, help: "true: Path AmiSSL: ADD, for the OpenSSL tool"}
 
 step:
   - name: "Check: AmiSSL needs a 68020"

@@ -25,8 +25,10 @@
 # absolute there, since a WBStartup project starts in SYS:WBStartup.
 
 options:
-  wbdock2-drawer: "SYS:Utilities/"  # where the WBDock2 drawer goes: "SYS:Tools/", "Work:" ...
-  wbdock2-style: classic            # classic, funny, lcars, spellarium or none
+  wbdock2-drawer: {default: "SYS:Utilities/",
+                   help: 'where the WBDock2 drawer goes: "SYS:Tools/", "Work:" ...'}
+  wbdock2-style: {default: classic, choices: [classic, funny, lcars, spellarium, none],
+                  help: "the dock's look; none: not started at boot"}
 
 step:
   - name: ScreenNotify 1.0 (for WBDock2)

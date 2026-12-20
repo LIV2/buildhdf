@@ -27,12 +27,15 @@
 # release means changing the URL below.
 
 options:
-  odfs-name: CD0                   # the drive's name: CD0, OD0, CD1 ...
-  odfs-control: ""                 # "", or mount options: LOWERCASE, NOROCKRIDGE, NOJOLIET, UDF,
-                                   # HFSFIRST, AIFF, FILEBUFFERS=n, METACACHE=n ("LOWERCASE UDF")
-  odfs-cdda-icon: true             # true: ENVARC:Sys/def_cdda.info, the disk icon of audio CDs; false
-  odfs-photocd: auto               # auto (on Kickstart 47, AmigaOS 3.2, and later), true or false:
-                                   # PhotoCD-DT, for Photo CD pictures (needs picture.datatype V44)
+  odfs-name: {default: CD0, help: "the drive's name: CD0, OD0, CD1 ..."}
+  odfs-control: {default: "",
+                 help: 'mount options: LOWERCASE, NOROCKRIDGE, NOJOLIET, UDF, HFSFIRST, AIFF,
+                        FILEBUFFERS=n, METACACHE=n ("LOWERCASE UDF")'}
+  odfs-cdda-icon: {default: true,
+                   help: "true: ENVARC:Sys/def_cdda.info, the disk icon of audio CDs"}
+  odfs-photocd: {default: auto, choices: [auto, true, false],
+                 help: "PhotoCD-DT, for Photo CD pictures (needs picture.datatype V44);
+                        auto: on Kickstart 47 (3.2) and later"}
 
 step:
   - include: cd                    # cd-device and cd-unit: the drive

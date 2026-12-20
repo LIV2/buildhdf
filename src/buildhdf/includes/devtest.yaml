@@ -12,7 +12,7 @@
 # changing the URL below.
 
 options:
-  devtest-drawer: "C:"             # where devtest goes: "C:", "SYS:Tools/" ...
+  devtest-drawer: {default: "C:", help: 'where devtest goes: "C:", "SYS:Tools/" ...'}
 
 step:
   - name: devtest 2.0

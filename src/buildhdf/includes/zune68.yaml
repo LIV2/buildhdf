@@ -17,8 +17,9 @@
 # the URL below.
 
 options:
-  mui: zune68                      # set by this file: mui.yaml
-  zune68-drawer: "SYS:MUI"         # MUI:, when it isn't assigned already: "Work:MUI" ...
+  mui: {default: zune68, help: "set by this file: mui.yaml"}
+  zune68-drawer: {default: "SYS:MUI",
+                  help: 'MUI: when none is assigned yet: "SYS:MUI", "Work:MUI" ...'}
 
 step:
   - include: mui

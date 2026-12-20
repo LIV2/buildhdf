@@ -16,9 +16,11 @@
 # alternative: the two can't both be active, and a build includes one of them.
 
 options:
-  picasso96: aminet                # aminet, or the path of a P96 archive: "{media}/Picasso96-3.6.2.lha"
-  picasso96-drawer: "SYS:"         # where the Picasso96 drawer (tools, docs) goes: "Work:" ...
-  rtg: picasso96                   # set by this file: rtg.yaml
+  picasso96: {default: aminet,
+              help: 'aminet, or the path of a P96 archive: "{media}/Picasso96-3.6.2.lha"'}
+  picasso96-drawer: {default: "SYS:",
+                     help: 'where the Picasso96 drawer (tools, docs) goes: "SYS:", "Work:" ...'}
+  rtg: {default: picasso96, help: "set by this file: rtg.yaml"}
 
 step:
   - include: rtg

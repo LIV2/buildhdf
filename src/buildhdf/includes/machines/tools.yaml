@@ -20,8 +20,9 @@
 # commit's, so it doesn't change): a newer release means changing the URLs below.
 
 options:
-  machine-tools: true              # true: the machine's tools; false: none
-  machine-tools-drawer: "C:"       # where they go: "C:", "SYS:Tools/" ...
+  machine-tools: {default: true,
+                  help: "true: the machine's tools (the A3000's sdmac and ZIPTest); false: none"}
+  machine-tools-drawer: {default: "C:", help: 'where they go: "C:", "SYS:Tools/" ...'}
 
 step:
   - name: sdmac 1.1 (A3000 SDMAC and SCSI test)

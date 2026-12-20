@@ -11,8 +11,9 @@
 # The URL has no version in it: a build gets the release that is there then.
 
 options:
-  lha-drawer: "C:"                 # where Lha goes: "C:", "SYS:Tools/" ...
-  lha-guide: "HELP:english/"       # where Lha.guide goes: "HELP:english/", "SYS:Tools/" ... or none
+  lha-drawer: {default: "C:", help: 'where Lha goes: "C:", "SYS:Tools/" ...'}
+  lha-guide: {default: "HELP:english/",
+              help: 'where Lha.guide goes: "HELP:english/", "SYS:Tools/" ... or none'}
 
 step:
   - name: "Check: Lha needs Kickstart 2.04"

@@ -21,7 +21,9 @@
 # stop the build.
 
 options:
-  cd-device: ""                    # "": the machine's; scsi.device, uaescsi.device (WinUAE) ...
-  cd-unit: ""                      # "": the machine's; or the unit: 0, 1, 2 ...
+  cd-device: {default: "",
+              help: "the device of the CD drive: scsi.device, uaescsi.device (WinUAE) ...;
+                     empty: the machine file gives it"}
+  cd-unit: {default: "", help: "its unit there: 0, 1, 2 ...; empty: the machine file gives it"}
 
 step: []
