@@ -183,6 +183,22 @@ def _cmd_cache(args) -> int:
         print(f"  {build}: {len(chain)} steps, {_size(sum(entries.get(k, 0) for k in chain))}")
 
 
+def _cmd_check(args) -> int:
+    from .check import check_build
+
+    rep = check_build(args.build, offline=args.offline)
+    for line in rep.lines:
+        print(line)
+    for kind, items in (("problems", rep.problems), ("warnings", rep.warnings)):
+        if items:
+            print(f"{kind}:")
+            for item in items:
+                print(f"  {item}")
+    print(f"check: {len(rep.problems)} problem{'s' * (len(rep.problems) != 1)}, "
+          f"{len(rep.warnings)} warning{'s' * (len(rep.warnings) != 1)}")
+    return 1 if rep.problems else 0
+
+
 def _cmd_includes(args) -> int:
     from .search import list_includes
 
@@ -237,6 +253,11 @@ def main(argv=None) -> int:
     c = sub.add_parser("cache", help="show the step cache's size, or empty it")
     c.add_argument("action", nargs="?", choices=["show", "clean"], default="show")
     c.set_defaults(fn=_cmd_cache)
+
+    ck = sub.add_parser("check", help="what a build would do, and what would stop it, without writing anything")
+    ck.add_argument("build", help="YAML build file")
+    ck.add_argument("--offline", action="store_true", help="don't try the URLs; list those not in the download cache")
+    ck.set_defaults(fn=_cmd_check)
 
     i = sub.add_parser("includes", help="list the include files a build can use, with what each is for")
     i.add_argument("build", nargs="?", help="a build file: its folder's includes too")

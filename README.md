@@ -156,6 +156,7 @@ project (copies or symbolic links; it is in `.gitignore`):
 buildhdf build BUILD.yaml          # create a hardfile (or card) and run several installs on it
 buildhdf run -c JOB.yaml           # run one Installer script against some volumes
 buildhdf questions SCRIPT --yaml   # list a script's questions as a starting answer: list
+buildhdf check BUILD.yaml          # what a build would do, and what would stop it, writing nothing
 buildhdf includes                  # the include files that come with buildhdf
 buildhdf parse SCRIPT              # syntax check
 ```

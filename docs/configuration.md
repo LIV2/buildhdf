@@ -38,6 +38,7 @@ buildhdf build BUILD.yaml [--log]              # create a hardfile and run sever
     --no-cache         run every step, without the step cache
     --from-step N      run the steps from step N on again, even if they are cached
 buildhdf cache [clean]                         # the step cache's size, or empty it
+buildhdf check BUILD.yaml [--offline]          # what the build would do and what would stop it; writes nothing
 buildhdf includes [BUILD.yaml] [--paths]       # the include files a build can use, and what each is for
 buildhdf parse SCRIPT                          # syntax check
 ```
@@ -444,6 +445,21 @@ step:
 
 A job file can have `options:` too, for `buildhdf run`; in a build, the build's
 options win over a step's own.
+
+### Checking a build
+
+`buildhdf check BUILD.yaml` reports what the build would do, and what would stop
+it, without writing anything:
+
+- the machine, as the steps see it;
+- each step, whether it runs or is skipped, and the `when:` that skips it;
+- `fail:` steps that would stop the build (an include's check of its options);
+- option values an include doesn't allow, and options no step uses;
+- media (`{media}/…`) and host files that aren't there;
+- URLs that don't answer. With `--offline` it doesn't try them, and lists the ones
+  not in the download cache, which the build would need the network for.
+
+It exits with 1 when it finds a problem, so a script can run it before a long build.
 
 ### File systems
 
