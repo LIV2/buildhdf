@@ -1,0 +1,198 @@
+"""The step cache: a rebuild restores the image after the last unchanged step."""
+
+import functools
+import http.server
+import os
+import threading
+
+import pytest
+
+from buildhdf import stepcache
+from buildhdf.amigafs.adfs import AdfsBackend
+from buildhdf.build import Build
+
+
+@pytest.fixture(autouse=True)
+def cache_home(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    return tmp_path / "cache"
+
+
+def _target(**extra):
+    return {"image": "new.hdf", "size": "20Mi", "overwrite": True,
+            "partition": [{"name": "DH0", "label": "Work"}], **extra}
+
+
+def _read(tmp_path, *path):
+    t = AdfsBackend(str(tmp_path / "new.hdf"), part="DH0")
+    try:
+        return t.read(list(path))
+    finally:
+        t.close()
+
+
+def _names(tmp_path):
+    t = AdfsBackend(str(tmp_path / "new.hdf"), part="DH0")
+    try:
+        return {e.name for e in t.listdir([])}
+    finally:
+        t.close()
+
+
+def _run(cfg, tmp_path, **kw):
+    logs = []
+    results = Build(cfg, str(tmp_path)).run(log=logs.append, step_cache=True, **kw)
+    return results, logs
+
+
+def _steps(text2="two"):
+    return [{"name": "one", "actions": [{"textfile": "Work:one", "text": "one"}]},
+            {"name": "two", "actions": [{"textfile": "Work:two", "text": text2}]},
+            {"name": "three", "actions": [{"textfile": "Work:three", "text": "{greeting}"}]}]
+
+
+def test_a_rebuild_runs_only_the_changed_steps(tmp_path):
+    cfg = {"target": _target(), "options": {"greeting": "hello"}, "step": _steps()}
+    results, _ = _run(cfg, tmp_path)
+    assert [(r.status, r.cached) for r in results] == [("ok", False)] * 3
+    os.remove(tmp_path / "new.hdf")  # restored from the cache too
+
+    results, logs = _run(cfg, tmp_path)
+    assert [r.cached for r in results] == [True] * 3
+    assert any("one: from the step cache" in line for line in logs)
+    assert _read(tmp_path, "three") == b"hello"
+
+    cfg["step"] = _steps("TWO")  # step two changes: it and step three run
+    results, _ = _run(cfg, tmp_path)
+    assert [r.cached for r in results] == [True, False, False]
+    assert _read(tmp_path, "two") == b"TWO" and _read(tmp_path, "one") == b"one"
+
+    cfg["options"]["greeting"] = "bye"  # an option: only the step using it runs
+    results, _ = _run(cfg, tmp_path)
+    assert [r.cached for r in results] == [True, True, False]
+    assert _read(tmp_path, "three") == b"bye"
+
+    results, _ = _run(cfg, tmp_path, from_step=2)  # from step 2: run again
+    assert [r.cached for r in results] == [True, False, False]
+
+    cfg["target"]["size"] = "21Mi"  # another layout: nothing is cached
+    results, _ = _run(cfg, tmp_path)
+    assert [r.cached for r in results] == [False] * 3
+
+
+def test_a_changed_input_file_runs_its_step_again(tmp_path):
+    pkg = tmp_path / "pkg"
+    pkg.mkdir()
+    (pkg / "tool").write_text("v1")
+    cfg = {"target": _target(),
+           "step": [{"name": "first", "actions": [{"makedir": "Work:Tools"}]},
+                    {"name": "tool", "host": "pkg", "actions": [{"copy": "tool", "to": "Work:Tools"}]}]}
+    _run(cfg, tmp_path)
+    assert [r.cached for r in _run(cfg, tmp_path)[0]] == [True, True]
+    (pkg / "tool").write_text("v2")
+    os.utime(pkg / "tool", (2_000_000_000, 2_000_000_000))
+    assert [r.cached for r in _run(cfg, tmp_path)[0]] == [True, False]
+    assert _read(tmp_path, "Tools", "tool") == b"v2"
+
+
+def test_a_failed_step_resumes_there(tmp_path):
+    steps = _steps()[:2] + [{"name": "bad", "host": "pkg", "actions": [{"copy": "missing", "to": "Work:"}]}]
+    (tmp_path / "pkg").mkdir()
+    cfg = {"target": _target(), "step": steps}
+    results, _ = _run(cfg, tmp_path)
+    assert [r.status for r in results][:2] == ["ok", "ok"] and results[2].status not in ("ok", "exit")
+    (tmp_path / "pkg" / "missing").write_text("found")
+    results, logs = _run(cfg, tmp_path)
+    assert [(r.status, r.cached) for r in results] == [("ok", True), ("ok", True), ("ok", False)]
+    assert any("restored from the step cache (after step 2)" in line for line in logs)
+    assert _names(tmp_path) >= {"one", "two", "missing"}
+
+
+def test_assigns_carried_between_steps_come_from_the_cache(tmp_path):
+    for n in ("one", "two"):  # each step's package is its own folder
+        (tmp_path / f"s{n}").mkdir()
+    (tmp_path / "sone" / "one").write_text(
+        '(makedir "Work:MUI")\n(makeassign "MUI" "Work:MUI")\n')
+    scripts = tmp_path / "stwo"
+    (scripts / "two").write_text('(textfile (dest "MUI:x") (append "x"))\n')
+    cfg = {"target": _target(),
+           "step": [{"name": n, "host": f"s{n}", "settings": {"script": f"s{n}:{n}", "sys": "Work:"}}
+                    for n in ("one", "two")]}
+    results, _ = _run(cfg, tmp_path)
+    assert [r.status for r in results] == ["ok", "ok"], [r.message for r in results]
+    (scripts / "two").write_text('(textfile (dest "MUI:y") (append "y"))\n')
+    os.utime(scripts / "two", (2_000_000_000, 2_000_000_000))
+    results, _ = _run(cfg, tmp_path)
+    assert [(r.status, r.cached) for r in results] == [("ok", True), ("ok", False)], [r.message for r in results]
+    assert _read(tmp_path, "MUI", "y") == b"y"
+
+
+def test_no_cache_and_existing_images(tmp_path):
+    cfg = {"target": _target(), "options": {"greeting": "hi"}, "step": _steps()}
+    Build(cfg, str(tmp_path)).run(log=lambda *a: None)  # without step_cache: nothing kept
+    assert not os.path.isdir(stepcache.cache_root())
+    cfg["target"]["overwrite"] = False
+    with pytest.raises(FileExistsError):
+        _run(cfg, tmp_path)
+    cfg["target"]["create"] = False
+    results, logs = _run(cfg, tmp_path)
+    assert "not used for an existing image" in logs[0] and not any(r.cached for r in results)
+
+
+class _Handler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+
+@pytest.fixture
+def server(tmp_path):
+    www = tmp_path / "www"
+    www.mkdir()
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(_Handler, directory=str(www)))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        yield www, f"http://127.0.0.1:{httpd.server_address[1]}"
+    finally:
+        httpd.shutdown()
+
+
+def test_a_newer_download_runs_its_step_again(tmp_path, server):
+    www, base = server
+    (www / "tool").write_bytes(b"\0\0\x03\xf3v1")
+    os.utime(www / "tool", (1_000_000_000, 1_000_000_000))
+    cfg = {"target": _target(),
+           "step": [{"name": "tool", "url": f"{base}/tool", "actions": [{"copy": "tool", "to": "Work:"}]}]}
+    _run(cfg, tmp_path)
+    assert [r.cached for r in _run(cfg, tmp_path)[0]] == [True]
+    (www / "tool").write_bytes(b"\0\0\x03\xf3v2")  # a new release
+    os.utime(www / "tool", (1_000_000_100, 1_000_000_100))
+    assert [r.cached for r in _run(cfg, tmp_path)[0]] == [False]
+    assert _read(tmp_path, "tool") == b"\0\0\x03\xf3v2"
+
+
+def test_prune_keeps_the_last_chain_of_each_build_within_the_limit(tmp_path):
+    img = tmp_path / "img"
+    img.write_bytes(b"x" * 100_000)
+    a, b = stepcache.StepCache("a.yaml"), stepcache.StepCache("b.yaml")
+    for key in ("a1", "a2", "old"):
+        a.store(key, str(img), {})
+    a.record(["a1", "a2"])  # "old" is in no chain: dropped
+    assert set(a.entries()) == {"a1", "a2"}
+    b.store("b1", str(img), {"carried": {"MUI": ["DH0:MUI"]}})
+    b.record(["b1"])
+    assert b.state("b1") == {"carried": {"MUI": ["DH0:MUI"]}}
+    assert [name for name, _ in b.builds()] == ["b.yaml", "a.yaml"]
+    b.prune(keep=None, limit=150_000)  # too big: the build used longest ago goes
+    assert set(b.entries()) == {"b1"}
+    stepcache.clean()
+    assert b.entries() == {}
+
+
+def test_sparse_copy(tmp_path):
+    src = tmp_path / "src"
+    with open(src, "wb") as f:
+        f.write(b"head")
+        f.seek(5 << 20)
+        f.write(b"tail")
+    stepcache.sparse_copy(str(src), str(tmp_path / "dst"))
+    assert (tmp_path / "dst").read_bytes() == src.read_bytes()

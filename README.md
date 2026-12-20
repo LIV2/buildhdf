@@ -76,6 +76,9 @@ put together from include files, and `examples/` for the rest.
   RDB, and base disks copied in from an existing system.
 - **Real disks**: writes straight to a CF/SD card or USB disk, refusing internal,
   mounted or in-use disks.
+- **Fast rebuilds**: the image after each step is cached, so a rebuild runs only the
+  steps that changed, and those after them. Downloads are checked for a newer release
+  each build.
 - **Builds from parts**: include files that include others, each adding steps and
   perhaps the machine (a CPU board's file sets `cpu: 68060`). Steps, answers and
   actions can depend on the machine (`when: {cpu: ">=68040"}`), and paths and answers
