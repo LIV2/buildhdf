@@ -1,4 +1,5 @@
-"""``buildhdf check``: what a build would do, without writing anything.
+"""``buildhdf check`` and ``buildhdf options``: what a build would do, without
+writing anything.
 
 ``check`` loads the build with its includes and reports, before a long build finds
 them halfway through:
@@ -9,12 +10,19 @@ them halfway through:
 * ``fail:`` steps that would stop the build,
 * media (``{media}/...``) and host files that aren't there,
 * URLs that don't answer (with ``--offline``: the ones not in the download cache).
+
+``options`` lists the options a build's includes offer, with their defaults,
+choices and help; ``--yaml`` prints them as the commented ``options:`` block of a
+build file.
 """
 
 from __future__ import annotations
 
 import concurrent.futures
+import json
 import os
+import re
+import textwrap
 import urllib.error
 import urllib.request
 
@@ -23,13 +31,30 @@ import yaml
 from . import machine
 from .build import STEP_DIR, STEP_WHEN, Build
 from .config import ConfigError
-from .search import MediaError
+from .search import MediaError, include_label
 
 URL_TIMEOUT = 10
 
 
 def _flow(value) -> str:
     return yaml.safe_dump(value, default_flow_style=True, width=1000, sort_keys=False).strip().removesuffix("...").strip()
+
+
+def scalar(value) -> str:
+    """A value as YAML writes it in a build file: plain when that reads back the
+    same, else in double quotes ("C:", "")."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, list):
+        return "[" + ", ".join(scalar(v) for v in value) + "]"
+    text = str(value)
+    try:
+        plain = text and yaml.safe_load(f"k: {text}") == {"k": text} and not text.startswith(tuple("\"'{[*&!%@`|>#"))
+    except yaml.YAMLError:
+        plain = False
+    return text if plain and ":" not in text else json.dumps(text)  # Amiga paths quoted, as people write them
 
 
 # ------------------------------------------------------------------ check
@@ -168,3 +193,101 @@ def check_build(path: str, offline: bool = False, extra_steps=()) -> Report:
                 where = f"step {urls[u][0]}: " if urls[u] else ""
                 rep.problems.append(f"{where}{u}: {s}{cached}")
     return rep
+
+
+# ------------------------------------------------------------------ options
+
+
+def load_for_options(args: list[str]) -> Build:
+    """The build a list of arguments names: a build file and/or include names,
+    which are added to its steps (or make up a build of their own)."""
+    from . import config
+
+    build_file = None
+    names = []
+    for a in args:
+        if os.path.isfile(a):
+            data = config.load(a)
+            if isinstance(data, dict) and not set(data) <= {"step", "system", "options"}:  # not an include
+                if build_file:
+                    raise ConfigError(f"{a}: give one build file")
+                build_file = a
+                continue
+            a = os.path.abspath(a)
+        names.append(a)
+    if build_file:
+        cfg = config.load(build_file)
+        base = os.path.dirname(os.path.abspath(build_file))
+    else:
+        cfg, base = {}, os.getcwd()
+    cfg["step"] = list(cfg.get("step") or []) + [{"include": n} for n in names]
+    return Build(cfg, base, validate=False)
+
+
+def options_text(b: Build) -> str:
+    decls = b.option_declarations()
+    options = b.config.get("options") or {}
+    out = []
+    for name, d in decls.items():
+        value = options.get(name, d["default"])
+        own = name in b.build_options
+        head = f"{name}: {scalar(value)}"
+        if own and not machine.option_allows([d["default"]], value):
+            head += f"   (the build's; default {scalar(d['default'])})"
+        elif own:
+            head += "   (the build's)"
+        out.append(head + "   [" + ", ".join(include_label(f) for f in d["files"]) + "]")
+        if d["help"]:
+            out.append(f"    {d['help']}")
+        if d["choices"] is not None and not _bool_choices(d["choices"]):
+            out.append("    choices: " + ", ".join(scalar(c) for c in d["choices"]))
+    for name in b.build_options:
+        if name not in decls:
+            out.append(f"{name}: {scalar(b.build_options[name])}   (the build's own; no include offers it)")
+    return "\n".join(out) + ("\n" if out else "")
+
+
+def _bool_choices(choices) -> bool:
+    return {machine._text(c).lower() for c in choices} == {"true", "false"}
+
+
+def _choices_text(choices) -> str:
+    words = [scalar(c) for c in choices]
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " or " + words[-1]
+
+
+def _comment(d) -> str:
+    """An option's help, with its choices when the help doesn't name them all."""
+    text = d["help"]
+    if d["choices"] is not None and not _bool_choices(d["choices"]):
+        if not all(re.search(rf"(?<![\w-]){re.escape(scalar(c))}(?![\w-])", text) for c in d["choices"]):
+            text = (text + " " if text else "") + f"({_choices_text(d['choices'])})"
+    return text
+
+
+def options_yaml(b: Build, column: int = 34, width: int = 100) -> str:
+    """The options: block of a build file: the build's own values, and every other
+    option its includes offer commented out with its default, each with its help,
+    wrapped at ``width``."""
+    decls = b.option_declarations()
+    out = ["options:".ljust(column) + "# choices the includes offer"]
+
+    def lines(text, comment):
+        start = text.ljust(column) if len(text) < column else text + "  "
+        if not comment:
+            return [text]
+        wrap = dict(break_on_hyphens=False, break_long_words=False)
+        first, *rest = textwrap.wrap(comment, max(width - len(start) - 2, 30), **wrap) or [""]
+        wrapped = [f"{start}# {first}"]
+        wrapped += [" " * column + f"# {line}" for line in textwrap.wrap(" ".join(rest), width - column - 2, **wrap)]
+        return wrapped
+
+    for name, d in decls.items():
+        if name in b.build_options:
+            out += lines(f"  {name}: {scalar(b.build_options[name])}", _comment(d))
+        else:
+            out += lines(f"  # {name}: {scalar(d['default'])}", _comment(d))
+    for name, value in b.build_options.items():
+        if name not in decls:
+            out.append(f"  {name}: {scalar(value)}")
+    return "\n".join(out) + "\n"

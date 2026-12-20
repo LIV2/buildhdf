@@ -23,30 +23,58 @@ system:                           # machines/a1200 adds model and chiprev, board
   vblank: 50
   total-mem: 69206016             # 2 MiB chip + 64 MiB fast
 
+# The options the includes below offer, the commented-out ones too; made with
+#   buildhdf options --yaml examples/a1200.yaml roadshow zune68 ibrowse wbdock2 \
+#     odfilesystem devtest lha
 options:                          # choices the includes offer
+  # cd-device: scsi.device        # the device of the CD drive: scsi.device, uaescsi.device (WinUAE)
+                                  # ...; empty: the machine file gives it
+  # cd-unit: 1                    # its unit there: 0, 1, 2 ...; empty: the machine file gives it
   glowicons: true                 # true: GlowIcons; false: the standard icons
   mmulib: true                    # true: the latest MMULib from Aminet; false: none
-  # network: uaenet               # the network adapter, for a TCP/IP stack below: genet,
-                                  # wifipi, a2065, ariadne, ariadne2, xsurf, zz9000, cnet,
-                                  # uaenet (see network.yaml)
-  # network-address: dhcp         # dhcp, or this Amiga's address: 192.168.1.20
-  # roadshow: full                # full (media/Roadshow.lha) or demo
-  # zune68-drawer: "SYS:MUI"      # MUI:, when it isn't assigned already
-  # ibrowse-drawer: "Work:"       # where the IBrowse drawer goes: "Work:Internet/" ...
-  # ibrowse-colours: auto         # auto, 32, 256 or truecolour
-  # ibrowse-key: media/IBrowse3Key   # your key file ("": the demo)
-  # amissl-drawer: auto           # auto (Work: if it exists, else SYS:), "SYS:" ...
-  # wbdock2-style: classic        # classic, funny, lcars, spellarium or none
-  # wbdock2-drawer: "SYS:Utilities/"  # where the WBDock2 drawer goes
-  # cd-device: uaescsi.device     # the CD drive's device (machines/a1200: scsi.device, the IDE)
-  # cd-unit: 0                    # its unit (machines/a1200: 1, the IDE slave): 0, 1, 2 ...
-  # odfs-name: CD0                # the CD drive's name: CD0, OD0 ...
-  # odfs-control: ""              # mount options: "LOWERCASE UDF" ...
-  # odfs-cdda-icon: true          # true: the disk icon of audio CDs; false
-  # odfs-photocd: auto            # auto (on 3.2), true or false: Photo CD pictures
+  # machine-tools: true           # true: the machine's tools (the A3000's sdmac and ZIPTest);
+                                  # false: none
+  # machine-tools-drawer: "C:"    # where they go: "C:", "SYS:Tools/" ...
+  # roadshow: full                # full: Roadshow.lha from the media; demo: Roadshow-Demo-1.15.lha
+  # network: none                 # the network adapter: genet, wifipi, a2065, ariadne, ariadne2,
+                                  # xsurf, zz9000, cnet, uaenet, another with network-device, or
+                                  # none
+  # network-device: ""            # the driver of an adapter network doesn't list: plipbox.device
+                                  # ...
+  # network-unit: 0               # the driver's unit: 0, 1 ...
+  # network-address: dhcp         # dhcp, or this Amiga's address: 192.168.1.20 ...
+  # network-netmask: 255.255.255.0  # with a fixed address: the netmask
+  # network-gateway: ""           # with a fixed address: the gateway, 192.168.1.1 ...
+  # network-dns: ""               # with a fixed address: the name server, 192.168.1.1 ...
+  # network-boot: true            # true: bring the interface up when the Amiga starts
+  # mui: zune68                   # the build's MUI; zune68.yaml sets zune68; installed: one on the
+                                  # disk (none, zune68 or installed)
+  # zune68-drawer: "SYS:MUI"      # MUI: when none is assigned yet: "SYS:MUI", "Work:MUI" ...
+  # ibrowse-drawer: "Work:"       # where the IBrowse drawer goes: "SYS:", "Work:Internet/" ...
+  # ibrowse-colours: auto         # the toolbar images; auto: truecolour with a graphics card, else
+                                  # 32 (auto, 32, 256 or truecolour)
+  # ibrowse-amissl: true          # false: no AmiSSL (no HTTPS), or the build includes it
+  # ibrowse-key: ""               # your key file: "{media}/IBrowse3Key" ("": the demo)
+  # graphics-card: none           # the graphics card: zz9000, uae, picasso4, picasso2, cv64,
+                                  # cv64-3d, piccolo-sd64, spectrum, retina-z3, bvision, another P96
+                                  # card, or none
+  # rtg: none                     # the RTG system, set by picasso96.yaml or prismrtg.yaml (none,
+                                  # picasso96 or prismrtg)
+  # amissl-drawer: auto           # where the AmiSSL drawer goes: auto (Work: if it exists, else
+                                  # SYS:), "SYS:", "Work:Net/" ...
+  # amissl-path: true             # true: Path AmiSSL: ADD, for the OpenSSL tool
+  # wbdock2-drawer: "SYS:Utilities/"  # where the WBDock2 drawer goes: "SYS:Tools/", "Work:" ...
+  # wbdock2-style: classic        # the dock's look; none: not started at boot (classic, funny,
+                                  # lcars, spellarium or none)
+  # odfs-name: CD0                # the drive's name: CD0, OD0, CD1 ...
+  # odfs-control: ""              # mount options: LOWERCASE, NOROCKRIDGE, NOJOLIET, UDF, HFSFIRST,
+                                  # AIFF, FILEBUFFERS=n, METACACHE=n ("LOWERCASE UDF")
+  # odfs-cdda-icon: true          # true: ENVARC:Sys/def_cdda.info, the disk icon of audio CDs
+  # odfs-photocd: auto            # PhotoCD-DT, for Photo CD pictures (needs picture.datatype V44);
+                                  # auto: on Kickstart 47 (3.2) and later (auto, true or false)
   # devtest-drawer: "C:"          # where devtest goes: "C:", "SYS:Tools/" ...
   # lha-drawer: "C:"              # where Lha goes: "C:", "SYS:Tools/" ...
-  # lha-guide: "HELP:english/"    # where Lha.guide goes: "SYS:Tools/" ... or none
+  # lha-guide: "HELP:english/"    # where Lha.guide goes: "HELP:english/", "SYS:Tools/" ... or none
 
 step:
   - include: machines/a1200

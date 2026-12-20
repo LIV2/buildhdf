@@ -199,6 +199,17 @@ def _cmd_check(args) -> int:
     return 1 if rep.problems else 0
 
 
+def _cmd_options(args) -> int:
+    from .check import load_for_options, options_text, options_yaml
+
+    if not args.files:
+        print("buildhdf options: give a build file or include names", file=sys.stderr)
+        return 2
+    b = load_for_options(args.files)
+    print(options_yaml(b) if args.yaml else options_text(b), end="")
+    return 0
+
+
 def _cmd_includes(args) -> int:
     from .search import list_includes
 
@@ -258,6 +269,11 @@ def main(argv=None) -> int:
     ck.add_argument("build", help="YAML build file")
     ck.add_argument("--offline", action="store_true", help="don't try the URLs; list those not in the download cache")
     ck.set_defaults(fn=_cmd_check)
+
+    o = sub.add_parser("options", help="the options a build's includes offer, with defaults, choices and help")
+    o.add_argument("files", nargs="*", metavar="BUILD|INCLUDE", help="a build file, and/or include names (os323 ...)")
+    o.add_argument("--yaml", action="store_true", help="print the commented options: block for a build file")
+    o.set_defaults(fn=_cmd_options)
 
     i = sub.add_parser("includes", help="list the include files a build can use, with what each is for")
     i.add_argument("build", nargs="?", help="a build file: its folder's includes too")

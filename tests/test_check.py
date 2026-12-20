@@ -1,8 +1,9 @@
-"""buildhdf check (check.py)."""
+"""buildhdf check and buildhdf options (check.py)."""
 
 import os
 
 import pytest
+import yaml
 
 from buildhdf import check
 from buildhdf.cli import main
@@ -86,3 +87,39 @@ def test_check_offline_and_clean(tmp_path, monkeypatch, capsys):
     assert "check: 0 problems" in out and "AmigaOS 3.2.3" in out
     assert main(["check", str(path)]) == 1
     assert "problems:" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- options
+
+def test_options_lists_what_the_includes_offer(tmp_path, capsys):
+    path = _write(tmp_path / "b.yaml", "target: {image: t.hdf}\noptions: {wbdock2-style: lcars}\n"
+                                       "step:\n  - include: wbdock2\n")
+    assert main(["options", str(path)]) == 0
+    out = capsys.readouterr().out
+    assert "wbdock2-style: lcars   (the build's; default classic)   [wbdock2]" in out
+    assert "choices: classic, funny, lcars, spellarium, none" in out
+    assert main(["options", str(path), "lha"]) == 0  # and an include the build doesn't have yet
+    assert 'lha-drawer: "C:"' in capsys.readouterr().out
+    assert main(["options", "--yaml", str(path), "odfilesystem"]) == 0
+    block = capsys.readouterr().out
+    assert "  wbdock2-style: lcars" in block and '  # odfs-name: CD0' in block
+    assert "(classic, funny, lcars, spellarium or none)" in " ".join(
+        line.strip().lstrip("# ") for line in block.splitlines())
+    assert yaml.safe_load(block) == {"options": {"wbdock2-style": "lcars"}}
+    assert all(len(line) <= 100 or line.lstrip().startswith("# ") and " " not in line.strip()[2:]
+               for line in block.splitlines())
+
+
+def test_the_a1200_examples_options_block_is_the_generated_one(capsys):
+    """examples/a1200.yaml's options: block is what buildhdf options --yaml makes."""
+    root = os.path.join(os.path.dirname(__file__), "..", "examples")
+    text = open(os.path.join(root, "a1200.yaml")).read()
+    names = "roadshow zune68 ibrowse wbdock2 odfilesystem devtest lha".split()
+    assert main(["options", "--yaml", os.path.join(root, "a1200.yaml")] + names) == 0
+    block = capsys.readouterr().out
+    assert block in text
+
+
+def test_scalar():
+    assert [check.scalar(v) for v in (True, 2, "C:", "", "none", "SYS:MUI", "a b", ["a", 1])] == \
+        ["true", "2", '"C:"', '""', "none", '"SYS:MUI"', "a b", "[a, 1]"]
