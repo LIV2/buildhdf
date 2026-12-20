@@ -196,3 +196,18 @@ def test_sparse_copy(tmp_path):
         f.write(b"tail")
     stepcache.sparse_copy(str(src), str(tmp_path / "dst"))
     assert (tmp_path / "dst").read_bytes() == src.read_bytes()
+
+
+def test_the_manifest_lists_steps_from_the_cache(tmp_path):
+    cfg = {"target": _target(), "options": {"greeting": "hello"}, "step": _steps()}
+    _run(cfg, tmp_path)
+    first = (tmp_path / "new.manifest.txt").read_text().split("\n", 3)[3]
+    assert "[1/3] one: ok\n  + DH0:one\n" in first
+
+    cfg["options"]["greeting"] = "bye"  # steps one and two come from the cache
+    results, _ = _run(cfg, tmp_path)
+    assert [r.cached for r in results] == [True, True, False]
+    text = (tmp_path / "new.manifest.txt").read_text().split("\n", 3)[3]
+    assert "[1/3] one: ok (from the step cache)\n  + DH0:one\n" in text
+    assert "[2/3] two: ok (from the step cache)\n  + DH0:two\n" in text
+    assert "[3/3] three: ok\n  + DH0:three\n" in text  # restored as after step two

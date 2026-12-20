@@ -1,6 +1,5 @@
 """Looking inside images: the partitions of a hardfile, an ADF or an ISO, and
-Amiga paths in them (``buildhdf ls``, ``cat``, ``get`` and
-``diff``).
+Amiga paths in them (``buildhdf ls``, ``cat``, ``get``, ``diff`` and ``manifest``).
 
 An RDB hardfile has one volume per partition, named by its device name (DH0); a
 hardfile without an RDB is DH0, an ADF DF0 and an ISO CD0. A path picks the
@@ -257,3 +256,130 @@ def diff(a: Image, b: Image, dates: bool = False, text: bool = False) -> list[st
             out.append(f"{title}:")
             out.extend("  " + ln for ln in lines)
     return out
+
+
+# ----------------------------------------------------------------- versions
+
+VERSION_DRAWERS = ("c", "l", "libs", "devs", "classes")
+VERSION_SUFFIXES = (".library", ".device", ".datatype", ".class", ".gadget", ".image", ".resource", "-handler")
+HUNK = b"\0\0\x03\xf3"
+
+
+def version_string(data: bytes) -> str:
+    """The $VER: string of a program, without "$VER: "; "" if it has none."""
+    i = data.find(b"$VER:")
+    if i < 0:
+        return ""
+    end = i + 5
+    while end < len(data) and data[end] not in b"\0\r\n" and end - i < 200:
+        end += 1
+    return data[i + 5:end].decode("latin-1").strip()
+
+
+def is_versioned(parts: list[str]) -> bool:
+    """A command, library, device, handler, datatype or class: anything in C, L,
+    Libs, Devs or Classes, and files named like libraries and handlers elsewhere."""
+    name = parts[-1].lower()
+    if name.endswith(".info"):
+        return False
+    return parts[0].lower() in VERSION_DRAWERS or name.endswith(VERSION_SUFFIXES)
+
+
+def versions(img: Image, volumes: list[str] | None = None) -> list[tuple[str, str]]:
+    """(DH0:Libs/x.library, "x.library 40.1 (1.1.93)") for every program
+    :func:`is_versioned` picks on the image (or on ``volumes``)."""
+    out = []
+    for vol in img.volumes:
+        if vol.error or (volumes is not None and vol.name not in volumes):
+            continue
+        b = img.backend(vol)
+        for parts, e in walk(b):
+            if e.is_dir or not is_versioned(parts):
+                continue
+            data = b.read(parts)
+            if data[:4] == HUNK:
+                out.append((f"{vol.name}:{'/'.join(parts)}", version_string(data) or "(no $VER)"))
+    return out
+
+
+def version_lines(found: list[tuple[str, str]]) -> list[str]:
+    width = max((len(p) for p, _ in found), default=0)
+    return [f"{p.ljust(width)}  {v}" for p, v in found]
+
+
+# ----------------------------------------------------------------- build manifest
+
+
+def snapshot(image: str, partitions: list[str]) -> dict:
+    """(partition, lower path) -> (partition:path, is_dir, size, protection, date,
+    comment) for every file and drawer on the target's partitions."""
+    from .amigafs.adfs import AdfsBackend
+
+    out = {}
+    for part in partitions:
+        try:
+            b = AdfsBackend(image, part=part, read_only=True)
+        except AmigaFSError:
+            continue
+        try:
+            for p, e in walk(b):
+                path = "/".join(p)
+                out[(part, path.lower())] = (f"{part}:{path}", e.is_dir, e.size, e.protect, round(e.date, 2), e.comment)
+        finally:
+            b.close()
+    return out
+
+
+def changes(before: dict, after: dict) -> list[str]:
+    """What a step did: "+ DH0:C/Tool" (new), "~ DH0:S/Startup-Sequence" (changed:
+    size, date, protection or comment), "- DH0:Old" (deleted)."""
+    out = []
+    for key in sorted(set(before) | set(after)):
+        a, b = before.get(key), after.get(key)
+        if a is None:
+            out.append(f"+ {b[0]}" + ("/" if b[1] else ""))
+        elif b is None:
+            out.append(f"- {a[0]}" + ("/" if a[1] else ""))
+        elif not b[1] and a[1:] != b[1:]:  # a drawer's date changes with its contents
+            out.append(f"~ {b[0]}")
+    return out
+
+
+class BuildManifest:
+    """What each step of a build put on the target, and the versions of the
+    programs it ends up with, written to a text file beside the image."""
+
+    def __init__(self, image: str, partitions: list[str], path: str):
+        self.image, self.partitions, self.path = image, partitions, path
+        self.before = None  # the target before the next step (start)
+        self.steps: dict[int, list[str] | None] = {}  # result index -> changes (None: not known)
+
+    def start(self):
+        """The target as the first step to run finds it: new, or restored from the step cache."""
+        self.before = snapshot(self.image, self.partitions)
+
+    def step(self, index: int):
+        after = snapshot(self.image, self.partitions)
+        self.steps[index] = changes(self.before, after)
+        self.before = after
+
+    def record(self, index: int, found: list[str] | None):
+        """A step restored from the step cache: the changes stored with it."""
+        self.steps[index] = found
+
+    def write(self, results: list, total: int):
+        lines = [f"# buildhdf manifest of {os.path.basename(self.image)}",
+                 f"# written {time.strftime('%Y-%m-%d %H:%M:%S')}", ""]
+        for i, r in enumerate(results):
+            lines.append(f"[{i + 1}/{total}] {r.name}: {r.status}"
+                         + (" (from the step cache)" if getattr(r, "cached", False) else "")
+                         + (f" ({r.message.splitlines()[0]})" if r.message and r.status != "ok" else ""))
+            found = self.steps.get(i, [])
+            lines.extend(["  (its changes were not recorded)"] if found is None else ["  " + c for c in found])
+        if len(results) < total:
+            lines.append(f"(steps {len(results) + 1} to {total} did not run)")
+        with Image(self.image) as img:
+            found = versions(img, self.partitions)
+        lines += ["", "Versions"] + version_lines(found)
+        with open(self.path, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")

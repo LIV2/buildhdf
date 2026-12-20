@@ -6,6 +6,7 @@ Example (YAML)::
       image: a4000.hdf
       size: 1Gi
       overwrite: true
+      # manifest: false      # no a4000.manifest.txt (what each step installed, and versions)
       partition:
         - name: DH0          # device name; also used in the jobs
           label: Workbench
@@ -217,6 +218,7 @@ class Build:
         self.config = dict(config)
         self.base_dir = base_dir
         self.path = None  # the build file, when loaded from one (the step cache's name for it)
+        self._manifest = None  # image.BuildManifest, while run() writes one
         build_options = machine.check_options(self.config.get("options"), "options")
         self.build_options = dict(build_options or {})  # the build file's own, without its includes'
         self.included_options: set = set()
@@ -539,12 +541,60 @@ class Build:
                 self._check_overwrite()  # created, or restored from the cache, before the first step runs
             else:
                 self.create_target(log)
+        self._manifest = self._start_manifest(log)
+        if self._manifest and not cache:
+            self._manifest_start(log)  # with the cache, once the image is there (materialize)
+        results: list[StepResult] = []
         try:
-            return self._run_steps(log, cache, from_step)
+            results = self._run_steps(log, cache, from_step)
+            return results
         finally:
+            if self._manifest:
+                try:
+                    self._manifest.write(results, len(self.config.get("step", [])))
+                    log(f"manifest: {self._manifest.path}")
+                except (OSError, AmigaFSError) as e:
+                    log(f"warning: manifest not written: {e}")
             if disk:
                 os.sync()
                 log(f"{disk.description}: finished; eject it with: {disk.eject}")
+
+    def manifest_path(self) -> str | None:
+        """Where target: manifest: puts the list of what each step installed: beside
+        the image (a1200.manifest.txt), or for a real disk beside the build file;
+        None with manifest: false."""
+        value = self.target.get("manifest", True)
+        if value is False:
+            return None
+        if isinstance(value, str):
+            return os.path.join(self.base_dir, os.path.expanduser(value))
+        disk = self.target_disk()
+        if disk:
+            return os.path.join(self.base_dir, os.path.basename(disk.path) + ".manifest.txt")
+        return os.path.splitext(self.image_path())[0] + ".manifest.txt"
+
+    def _start_manifest(self, log):
+        path = self.manifest_path()
+        if not path:
+            return None
+        from .image import BuildManifest
+
+        try:
+            return BuildManifest(self.image_path(), [p["name"] for p in self.partitions()], path)
+        except (OSError, AmigaFSError) as e:
+            log(f"warning: no manifest: {e}")
+            return None
+
+    def _manifest_start(self, log):
+        try:
+            self._manifest.start()
+        except (OSError, AmigaFSError) as e:
+            log(f"warning: no manifest: {e}")
+            self._manifest = None
+
+    def _manifest_step(self, results: list):
+        if getattr(self, "_manifest", None):
+            self._manifest.step(len(results) - 1)
 
     @staticmethod
     def step_name(step: dict, i: int) -> str:
@@ -606,6 +656,8 @@ class Build:
                 log(f"    image restored from the step cache (after step {hit[1]})")
             else:
                 self.create_target(log)
+            if self._manifest:
+                self._manifest_start(log)
 
         def step_key(payload, base):
             nonlocal cache
@@ -627,12 +679,17 @@ class Build:
             chain.append(k)
             log(f"[{i}/{total}] {name}: from the step cache")
             results.append(StepResult(name, "ok", "from the step cache", cached=True))
+            if self._manifest:  # what the step changed, as stored with it
+                self._manifest.record(len(results) - 1, cache.state(k).get("manifest"))
             return True
 
         def keep(k, name):
             nonlocal key
             if cache and k:
-                cache.store(k, self.image_path(), {"carried": carried}, name)
+                state = {"carried": carried}
+                if self._manifest:
+                    state["manifest"] = self._manifest.steps.get(len(results) - 1)
+                cache.store(k, self.image_path(), state, name)
                 key = k
                 chain.append(k)
 
@@ -674,6 +731,7 @@ class Build:
                 materialize()
                 log(f"[{i}/{total}] {name} ...")
                 results.append(self._base(step, name, log))
+                self._manifest_step(results)
                 if results[-1].status != "ok":
                     log(f"build stopped at step {i} ({name})")
                     break
@@ -697,6 +755,7 @@ class Build:
                 log(f"build stopped at step {i} ({name})")
                 break
             results.append(StepResult(name, res.status, res.message, it.events, it.questions))
+            self._manifest_step(results)
             carried = getattr(job, "carried_assigns", carried)
             for text in job.warnings:
                 log(f"    warning: {text}")

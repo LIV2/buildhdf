@@ -263,6 +263,16 @@ def _cmd_diff(args) -> int:
     return 1 if lines else 0
 
 
+def _cmd_manifest(args) -> int:
+    from .image import Image, version_lines, versions
+
+    with Image(args.image) as img:
+        found = versions(img)
+    if found:
+        print("\n".join(version_lines(found)))
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="buildhdf", description="Run Amiga Installer scripts")
     ap.add_argument("-v", "--verbose", action="store_true", help="log every event while running")
@@ -332,6 +342,11 @@ def main(argv=None) -> int:
     d.add_argument("--dates", action="store_true", help="report files whose dates differ too")
     d.add_argument("--text", action="store_true", help="show the changes in text files (S:Startup-Sequence ...)")
     d.set_defaults(fn=_cmd_diff)
+
+    m = sub.add_parser("manifest", help="list the versions of the commands, libraries, devices, handlers, "
+                                        "datatypes and classes on an image")
+    m.add_argument("image", help=".hdf, .adf or .iso")
+    m.set_defaults(fn=_cmd_manifest)
 
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING, format="%(message)s")

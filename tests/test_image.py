@@ -1,4 +1,5 @@
-"""Looking inside images: buildhdf ls, cat, get and diff."""
+"""Looking inside images: buildhdf ls, cat, get, diff and manifest, and the
+manifest a build writes."""
 
 import os
 import shutil
@@ -8,7 +9,7 @@ import pytest
 from buildhdf.amigafs.adfs import AdfsBackend
 from buildhdf.build import Build
 from buildhdf.cli import main
-from buildhdf.image import Image, protect_str
+from buildhdf.image import Image, protect_str, version_string
 
 TOOL = b"\0\0\x03\xf3" + b"\0" * 8 + b"$VER: Tool 1.2 (1.1.25)\0code"
 
@@ -151,9 +152,49 @@ def test_diff_dates(tmp_path, capsys):
     assert "~ Readme (date " in capsys.readouterr().out
 
 
-def test_protect_str():
+def test_manifest_command(tmp_path, capsys):
+    img = _make(tmp_path)
+    assert main(["manifest", img]) == 0
+    out = [ln.split(None, 1) for ln in capsys.readouterr().out.splitlines()]
+    assert out == [["DH0:C/Tool", "Tool 1.2 (1.1.25)"], ["DH0:Libs/x.library", "(no $VER)"]]
+
+
+def test_version_string_and_protect():
+    assert version_string(b"..$VER: a.library 40.1 (1.1.93)\r\n") == "a.library 40.1 (1.1.93)"
+    assert version_string(b"nothing") == ""
     assert protect_str(0) == "----rwed"
     assert protect_str(0x40 | 0x0F) == "-s------"
+
+
+def test_build_writes_a_manifest(tmp_path):
+    pkg = tmp_path / "pkg" / "C"
+    pkg.mkdir(parents=True)
+    (pkg / "Tool").write_bytes(TOOL)
+    (tmp_path / "pkg2").mkdir()
+    (tmp_path / "pkg2" / "Readme").write_bytes(b"hi")
+    cfg = {"target": {"image": "t.hdf", "size": "20Mi", "partition": [{"name": "DH0", "label": "WB", "size": "rest"}]},
+           "step": [{"name": "Tool", "host": "pkg", "to": "DH0:"},
+                    {"name": "never", "when": {"cpu": "68060"}, "host": "pkg", "to": "DH0:"},
+                    {"name": "Readme", "host": "pkg2", "to": "DH0:Docs"}]}
+    results = Build(cfg, str(tmp_path)).run(log=lambda *a: None)
+    assert [r.status for r in results] == ["ok", "skipped", "ok"]
+    text = (tmp_path / "t.manifest.txt").read_text()
+    body = text.split("\n", 3)[3]
+    assert body.startswith("[1/3] Tool: ok\n  + DH0:C/\n")
+    assert "  + DH0:C/Tool\n[2/3] never: skipped" in body
+    assert "[3/3] Readme: ok\n  + DH0:Docs/\n" in body
+    assert "  + DH0:Docs/Readme\n" in body and "DH0:C/Tool" not in body.split("[3/3]")[1].split("Versions")[0]
+    assert body.rstrip().endswith("Versions\nDH0:C/Tool  Tool 1.2 (1.1.25)")
+
+
+def test_build_manifest_off_or_elsewhere(tmp_path):
+    cfg = {"target": {"image": "t.hdf", "size": "10Mi", "manifest": False}, "step": []}
+    Build(cfg, str(tmp_path)).run(log=lambda *a: None)
+    assert not (tmp_path / "t.manifest.txt").exists()
+    cfg["target"].update(manifest="lists/t.txt", overwrite=True)
+    (tmp_path / "lists").mkdir()
+    Build(cfg, str(tmp_path)).run(log=lambda *a: None)
+    assert (tmp_path / "lists" / "t.txt").read_text().startswith("# buildhdf manifest of t.hdf")
 
 
 def test_image_class_iso(tmp_path):
