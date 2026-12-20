@@ -399,3 +399,35 @@ def test_redirection_with_a_space_and_unsetenv():
     assert res.status == "ok", res.message
     assert (it.vars["a"], it.vars["b"]) == ("1", "")
     assert not [t for k, t in it.events if k == "warning"]
+
+
+def test_getsum_adds_longwords():
+    """(getsum): the big-endian longwords added up modulo 2^32, as a signed number;
+    a short last longword is padded with zeroes."""
+    vfs = make_env()
+    vfs.write("Work:a", b"\x00\x00\x00\x01\x00\x00\x00\x02")
+    vfs.write("Work:b", b"\x00\x00\x00\x01\x02")  # 1 + $02000000
+    vfs.write("Work:c", b"\xff\xff\xff\xff\x00\x00\x00\x02")  # wraps to 1
+    vfs.write("Work:d", b"\x80\x00\x00\x00")
+    vfs.write("Work:e", b"")
+    it, res, _ = run('(set a (getsum "Work:a")) (set b (getsum "Work:b")) (set c (getsum "Work:c"))'
+                     '(set d (getsum "Work:d")) (set e (getsum "Work:e"))', vfs)
+    assert res.status == "ok", res.message
+    assert [it.vars[k] for k in "abcde"] == [3, 0x02000001, 1, -0x80000000, 0]
+
+
+def test_getsum_missing_file_stops():
+    _, res, _ = run('(getsum "Work:nope")')
+    assert res.status == "error" and "nope" in res.message
+
+
+def test_getsum_matches_showconfigenh():
+    """ShowConfigEnh's installer (Aminet util/sys/ShowConfigEnh.lha) knows the 3.1
+    ShowConfig 40.2 by its sum, 1381896957."""
+    from conftest import ADF_DIR, read_adf_file
+    from buildhdf.builtins_fs import file_sum
+
+    adf = ADF_DIR / "amiga-os-310-extras.adf"
+    if not adf.exists():
+        pytest.skip(f"{adf} not found (set BUILDHDF_ADF_DIR)")
+    assert file_sum(read_adf_file(adf, "Tools/ShowConfig")) == 1381896957

@@ -186,10 +186,25 @@ def _getversion(it, nodes):
     return wrap32((v[0] << 16) | v[1]) if v else 0
 
 
+def file_sum(data: bytes) -> int:
+    """Installer's (getsum): the file's big-endian longwords added up, modulo 2^32,
+    the last one padded with zeroes, as a signed number. ShowConfigEnh's installer
+    expects 1381896957 for the 3.1 Extras disk's Tools/ShowConfig 40.2, and
+    InstallerLG computes it the same way."""
+    total = 0
+    for i in range(0, len(data), 4):
+        total += int.from_bytes(data[i:i + 4].ljust(4, b"\0"), "big")
+    return wrap32(total)
+
+
 @builtin("getsum")
 def _getsum(it, nodes):
-    it.emit("warning", "(getsum) is not implemented: returning 0")
-    return 0
+    a = it.args(nodes)
+    it.need(a, 1, "getsum")
+    try:
+        return file_sum(it.need_vfs().read(_p(it, a.pos[0]), it.cwd))
+    except AmigaFSError as e:  # a wrong sum would only send the script the wrong way
+        raise it.dos_error(e)
 
 
 @builtin("foreach")
