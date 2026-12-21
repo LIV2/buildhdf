@@ -535,7 +535,10 @@ Each build takes the latest release: the first time a build uses a URL, buildhdf
 the server whether its file is newer than the cached copy (with the ETag and
 Last-Modified date it was sent with), and downloads it again only if it is. A server
 that sends neither has the file downloaded again each build. When the server can't be
-reached, or sends an error page, the cached copy is used, with a warning.
+reached, or sends an error page, the cached copy is used, with a warning. With the
+[step cache](#rebuilding-the-step-cache), a build asks about all the downloads its
+steps use before the first step, eight at a time, so a rebuild whose steps haven't
+changed doesn't wait for one server after another.
 
 Without `settings: script`, the archive's installer is found from its icons: the
 shallowest `.info` whose default tool is `Installer`, its `SCRIPT=` tooltype, and its

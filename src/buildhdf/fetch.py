@@ -178,6 +178,47 @@ def download(url: str, use_cache: bool = True, sha256: str | None = None, timeou
     return target
 
 
+CHECK_WORKERS = 8  # URLs check_all asks their servers about at once
+
+
+def _mtime(path: str):
+    try:
+        return os.stat(path).st_mtime_ns
+    except OSError:
+        return None
+
+
+def check_all(urls, log=None, workers: int = CHECK_WORKERS) -> list[str]:
+    """Download, or check with its server, each of ``urls`` at once, ``workers``
+    at a time, as ``download`` would one after another: a build's, before its
+    steps, so its step-cache keys don't wait for one server after another (each
+    check is a new connection: three round trips). ``download`` then takes them
+    from the cache without asking again in this run. A URL that fails is left
+    for ``download`` to report where it is used. Returns the URLs whose file was
+    downloaded: new, or newer than the cached copy."""
+    todo = [u for u in dict.fromkeys(urls) if cached_path(u) not in _checked]
+    if not todo:
+        return []
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(url) -> bool:
+        before = _mtime(cached_path(url))
+        try:
+            download(url, log=log)
+        except Exception:
+            return False
+        return _mtime(cached_path(url)) != before
+
+    pool = ThreadPoolExecutor(max_workers=min(workers, len(todo)), thread_name_prefix="buildhdf-check")
+    try:
+        got = list(pool.map(one, todo))
+    except BaseException:  # Ctrl-C: start no more
+        pool.shutdown(wait=False, cancel_futures=True)
+        raise
+    pool.shutdown()
+    return [u for u, new in zip(todo, got) if new]
+
+
 def is_url(value: str) -> bool:
     return re.match(r"^[A-Za-z][A-Za-z0-9+.-]*://", value) is not None
 

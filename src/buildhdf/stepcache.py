@@ -92,7 +92,30 @@ def _dir_id(path: str) -> list:
     return [path, "dir", h.hexdigest()]
 
 
-def inputs(value, base_dir: str, skip: set, log=None, key=None, cache_urls: bool = True) -> list:
+def _strings(value, key=None, cache_urls: bool = True):
+    """The one-line strings in a step's settings: (the string, the key it is
+    under, whether a download it names may come from the cache: not beside a
+    ``cache: false``)."""
+    if isinstance(value, dict):
+        cache = value.get("cache", True) if cache_urls else False
+        for k in sorted(value, key=str):
+            yield from _strings(value[k], k, cache)
+    elif isinstance(value, list):
+        for v in value:
+            yield from _strings(v, key, cache_urls)
+    elif isinstance(value, str) and value.strip() and "\n" not in value and len(value) <= 4096:
+        yield value, key, cache_urls
+
+
+def downloads(value) -> list[str]:
+    """The URLs ``inputs`` checks with their servers (fetch.check_all checks them
+    all at once). A ``cache: false`` one is left out: it is downloaded again anyway."""
+    from . import fetch
+
+    return [s for s, key, cache in _strings(value) if key == "url" and cache and fetch.is_url(s)]
+
+
+def inputs(value, base_dir: str, skip: set, log=None) -> list:
     """What the host files and downloads a step reads look like now: a downloaded
     archive by its content (checked for a newer file, fetch.download), a local file
     by its path, size and time (an ISO is too big to hash every time), a host:
@@ -101,30 +124,20 @@ def inputs(value, base_dir: str, skip: set, log=None, key=None, cache_urls: bool
     from . import fetch
 
     out = []
-    if isinstance(value, dict):
-        cache = value.get("cache", True) if cache_urls else False
-        for k in sorted(value, key=str):
-            out += inputs(value[k], base_dir, skip, log, k, cache)
-        return out
-    if isinstance(value, list):
-        for v in value:
-            out += inputs(v, base_dir, skip, log, key, cache_urls)
-        return out
-    if not isinstance(value, str) or not value.strip() or "\n" in value or len(value) > 4096:
-        return out
-    if fetch.is_url(value):
-        if key == "url":
-            path = fetch.archive(value, base_dir, use_cache=cache_urls, log=log)
-            with open(path, "rb") as f:
-                out.append([value, hashlib.sha256(f.read()).hexdigest()])
-        return out
-    path = os.path.abspath(os.path.join(base_dir, os.path.expanduser(value)))
-    if path in skip or path in (os.path.abspath(os.sep), os.path.expanduser("~")):
-        return out
-    if os.path.isfile(path):
-        out.append(_file_id(path))
-    elif key == "host" and os.path.isdir(path):
-        out.append(_dir_id(path))
+    for value, key, cache in _strings(value):
+        if fetch.is_url(value):
+            if key == "url":
+                path = fetch.archive(value, base_dir, use_cache=cache, log=log)
+                with open(path, "rb") as f:
+                    out.append([value, hashlib.sha256(f.read()).hexdigest()])
+            continue
+        path = os.path.abspath(os.path.join(base_dir, os.path.expanduser(value)))
+        if path in skip or path in (os.path.abspath(os.sep), os.path.expanduser("~")):
+            continue
+        if os.path.isfile(path):
+            out.append(_file_id(path))
+        elif key == "host" and os.path.isdir(path):
+            out.append(_dir_id(path))
     return out
 
 
