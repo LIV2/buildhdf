@@ -62,6 +62,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from dataclasses import dataclass, field
 
 from .amigafs import AmigaFSError
@@ -599,14 +600,19 @@ class Build:
         log("    ok")
         return StepResult(name, "ok", msg)
 
-    def run(self, log=print, step_cache: bool = False, from_step: int | None = None) -> list[StepResult]:
+    def run(self, log=print, step_cache: bool = False, from_step: int | None = None,
+            update_check: bool = True) -> list[StepResult]:
         """Create the target and run the steps. With ``step_cache`` the image after
         each step is kept (stepcache.py), and a rebuild restores it from the last
         unchanged step instead of running the steps up to there; ``from_step``
-        runs every step from that one (counted from 1) again."""
+        runs every step from that one (counted from 1) again. Without
+        ``update_check``, downloads already in the download cache are used as they
+        are, without asking their servers for a newer file."""
         from . import fetch
 
-        fetch.new_run()  # every URL is checked for a newer file, once in this build
+        fetch.new_run(check=update_check)  # every URL is checked for a newer file, once in this build
+        if not update_check:
+            log("downloads in the download cache are used without checking for newer files")
         disk = self.target_disk()  # checked before anything is written
         cache = None
         if step_cache:
@@ -640,6 +646,8 @@ class Build:
             if disk:
                 os.sync()
                 log(f"{disk.description}: finished; eject it with: {disk.eject}")
+            if not update_check:
+                fetch.new_run()  # what runs next in this process checks again
 
     def manifest_path(self) -> str | None:
         """Where target: manifest: puts the list of what each step installed: beside
@@ -701,6 +709,61 @@ class Build:
         m = {**m, "_options": {k: v for k, v in (m.get("_options") or {}).items() if k in used}}
         return {"job": cfg, "machine": m}
 
+    def _on_machine(self, step: dict, i: int) -> tuple[dict | None, dict]:
+        """(step ``i`` as it runs, the machine it is for): the machine decides its
+        when: (the step's and its includes'), {cpu} and CPU choices in it. The
+        step is None when its when: does not hold. A bad ROM or a CPU choice with
+        nothing for this CPU raises ConfigError or ValueError."""
+        from . import machine
+
+        m = self.machine(step)
+        whens = list(step.get(STEP_WHEN, [])) + ([step["when"]] if "when" in step else [])
+        if not all(machine.check(w, m, f"step {i}: when") for w in whens):
+            return None, m
+        step = self._option_paths({k: v for k, v in step.items() if k not in ("when", STEP_WHEN)})
+        return machine.apply(step, m, f"step {i}", skip=("system", "options", STEP_DIR)), m
+
+    def _key_input(self, step: dict, m: dict) -> tuple[dict, str, dict | None]:
+        """(what a step's cache key covers, where its relative paths start, the
+        job settings it runs with: None for a base: step)."""
+        if "base" in step:
+            return {"base": step}, step.get(STEP_DIR, self.base_dir), None
+        cfg, base = self._step_config(step)
+        return self._cache_payload(cfg, m), base, cfg
+
+    def _check_downloads(self, log):
+        """With the step cache, each key covers the archives its step downloads,
+        checked with their servers for a newer file: check every step's at once
+        (fetch.check_all), as the steps run on this machine, up to one that stops
+        the build, so the keys don't wait for one server after another."""
+        from . import fetch
+        from . import stepcache
+
+        urls = stepcache.downloads(self.target.get("filesystem") or [])
+        for i, step in enumerate(self.config.get("step", []), 1):
+            try:
+                ran, m = self._on_machine(step, i)
+                if ran is None:
+                    continue
+                if "fail" in ran:
+                    break
+                payload, _, _ = self._key_input(ran, m)
+            except Exception:  # the build stops at this step: it reports why
+                break
+            urls += stepcache.downloads(payload)
+        urls = [u for u in dict.fromkeys(urls) if not fetch.is_current(u)]
+        if not urls:
+            return
+        n = f"{len(urls)} download{'' if len(urls) == 1 else 's'}"
+        log(f"checking {n} for newer files (step cache) ..." if fetch.checks_for_updates()
+            else f"getting {n} not in the download cache (step cache) ...")
+        start = time.monotonic()
+        got = fetch.check_all(urls, log)
+        msg = f"    done ({time.monotonic() - start:.1f}s)"
+        if got:
+            msg += ": downloaded " + ", ".join(os.path.basename(u.split("?", 1)[0]) or u for u in got)
+        log(msg)
+
     def _run_steps(self, log, cache=None, from_step: int | None = None) -> list[StepResult]:
         from . import machine
         from . import stepcache
@@ -716,6 +779,7 @@ class Build:
         # that changed (or at the end).
         key = None
         if cache:
+            self._check_downloads(log)  # what the keys need from servers, all at once
             try:
                 key = stepcache.layout_key(self.target, self.base_dir, log)
             except (OSError, ValueError, RuntimeError) as e:
@@ -776,18 +840,8 @@ class Build:
                 chain.append(k)
 
         for i, step in enumerate(self.config.get("step", []), 1):
-            # the machine decides: when: (the step's and its includes'), {cpu} and
-            # CPU choices in the step
             try:
-                m = self.machine(step)
-                whens = list(step.get(STEP_WHEN, [])) + ([step["when"]] if "when" in step else [])
-                if not all(machine.check(w, m, f"step {i}: when") for w in whens):
-                    name = machine.substitute(self.step_name(step, i), m)
-                    log(f"[{i}/{total}] {name}: skipped (not for this machine)")
-                    results.append(StepResult(name, "skipped", "when: does not hold for this machine"))
-                    continue
-                step = self._option_paths({k: v for k, v in step.items() if k not in ("when", STEP_WHEN)})
-                step = machine.apply(step, m, f"step {i}", skip=("system", "options", STEP_DIR))
+                ran, m = self._on_machine(step, i)
             except (ConfigError, ValueError) as e:  # a bad ROM or a CPU choice with nothing for this CPU
                 materialize()
                 name = self.step_name(step, i)
@@ -795,6 +849,12 @@ class Build:
                 results.append(StepResult(name, "error", str(e)))
                 log(f"build stopped at step {i} ({name})")
                 break
+            if ran is None:
+                name = machine.substitute(self.step_name(step, i), m)
+                log(f"[{i}/{total}] {name}: skipped (not for this machine)")
+                results.append(StepResult(name, "skipped", "when: does not hold for this machine"))
+                continue
+            step = ran
             name = self.step_name(step, i)
             if "fail" in step:  # an include's check: when: says when this build can't go on
                 materialize()
@@ -807,7 +867,7 @@ class Build:
                 log(f"build stopped at step {i} ({name})")
                 break
             if "base" in step:
-                k = step_key({"base": step}, step.get(STEP_DIR, self.base_dir)) if cache else None
+                k = step_key(*self._key_input(step, m)[:2]) if cache else None
                 if cached(k, i, name):
                     continue
                 materialize()
@@ -819,8 +879,8 @@ class Build:
                     break
                 keep(k, name)
                 continue
-            cfg, base = self._step_config(step)
-            k = step_key(self._cache_payload(cfg, m), base) if cache else None
+            payload, base, cfg = self._key_input(step, m)
+            k = step_key(payload, base) if cache else None
             if cached(k, i, name):
                 continue
             materialize()

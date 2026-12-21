@@ -37,6 +37,7 @@ buildhdf run -c JOB.yaml [SCRIPT]              # run (script from the job if omi
 buildhdf build BUILD.yaml [--log]              # create a hardfile and run several jobs on it
     --no-cache         run every step, without the step cache
     --from-step N      run the steps from step N on again, even if they are cached
+    --no-update-check  use downloads already in the download cache without asking for newer files
 buildhdf cache [clean]                         # the step cache's size, or empty it
 buildhdf check BUILD.yaml [--offline]          # what the build would do and what would stop it; writes nothing
 buildhdf options BUILD.yaml [INCLUDE…] [--yaml]  # the options the build's includes offer
@@ -178,7 +179,10 @@ it:
 A build that stops at a failed step starts from that step next time. `--from-step N`
 runs the steps from N on again anyway, for example after changing something buildhdf
 doesn't see, such as a program on a server that doesn't say when its file changed;
-`--no-cache` runs every step and keeps nothing.
+`--no-cache` runs every step and keeps nothing. `--no-update-check` doesn't ask the
+servers whether a download has a newer file: what is in the download cache is used as
+it is, so the steps that haven't changed come from the step cache without waiting for
+the network (a download not in the cache yet is still fetched).
 
 Images are copied as clones on file systems that can (APFS on macOS, Btrfs or XFS on
 Linux), so a copy takes almost no space until it changes; elsewhere they are copied
@@ -535,7 +539,11 @@ Each build takes the latest release: the first time a build uses a URL, buildhdf
 the server whether its file is newer than the cached copy (with the ETag and
 Last-Modified date it was sent with), and downloads it again only if it is. A server
 that sends neither has the file downloaded again each build. When the server can't be
-reached, or sends an error page, the cached copy is used, with a warning.
+reached, or sends an error page, the cached copy is used, with a warning. With the
+[step cache](#rebuilding-the-step-cache), a build asks about all the downloads its
+steps use before the first step, eight at a time, so a rebuild whose steps haven't
+changed doesn't wait for one server after another. `buildhdf build --no-update-check`
+doesn't ask at all, and uses the cached copies as they are.
 
 Without `settings: script`, the archive's installer is found from its icons: the
 shallowest `.info` whose default tool is `Installer`, its `SCRIPT=` tooltype, and its

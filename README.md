@@ -81,7 +81,7 @@ together from include files, and `examples/` for the rest.
   mounted or in-use disks.
 - **Fast rebuilds**: the image after each step is cached, so a rebuild runs only the
   steps that changed, and those after them. Downloads are checked for a newer release
-  each build.
+  each build (`--no-update-check` uses the cached copies as they are).
 - **Builds from parts**: include files that include others, each adding steps and
   perhaps the machine (`machines/a1200` sets the model, the chipset and where a CD
   drive is; `boards/68060` sets `cpu: 68060`). Steps, answers and

@@ -142,7 +142,8 @@ def _cmd_build(args) -> int:
     from .build import OK_STATUSES, Build
 
     build = Build.load(args.build)
-    results = build.run(step_cache=not args.no_cache, from_step=args.from_step)
+    results = build.run(step_cache=not args.no_cache, from_step=args.from_step,
+                        update_check=not args.no_update_check)
     if args.log:
         for r in results:
             print(f"===== {r.name}")
@@ -350,6 +351,9 @@ def main(argv=None) -> int:
                    help="run every step, without the step cache (the image after each step, for rebuilds)")
     b.add_argument("--from-step", type=int, metavar="N",
                    help="run the steps from step N (counted from 1) again, even if they are in the step cache")
+    b.add_argument("--no-update-check", action="store_true",
+                   help="use downloads already in the download cache without asking their servers for a "
+                        "newer file (a cached step is used as it is; only missing downloads are fetched)")
     b.set_defaults(fn=_cmd_build)
 
     c = sub.add_parser("cache", help="show the step cache's size, or empty it")

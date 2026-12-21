@@ -4,6 +4,7 @@ import functools
 import http.server
 import os
 import threading
+import time
 
 import pytest
 
@@ -168,6 +169,113 @@ def test_a_newer_download_runs_its_step_again(tmp_path, server):
     os.utime(www / "tool", (1_000_000_100, 1_000_000_100))
     assert [r.cached for r in _run(cfg, tmp_path)[0]] == [False]
     assert _read(tmp_path, "tool") == b"\0\0\x03\xf3v2"
+
+
+class _SlowHandler(_Handler):
+    """Answers after a pause, counting the requests for each path and how many
+    were open at once."""
+    lock = threading.Lock()
+    open_now = 0
+    most_open = 0
+    requests: dict = {}
+
+    def send_head(self):
+        cls = type(self)
+        with cls.lock:
+            cls.open_now += 1
+            cls.most_open = max(cls.most_open, cls.open_now)
+            cls.requests[self.path] = cls.requests.get(self.path, 0) + 1
+        try:
+            time.sleep(0.2)
+            return super().send_head()
+        finally:
+            with cls.lock:
+                cls.open_now -= 1
+
+
+@pytest.fixture
+def slow_server(tmp_path):
+    www = tmp_path / "www"
+    www.mkdir()
+    _SlowHandler.requests.clear()
+    _SlowHandler.most_open = 0
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(_SlowHandler, directory=str(www)))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        yield www, f"http://127.0.0.1:{httpd.server_address[1]}"
+    finally:
+        httpd.shutdown()
+
+
+def test_the_downloads_are_checked_at_once(tmp_path, slow_server):
+    www, base = slow_server
+    names = [f"tool{n}" for n in range(6)]
+    for n in names + ["other", "fresh"]:
+        (www / n).write_bytes(b"\0\0\x03\xf3" + n.encode())
+    steps = [{"name": n, "url": f"{base}/{n}", "actions": [{"copy": n, "to": "Work:"}]} for n in names]
+    steps.append({"name": "other", "when": {"cpu": 68060}, "url": f"{base}/other",  # not for this machine
+                  "actions": [{"copy": "other", "to": "Work:"}]})
+    steps.append({"name": "fresh", "url": {"url": f"{base}/fresh", "cache": False},  # always downloaded
+                  "actions": [{"copy": "fresh", "to": "Work:"}]})
+    cfg = {"target": _target(), "system": {"cpu": 68000}, "step": steps}
+    results, logs = _run(cfg, tmp_path)
+    assert [r.status for r in results] == ["ok"] * 6 + ["skipped", "ok"], [r.message for r in results]
+    at = logs.index("checking 6 downloads for newer files (step cache) ...")
+    assert logs[at + 1].startswith("    done (") and logs[at + 1].endswith("s): downloaded " + ", ".join(names))
+
+    (www / "tool3").write_bytes(b"\0\0\x03\xf3new")  # a new release
+    os.utime(www / "tool3", (2_000_000_000, 2_000_000_000))
+    results, logs = _run(cfg, tmp_path)
+    assert logs[logs.index("checking 6 downloads for newer files (step cache) ...") + 1].endswith(": downloaded tool3")
+    assert [r.cached for r in results] == [True] * 3 + [False] * 5
+    _SlowHandler.requests.clear()
+    _SlowHandler.most_open = 0
+    results, logs = _run(cfg, tmp_path)
+    assert [r.cached for r in results] == [True] * 6 + [False, True]
+    at = logs.index("checking 6 downloads for newer files (step cache) ...")
+    assert logs[at + 1].startswith("    done (") and logs[at + 1].endswith("s)")  # nothing newer
+    # each cached download asked about once, not one after another; the step
+    # for another machine not at all
+    assert {p: c for p, c in _SlowHandler.requests.items() if p != "/fresh"} == {f"/{n}": 1 for n in names}
+    assert _SlowHandler.most_open > 1
+
+
+def test_no_update_check_uses_the_cached_downloads(tmp_path, slow_server):
+    www, base = slow_server
+    for n in ("tool", "new"):
+        (www / n).write_bytes(b"\0\0\x03\xf3v1")
+        os.utime(www / n, (1_000_000_000, 1_000_000_000))
+    steps = [{"name": "tool", "url": f"{base}/tool", "actions": [{"copy": "tool", "to": "Work:"}]}]
+    cfg = {"target": _target(), "step": steps}
+    _run(cfg, tmp_path)
+    (www / "tool").write_bytes(b"\0\0\x03\xf3v2")  # a new release, not asked about
+    os.utime(www / "tool", (1_000_000_100, 1_000_000_100))
+    _SlowHandler.requests.clear()
+    results, logs = _run(cfg, tmp_path, update_check=False)
+    assert [r.cached for r in results] == [True] and _SlowHandler.requests == {}
+    assert "downloads in the download cache are used without checking for newer files" in logs
+    assert not any(line.startswith(("checking", "getting")) for line in logs)
+
+    # a step not in the cache runs with the cached file; a download not in the
+    # download cache is fetched
+    steps[0]["actions"].append({"textfile": "Work:x", "text": "x"})
+    steps.append({"name": "new", "url": f"{base}/new", "actions": [{"copy": "new", "to": "Work:"}]})
+    results, logs = _run(cfg, tmp_path, update_check=False)
+    assert [r.cached for r in results] == [False, False] and _SlowHandler.requests == {"/new": 1}
+    assert _read(tmp_path, "tool") == b"\0\0\x03\xf3v1"
+    at = logs.index("getting 1 download not in the download cache (step cache) ...")
+    assert logs[at + 1].endswith(": downloaded new")
+
+    results, _ = _run(cfg, tmp_path)  # checked again: the new release
+    assert [r.cached for r in results] == [False, False] and _read(tmp_path, "tool") == b"\0\0\x03\xf3v2"
+
+
+def test_downloads_lists_what_inputs_checks():
+    step = {"url": "https://example.org/a.lha", "host": "pkg",
+            "volume": [{"url": "https://example.org/b.lha"}, {"url": "../media/c.lha"},
+                       {"url": "https://example.org/d.lha", "cache": False}],
+            "name": "https://example.org/not-a-download.lha"}
+    assert stepcache.downloads({"job": step}) == ["https://example.org/a.lha", "https://example.org/b.lha"]
 
 
 def test_prune_keeps_the_last_chain_of_each_build_within_the_limit(tmp_path):
