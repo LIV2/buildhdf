@@ -600,14 +600,19 @@ class Build:
         log("    ok")
         return StepResult(name, "ok", msg)
 
-    def run(self, log=print, step_cache: bool = False, from_step: int | None = None) -> list[StepResult]:
+    def run(self, log=print, step_cache: bool = False, from_step: int | None = None,
+            update_check: bool = True) -> list[StepResult]:
         """Create the target and run the steps. With ``step_cache`` the image after
         each step is kept (stepcache.py), and a rebuild restores it from the last
         unchanged step instead of running the steps up to there; ``from_step``
-        runs every step from that one (counted from 1) again."""
+        runs every step from that one (counted from 1) again. Without
+        ``update_check``, downloads already in the download cache are used as they
+        are, without asking their servers for a newer file."""
         from . import fetch
 
-        fetch.new_run()  # every URL is checked for a newer file, once in this build
+        fetch.new_run(check=update_check)  # every URL is checked for a newer file, once in this build
+        if not update_check:
+            log("downloads in the download cache are used without checking for newer files")
         disk = self.target_disk()  # checked before anything is written
         cache = None
         if step_cache:
@@ -641,6 +646,8 @@ class Build:
             if disk:
                 os.sync()
                 log(f"{disk.description}: finished; eject it with: {disk.eject}")
+            if not update_check:
+                fetch.new_run()  # what runs next in this process checks again
 
     def manifest_path(self) -> str | None:
         """Where target: manifest: puts the list of what each step installed: beside
@@ -744,10 +751,12 @@ class Build:
             except Exception:  # the build stops at this step: it reports why
                 break
             urls += stepcache.downloads(payload)
-        urls = list(dict.fromkeys(urls))
+        urls = [u for u in dict.fromkeys(urls) if not fetch.is_current(u)]
         if not urls:
             return
-        log(f"checking {len(urls)} download{'' if len(urls) == 1 else 's'} for newer files (step cache) ...")
+        n = f"{len(urls)} download{'' if len(urls) == 1 else 's'}"
+        log(f"checking {n} for newer files (step cache) ..." if fetch.checks_for_updates()
+            else f"getting {n} not in the download cache (step cache) ...")
         start = time.monotonic()
         got = fetch.check_all(urls, log)
         msg = f"    done ({time.monotonic() - start:.1f}s)"

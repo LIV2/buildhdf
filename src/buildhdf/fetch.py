@@ -77,11 +77,28 @@ def is_archive(data: bytes) -> bool:
 
 
 _checked: set = set()  # cached files already revalidated in this run (new_run)
+_check_cached = True  # new_run(check=False): a cached file is used without asking its server
 
 
-def new_run():
-    """Start a new run (a build): each URL is checked with its server again, once."""
+def new_run(check: bool = True):
+    """Start a new run (a build): each URL is checked with its server again, once.
+    With ``check`` False, a file already in the cache is used as it is, without
+    asking whether there is a newer one; only URLs not in it are downloaded."""
+    global _check_cached
     _checked.clear()
+    _check_cached = check
+
+
+def checks_for_updates() -> bool:
+    """Whether this run asks the servers about files already in the cache (new_run)."""
+    return _check_cached
+
+
+def is_current(url: str, use_cache: bool = True) -> bool:
+    """Whether ``download`` takes ``url``'s cached file without asking its server:
+    it is in the cache, and was checked in this run or isn't checked in it."""
+    target = cached_path(url)
+    return use_cache and os.path.isfile(target) and (target in _checked or not _check_cached)
 
 
 def _read_meta(path: str) -> dict:
@@ -112,11 +129,11 @@ def download(url: str, use_cache: bool = True, sha256: str | None = None, timeou
     with the ETag and Last-Modified it was sent with, so a newer file replaces it
     and an unchanged one (304) is not sent again. A server that gives neither has
     the file sent again. When the server can't be reached, the cached file is used,
-    with a warning."""
+    with a warning. A run that doesn't check (new_run(check=False)) uses it as it is."""
     target = cached_path(url)
     meta_path = target + ".meta"
     cached = use_cache and os.path.isfile(target)
-    if cached and target in _checked:
+    if is_current(url, use_cache):
         data = open(target, "rb").read()
     else:
         headers = {"User-Agent": USER_AGENT}
@@ -196,7 +213,7 @@ def check_all(urls, log=None, workers: int = CHECK_WORKERS) -> list[str]:
     from the cache without asking again in this run. A URL that fails is left
     for ``download`` to report where it is used. Returns the URLs whose file was
     downloaded: new, or newer than the cached copy."""
-    todo = [u for u in dict.fromkeys(urls) if cached_path(u) not in _checked]
+    todo = [u for u in dict.fromkeys(urls) if not is_current(u)]
     if not todo:
         return []
     from concurrent.futures import ThreadPoolExecutor
