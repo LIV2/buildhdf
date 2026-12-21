@@ -249,7 +249,10 @@ class Scanner:
         ones that don't match. A variable assigned different expressions (FALSE
         here, TRUE there) is a runtime value: unknown during the scan. In the
         matching language block an assignment replaces the ones before it (the
-        English text set first, then (if (= #language "deutsch") (set ...)))."""
+        English text set first, then (if (= #language "deutsch") (set ...))).
+        The language variables are never runtime values: a script that also sets
+        @language from an askchoice, for a language it has no strings for (P96),
+        still has the scanned language's strings, not every block's in turn."""
         for node in nodes:
             if not isinstance(node, P.List) or not node.items or depth > 80:
                 continue
@@ -269,7 +272,8 @@ class Scanner:
                             self.assigned.setdefault(args[i].key, set()).add(expr)
             self.census(node.items, depth + 1, language)
         if depth == 0:
-            self.runtime = {k for k, exprs in self.assigned.items() if len(exprs) > 1}
+            self.runtime = {k for k, exprs in self.assigned.items()
+                            if len(exprs) > 1 and k not in self.language_vars}
 
     # ----------------------------------------------------- pass 1: strings
 
