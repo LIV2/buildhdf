@@ -134,6 +134,33 @@ def test_scan_lists_startup_confirmations():
     assert rule == {"function": "startup", "prompt": r"Add MyApp to your User\-Startup\?", "value": True}
 
 
+LANGUAGE_PICK_SCRIPT = r"""
+(set #valid 0)
+(if (= @language "deutsch") (set #valid 1))
+(if (= @language "english") (set #valid 1))
+(if (= #valid 0) (set @language "english"))
+(set #found 0)
+(until (= #found 1)
+    (if (= @language "english") ((set #found 1) (set #where "Where should the libraries go?")))
+    (if (= @language "deutsch") ((set #found 1) (set #where "Wohin sollen die Bibliotheken?")))
+    (if (= @language "nederlands") ((set #found 1) (set #where "Waar moeten de bibliotheken heen?")))
+    (if (= #found 0)
+        (set @language (select (askchoice (prompt "Language?") (choices "Deutsch" "English") (default 1))
+                               "deutsch" "english"))))
+(askdir (prompt #where) (default "SYS:Libs"))
+"""
+
+
+def test_scan_language_set_again_at_runtime():
+    """P96 sets @language twice, to english for a language it doesn't support and
+    from an askchoice when it has no strings for it. The scan still uses the
+    language asked for, not the last block's strings (Dutch, for P96)."""
+    assert scan(parse(LANGUAGE_PICK_SCRIPT))[-1].prompt == "Where should the libraries go?"
+    assert scan(parse(LANGUAGE_PICK_SCRIPT), language="deutsch")[-1].prompt == "Wohin sollen die Bibliotheken?"
+    # not in its list of supported languages: the script falls back to english
+    assert scan(parse(LANGUAGE_PICK_SCRIPT), language="nederlands")[-1].prompt == "Where should the libraries go?"
+
+
 def test_os31_install_script_questions(os31_install_script):
     from buildhdf.parser import parse_bytes
 
