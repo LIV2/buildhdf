@@ -1062,6 +1062,30 @@ def test_iff_action(tmp_path):
         run({"iff": "x.prefs", "form": "PREF", "chunks": [{"PRHD": []}]})
 
 
+def test_copy_optional_skips_a_missing_source(tmp_path):
+    """copy: stops the step when its source isn't there, unless optional: true,
+    which copies it when it is there and skips it when it isn't."""
+    from buildhdf.amigafs.adfs import AdfsBackend
+    from buildhdf.job import Job
+
+    hdf, target = _system(tmp_path)
+    b = AdfsBackend(str(hdf), part="DH0", read_only=False)
+    b.write(["S", "Here"], b"here\n")
+    b.close()
+
+    def run(*actions):
+        return Job({"actions": list(actions), "settings": {"sys": "DH0:"}, "volume": target}, str(tmp_path)).run()[1]
+
+    assert run({"copy": "S:Missing", "to": "SYS:Storage"}).status != "ok"
+    assert run({"copy": "S:Missing", "to": "SYS:Storage", "optional": True},
+               {"copy": "S:Here", "to": "SYS:Storage", "optional": True}).status == "ok"
+    b = AdfsBackend(str(hdf), part="DH0")
+    try:
+        assert b.read(["Storage", "Here"]) == b"here\n"
+    finally:
+        b.close()
+
+
 def test_run_action_fails_the_step(tmp_path):
     """run: fails the step on a return code of failat (default 10, an error) or
     more, with what the command printed; a warning (5) passes unless failat: 5."""

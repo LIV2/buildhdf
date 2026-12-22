@@ -1156,7 +1156,7 @@ names, which must match exactly one drawer. Any entry can have a `when:`, and an
 
 | Action | Options | Does |
 |---|---|---|
-| `copy: PATH` | `to` (required), `newname`, `contents`, `icons`, `version-check` | Copies a file (with its icon), a drawer (into `to`, with its icon; `contents: true` copies what's in it), or a pattern. `version-check: true` keeps an installed newer version. Missing drawers in `to` are created with icons (not under `LIBS:`, `C:`…; `icons: false` turns this off). `icons: false` on a pattern copies just what it matches, not the matching files' icons (`"Docs/~(Long.guide.info)"` leaves one icon out). |
+| `copy: PATH` | `to` (required), `newname`, `contents`, `icons`, `version-check`, `optional` | Copies a file (with its icon), a drawer (into `to`, with its icon; `contents: true` copies what's in it), or a pattern. `version-check: true` keeps an installed newer version. Missing drawers in `to` are created with icons (not under `LIBS:`, `C:`…; `icons: false` turns this off). `icons: false` on a pattern copies just what it matches, not the matching files' icons (`"Docs/~(Long.guide.info)"` leaves one icon out). `optional: true` skips a source that isn't there, where the step otherwise stops: an OS's own file that a package replaces, on the OS versions that have it. |
 | `makedir: PATH` | `icon` | Creates a drawer. |
 | `delete: PATH` | `all` | Deletes a file or empty drawer; `all: true` deletes a drawer with its contents. |
 | `protect: PATH` | `flags` (required) | Changes protection bits, e.g. `"+e"`, `"-d"`. |
