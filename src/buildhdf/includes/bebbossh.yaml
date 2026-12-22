@@ -1,0 +1,89 @@
+# BebboSSH (Stefan "Bebbo" Franke), SSH2 for the Amiga from Aminet: the client
+# (bebbossh), scp (bebboscp), the server (bebbosshd) with SFTP, bebbosshkeygen
+# and bebborand, into C:, and libbebbocrypt.library, the build for the CPU, into
+# LIBS:. Works on a 68000; needs bsdsocket.library, so include a TCP/IP stack
+# (roadshow, amitcp-ng, aminetxduo) before it:
+#   options:
+#     bebbossh-password: "secret"
+#   step:
+#     - include: roadshow
+#     - include: bebbossh
+#
+# The server starts at boot (S:User-Startup, after the stack's own section, so
+# include bebbossh after the stack) unless bebbossh-server: false. Its settings
+# are in ENVARC:ssh: sshd_config, passwd (the logins) and the host key. The host
+# key is made on the Amiga at its first boot, so every Amiga built from the same
+# file has its own (bebbosshkeygen mixes the timing of the machine into it; on an
+# emulator that timing is predictable, so there run bebborand once and make the
+# key again). Options:
+#   bebbossh-server: true    true: start bebbosshd at boot; false: the commands
+#                            only (the settings are still written)
+#   bebbossh-user: amiga     the login name for bebbossh-password
+#   bebbossh-password: ""    its password, written into ENVARC:ssh/passwd as is;
+#                            bebbosshd replaces it with a salted hash at the first
+#                            login. "": no password login
+#   bebbossh-keys: ""        public keys that may log in without a password,
+#                            written to ENVARC:.ssh/authorized_keys: lines as in
+#                            ~/.ssh/id_ed25519.pub ("ssh-ed25519 AAAA... me@host");
+#                            BebboSSH knows only Ed25519 keys. "": none
+#   bebbossh-port: 22        the port bebbosshd listens on
+# The server needs bebbossh-password or bebbossh-keys, or nobody can log in. Any
+# user name logs in with a key from authorized_keys; a remote shell starts in RAM:.
+# Use a key: bebbosshd 1.53 doesn't answer a password login from OpenSSH (tried
+# with OpenSSH 10), so the client waits until it gives up.
+
+options:
+  bebbossh-server: {default: true, help: "true: start the SSH server (bebbosshd) at boot; false: don't"}
+  bebbossh-user: {default: amiga, help: "the login name for bebbossh-password"}
+  bebbossh-password: {default: "", help: 'its password ("": no password login)'}
+  bebbossh-keys: {default: "",
+                  help: 'public keys that may log in, as in ~/.ssh/id_ed25519.pub (Ed25519 only; "": none)'}
+  bebbossh-port: {default: 22, help: "the port the SSH server listens on"}
+
+step:
+  - name: "Check options: bebbossh"
+    when: {bebbossh-server: true, bebbossh-password: "", bebbossh-keys: ""}
+    fail: >-
+      options: the SSH server needs bebbossh-password or bebbossh-keys, or nobody can
+      log in (or bebbossh-server: false for the commands only)
+
+  - name: BebboSSH
+    url: https://aminet.net/comm/net/bebbossh.lha
+    actions:
+      - {copy: "bebbossh/bebbossh", to: "C:", icons: false}
+      - {copy: "bebbossh/bebboscp", to: "C:", icons: false}
+      - {copy: "bebbossh/bebbosshd", to: "C:", icons: false}
+      - {copy: "bebbossh/bebbosshkeygen", to: "C:", icons: false}
+      - {copy: "bebbossh/bebborand", to: "C:", icons: false}
+      # the library's build for the CPU; the 68040 one is also the one for the 68080
+      - copy: {default: "bebbossh/libbebbocrypt.library", 68020: "bebbossh/libbebbocrypt.library020",
+               68040: "bebbossh/libbebbocrypt.library040", 68060: "bebbossh/libbebbocrypt.library060",
+               68080: "bebbossh/libbebbocrypt.library040"}
+        to: "LIBS:"
+        newname: libbebbocrypt.library
+        version-check: true
+      - {makedir: "ENVARC:ssh"}
+      - {makedir: "ENVARC:.ssh"}
+      - textfile: "ENVARC:ssh/sshd_config"
+        text: |
+          # bebbosshd's settings (written by buildhdf from its template)
+          # None, Error, Warn, Info, Debug, Fine, Trace
+          DebugLevel Warn
+          Port {bebbossh-port}
+          HostKey ENVARC:ssh/ssh_host_ed25519_key
+          Passwords ENVARC:ssh/passwd
+          # Many, Some, Off
+          SendNoop Off
+          Stack 20000
+          HomeDir RAM:
+      - {textfile: "ENVARC:ssh/passwd", text: "{bebbossh-user} {bebbossh-password}\n",
+         when: {not: {bebbossh-password: ""}}}
+      - {textfile: "ENVARC:ssh/passwd", text: "", when: {bebbossh-password: ""}}
+      - {textfile: "ENVARC:.ssh/authorized_keys", text: "{bebbossh-keys}\n", when: {not: {bebbossh-keys: ""}}}
+      - startup: BebboSSH
+        when: {bebbossh-server: true}
+        lines:
+          - "If NOT EXISTS ENVARC:ssh/ssh_host_ed25519_key"
+          - "  C:bebbosshkeygen -f ENVARC:ssh/ssh_host_ed25519_key >NIL: <NIL:"
+          - "EndIf"
+          - "Run >NIL: <NIL: C:bebbosshd"
