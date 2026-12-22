@@ -1012,6 +1012,56 @@ def test_replace_action(tmp_path):
         run({"replace": "(", "in": "S:Startup-Sequence", "with": "Y"})
 
 
+def test_iff_bytes():
+    """iff: fields are big-endian; a chunk of odd size gets a pad byte its size
+    doesn't count, the FORM's size does."""
+    from buildhdf.actions import ActionError, iff_bytes
+
+    data = iff_bytes("PREF", [{"PRHD": ["u8 0", "u8 0", "u32 0"]},
+                              {"TEST": ["u16 0x1234", "i8 -1", "bool true", "fixed 0.9", "text ab", "hex 00ff"]},
+                              {"ODD ": ["u8 7"]}])
+    assert data == (b"FORM" + (4 + 14 + 22 + 10).to_bytes(4, "big") + b"PREF"
+                    + b"PRHD\0\0\0\x06" + bytes(6)
+                    + b"TEST\0\0\0\x0d" + bytes.fromhex("1234ff0001") + (0xE666).to_bytes(4, "big")
+                    + b"ab\x00\xff" + b"\0"
+                    + b"ODD \0\0\0\x01\x07\0")
+    with pytest.raises(ActionError, match="not an IFF ID"):
+        iff_bytes("PREFS", [{"PRHD": []}])
+    with pytest.raises(ActionError, match="the type is one of"):
+        iff_bytes("PREF", [{"PRHD": ["long 0"]}])
+    with pytest.raises(ActionError, match="u8 256"):
+        iff_bytes("PREF", [{"PRHD": ["u8 256"]}])
+    with pytest.raises(ActionError, match="chunks: a list"):
+        iff_bytes("PREF", [])
+
+
+def test_iff_action(tmp_path):
+    """iff: writes a binary IFF file on the image; its fields take placeholders."""
+    from buildhdf.amigafs.adfs import AdfsBackend
+    from buildhdf.job import Job
+
+    hdf, target = _system(tmp_path)
+
+    def run(*actions, options=None):
+        return Job({"actions": list(actions), "settings": {"sys": "DH0:"}, "volume": target,
+                    "options": options or {}}, str(tmp_path)).run()[1]
+
+    unit = {"iff": "S:test.prefs", "form": "PREF",
+            "chunks": [{"PRHD": ["u8 0", "u8 0", "u32 0"]}, {"AHIU": ["u8 0", "u8 0", "u16 4", "u32 {mode}"]}]}
+    assert run(unit, options={"mode": 0x2000D}).status == "ok"
+    b = AdfsBackend(str(hdf), part="DH0")
+    try:
+        data = b.read(["S", "test.prefs"])
+    finally:
+        b.close()
+    assert data[:12] == b"FORM\0\0\0\x22PREF"
+    assert data[26:] == b"AHIU\0\0\0\x08" + bytes.fromhex("000000040002000d")
+    with pytest.raises(ValueError, match="needs form"):
+        run({"iff": "S:x", "chunks": [{"PRHD": []}]})
+    with pytest.raises(ValueError, match="needs an Amiga path"):
+        run({"iff": "x.prefs", "form": "PREF", "chunks": [{"PRHD": []}]})
+
+
 def test_run_action_fails_the_step(tmp_path):
     """run: fails the step on a return code of failat (default 10, an error) or
     more, with what the command printed; a warning (5) passes unless failat: 5."""

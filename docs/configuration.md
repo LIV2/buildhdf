@@ -964,6 +964,30 @@ recommends for `Resident Lha` and self-extracting archives (`-Qx`), and its guid
 into `HELP:english` (`lha-guide:` another drawer, or `none`). An Lha in `C:` that
 is newer stays. The URL has no version: a build gets the release that is there then.
 
+## Recipe: sound (AHI)
+
+```yaml
+options:
+  ahi-mode: "0x2000d"                  # Paula: HiFi 14 bit stereo++
+  ahi-frequency: 22050
+step:
+  - include: ahi
+```
+
+`ahi.yaml` installs AHI 6.0, Martin Blom's retargetable audio system, from Aminet as
+its readme lists the files (AHI 6 has no installer): `ahi.device`, the AHI prefs
+editor, `AddAudioModes`, the `AUDIO:` handler (`ahi-audio`: mounted at boot from
+`DEVS:DOSDrivers`, or kept in `SYS:Storage/DOSDrivers`, or `none`), the catalogs, and
+its guide (`ahi-guide`). Paula's driver is Henryk Richter's 4.33 update; `ahi-card`
+adds a sound card's driver from AHI's drivers archive (`toccata`, `prelude`,
+`concierto` for the Picasso IV, ...). A card's own include adds its driver itself
+(`boards/zz9000`).
+
+It writes `ENVARC:Sys/ahi.prefs` as the AHI prefs editor saves it (with the `iff:`
+action), so programs play at once: unit 0 and the music unit use the `ahi-mode`
+(an audio mode ID; `ahi.yaml` lists Paula's) at `ahi-frequency` Hz, unit 0 with
+`ahi-channels` channels. AHI 6 needs a 68020 or later: on a 68000 the build stops.
+
 ## Reference
 
 ### Job file
@@ -1140,6 +1164,7 @@ names, which must match exactly one drawer. Any entry can have a `when:`, and an
 | `assign: NAME` | `path` (required), `section` | An `Assign NAME: path` line in its own User-Startup section. |
 | `tooltype: ICON` | `set` (`{KEY: value}`; `null` removes), `default-tool`, `stack` | Edits an icon. |
 | `textfile: PATH` | `text` | Writes a text file. |
+| `iff: PATH` | `form` (required), `chunks` (required) | Writes a binary IFF file, such as a prefs editor saves: `FORM` of the `form` type (`PREF`), then the `chunks` in order, each `{ID: [fields]}`. A field is `"TYPE VALUE"`, big-endian: `u8`, `u16`, `u32`, `i8`, `i16`, `i32`, `bool` (the Amiga's 16-bit BOOL: `true`, `false`), `fixed` (16.16: `0.9`), `text` (Latin-1, no terminator) or `hex` (bytes: `00ff`). Values take placeholders (`"u32 {ahi-mode}"`); a chunk of odd size gets IFF's pad byte. `ahi.yaml` writes `ENVARC:Sys/ahi.prefs` with it. |
 | `insert: LINES` | `into` (required), `before` or `after`, `optional` | Inserts a line, or a list of lines, into an existing text file, before or after the first line that matches a regex (case-insensitive); with neither, at the end. A line that matches nothing fails the step, unless `optional: true` (then the lines go at the end). When every line is already in the file, nothing changes, so rebuilding onto an image doesn't add them twice. For lines whose place matters, such as `S:Startup-Sequence`; `startup:` always appends a section to `S:User-Startup`. |
 | `replace: REGEX` | `in` (required), `with` (required), `optional` | Replaces every line of an existing text file that matches a regex (case-insensitive) with the `with` line, or a list of lines; `with: []` removes the matching lines. A regex that matches nothing fails the step, unless `optional: true`, or the `with` lines are already in the file (a rebuild onto an image that already has the change). |
 | `run: LINE` | `failat` | Runs an AmigaDOS command line. A return code of `failat` or more fails the step: 10 by default, as in an AmigaDOS script, so a warning (5, e.g. `Search` finding nothing) doesn't. A higher `failat` lets more through (`failat: 21`: everything up to AmigaDOS's FAIL, 20); `failat: 5` fails on warnings too. |
