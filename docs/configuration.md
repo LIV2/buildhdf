@@ -819,6 +819,34 @@ The adapter's driver itself comes with the card, Emu68 or the emulator, not with
 Roadshow or AmiTCP_NG: copy it to `DEVS:Networks` in a step of the build's own.
 Wi-Fi also needs the network's name and password, which none of these set up.
 
+## Recipe: SSH
+
+`bebbossh.yaml` installs BebboSSH, the latest from Aminet. It puts the SSH client
+`bebbossh`, `bebboscp`, the server `bebbosshd` (with SFTP) and `bebbosshkeygen` into
+`C:`, and the build of `libbebbocrypt.library` for the CPU into `LIBS:`. It works on a
+68000 and needs a TCP/IP stack, so include one before it:
+
+```yaml
+options:
+  bebbossh-keys: "ssh-ed25519 AAAA... me@laptop"   # as in ~/.ssh/id_ed25519.pub
+step:
+  - include: os323
+  - include: roadshow
+  - include: bebbossh
+```
+
+The server starts at boot, from `S:User-Startup` after the stack's own section,
+unless `bebbossh-server: false`. Its settings go into `ENVARC:ssh`, with the port from
+`bebbossh-port` (22). The host key is made on the Amiga at its first boot, so two
+Amigas built from the same file don't share one. Logins:
+- `bebbossh-keys` are the public keys that may log in, one per line, in
+  `ENVARC:.ssh/authorized_keys`. BebboSSH knows only Ed25519 keys.
+- `bebbossh-password` is the password for `bebbossh-user` (`amiga`). It is written as
+  is, and bebbosshd replaces it with a salted hash at the first login. bebbosshd
+  1.53 doesn't answer a password login from OpenSSH, though, so use a key.
+
+Without either the build stops: nobody could log in.
+
 ## Recipe: graphics cards
 
 Two RTG systems have includes, and both set up the graphics card the build names

@@ -110,3 +110,25 @@ def test_ahi_prefs_are_the_structs_of_devices_ahi_h():
         assert (mode, freq) == (0x2000D, 27429)
         assert (unit, channels) in ((0, 4), (255, 1))
     assert struct.unpack(">i", chunks[1][1][8:12])[0] == round(0.9 * 0x10000)  # MaxCPU 90%
+
+
+def test_bebbossh_library_and_server():
+    """bebbossh.yaml: libbebbocrypt.library's build for the CPU (the 68040 one
+    for a 68080), and bebbosshd started at boot only with bebbossh-server."""
+    with open(os.path.join(BUILTIN_INCLUDES, "bebbossh.yaml")) as f:
+        data = yaml.safe_load(f)
+    defaults, _ = machine.declared_options(data["options"])
+    step = next(s for s in data["step"] if s.get("name") == "BebboSSH")
+
+    def actions(cpu, **options):
+        m = machine.facts({"cpu": cpu}, dict(defaults, **options))
+        return machine.apply(step, m)["actions"]
+
+    for cpu, build in (("68000", ""), ("68030", "020"), ("68040", "040"), ("68060", "060"), ("68080", "040")):
+        lib = next(a for a in actions(cpu) if a.get("newname") == "libbebbocrypt.library")
+        assert lib["copy"] == "bebbossh/libbebbocrypt.library" + build, cpu
+    startup = [a for a in actions("68020") if "startup" in a]
+    assert startup and "Run >NIL: <NIL: C:bebbosshd" in startup[0]["lines"]
+    assert not [a for a in actions("68020", **{"bebbossh-server": False}) if "startup" in a]
+    passwd = [a for a in actions("68020", **{"bebbossh-password": "pw"}) if a.get("textfile") == "ENVARC:ssh/passwd"]
+    assert [a["text"] for a in passwd] == ["amiga pw\n"]
