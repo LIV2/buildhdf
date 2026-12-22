@@ -112,6 +112,47 @@ def test_ahi_prefs_are_the_structs_of_devices_ahi_h():
     assert struct.unpack(">i", chunks[1][1][8:12])[0] == round(0.9 * 0x10000)  # MaxCPU 90%
 
 
+def test_datatypes_take_the_cpus_build_and_switch_the_os_ones_off():
+    """datatypes.yaml: each Lumi class is the build for the CPU (Classes/DataTypes is
+    the 68020's), a decoder comes with its sound datatype, the OS's own descriptor
+    of a format goes to SYS:Storage/DataTypes, and datatypes: warp leaves Lumi's
+    PNG, JPEG and WebP out."""
+    with open(os.path.join(BUILTIN_INCLUDES, "datatypes.yaml")) as f:
+        data = yaml.safe_load(f)
+    defaults, _ = machine.declared_options(data["options"])
+    step = next(s for s in data["step"] if s.get("name") == "Lumi DataTypes")
+
+    def lumi(cpu, fpu="NOFPU", **options):
+        m = machine.facts({"cpu": cpu, "fpu": fpu}, dict(defaults, **options))
+        if not machine.check(step["when"], m):
+            return [], []
+        out = machine.apply({k: v for k, v in step.items() if k != "when"}, m)
+        return [v["url"].rsplit("/", 1)[1] for v in out["volume"]], out["actions"]
+
+    def copies(actions):
+        return [a["copy"] for a in actions if "copy" in a]
+
+    urls, actions = lumi("68020", **{"datatypes-pictures": ["png"], "datatypes-sounds": ["ogg"]})
+    assert urls == ["LumiPNG.lha", "LumiOGG.lha", "tremor.lha"]
+    assert copies(actions) == ["LumiPNG:LumiPNG/Classes/DataTypes/lumipng.datatype", "LumiPNG:LumiPNG/Devs/DataTypes/#?",
+                               "DEVS:DataTypes/PNG", "LumiOGG:LumiOGG/Classes/DataTypes/lumiogg.datatype",
+                               "LumiOGG:LumiOGG/Devs/DataTypes/#?", "tremor:tremor/Libs/68020/tremor.library"]
+    assert [a["delete"] for a in actions if "delete" in a] == ["DEVS:DataTypes/PNG", "DEVS:DataTypes/PNG.info"]
+    assert next(a for a in actions if a.get("copy") == "DEVS:DataTypes/PNG")["optional"] is True
+
+    _, actions = lumi("68060", "68060", **{"datatypes-pictures": ["jxl", "svg"], "datatypes-sounds": ["aac"]})
+    assert "LumiJXL:LumiJXL/Classes/DataTypes-68060/lumijxl.datatype" in copies(actions)
+    assert "LumiSVG:LumiSVG/Classes/DataTypes-68060/lumisvg.datatype" in copies(actions)
+    assert "faad2:faad2/Libs/fpu/faad2.library" in copies(actions)
+    _, actions = lumi("68080", **{"datatypes-pictures": [], "datatypes-sounds": ["flac", "aac"]})
+    assert "drflac:drflac/Libs/68040/drflac.library" in copies(actions)
+    assert "faad2:faad2/Libs/fixed/faad2.library" in copies(actions)
+
+    urls, _ = lumi("68030", **{"datatypes": "warp", "datatypes-pictures": ["png", "jpeg", "gif"],
+                               "datatypes-sounds": []})
+    assert urls == ["LumiGIF.lha"]
+    assert lumi("68030", **{"datatypes": "warp", "datatypes-pictures": ["png", "webp"], "datatypes-sounds": []}) == ([], [])
+
 def test_bebbossh_library_and_server():
     """bebbossh.yaml: libbebbocrypt.library's build for the CPU (the 68040 one
     for a 68080), and bebbosshd started at boot only with bebbossh-server."""

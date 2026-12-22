@@ -1016,6 +1016,33 @@ action), so programs play at once: unit 0 and the music unit use the `ahi-mode`
 (an audio mode ID; `ahi.yaml` lists Paula's) at `ahi-frequency` Hz, unit 0 with
 `ahi-channels` channels. AHI 6 needs a 68020 or later: on a 68000 the build stops.
 
+## Recipe: pictures, sounds and documents (datatypes)
+
+`datatypes.yaml` installs datatypes, so MultiView, the Workbench and every other
+program that uses `datatypes.library` can open more formats. Include it after the
+OS, because it switches off the OS's own datatypes for the formats it replaces:
+
+```yaml
+options:
+  datatypes-pictures: [png, jpeg, gif, webp, svg, heic]
+  datatypes-sounds: [aac, flac, ogg, opus]
+  datatypes-documents: [markdown, pdf]
+step:
+  - include: os323
+  - include: datatypes
+```
+
+| Option | What it installs |
+|---|---|
+| `datatypes-pictures` | Picture formats, from Matthias Münch's Lumi DataTypes (freeware). The default is `[png, jpeg, gif, webp, svg]`; the others are `avif`, `bmp`, `heic`, `ico`, `ilbm`, `jxl`, `pcx`, `pnm`, `psd`, `qoi`, `tga` and `tiff`. Each class is the build for the CPU. OS 3.2's own BMP, GIF, ILBM, JPEG and PNG descriptors move to `SYS:Storage/DataTypes`, as Lumi's installers do. Needs a 68020, and `picture.datatype` 43: AmigaOS 3.1.4 or 3.2, or Picasso96 on 3.1. `jxl` needs a 68040 or later with an FPU. |
+| `datatypes` | `lumi` (the default) or `warp`: who makes PNG, JPEG and WebP. `warp` runs Oliver Roberts's WarpDT installers, which build the class for the CPU with `spatch`. WarpDT is shareware: it works in full, and asks you to register after its evaluation time. |
+| `datatypes-sounds` | Sound formats, each with the library that decodes it, in `LIBS:` (the build for the CPU). The default is `[aac, flac, ogg, opus]`: AAC/M4A with `faad2.library` (the FPU build with an FPU; needs a 68020), FLAC with `drflac.library`, Ogg Vorbis with `tremor.library`, Opus with `opusfile.library`. `lumisound` adds Lumi's `sound.datatype` for AmigaOS 3.2, which plays through AHI at the full rate; 3.2's own is kept as `sound.datatype.os`. |
+| `datatypes-documents` | `markdown` (the default) is Serkan Dursun's markdown.datatype, through its installer, with its fonts, `freetype2.library` and `harfbuzz.library`: about 10 MB. It is made for AmigaOS 3.2 and needs a 68020. `pdf` is Marcus Gerards's PDFDatatype, downloaded from Aminet as the build runs, since its licence allows no other copies. |
+| `datatypes-prefs` | `true`: LumiDTPrefs in `SYS:Prefs`, the Lumi DataTypes' settings editor. It needs MUI 3.8, NList and BetterString. |
+
+A build stops, and says why, when the machine can't use what the options ask for.
+`[]` installs none of a kind.
+
 ## Reference
 
 ### Job file
@@ -1184,7 +1211,7 @@ names, which must match exactly one drawer. Any entry can have a `when:`, and an
 
 | Action | Options | Does |
 |---|---|---|
-| `copy: PATH` | `to` (required), `newname`, `contents`, `icons`, `version-check` | Copies a file (with its icon), a drawer (into `to`, with its icon; `contents: true` copies what's in it), or a pattern. `version-check: true` keeps an installed newer version. Missing drawers in `to` are created with icons (not under `LIBS:`, `C:`…; `icons: false` turns this off). `icons: false` on a pattern copies just what it matches, not the matching files' icons (`"Docs/~(Long.guide.info)"` leaves one icon out). |
+| `copy: PATH` | `to` (required), `newname`, `contents`, `icons`, `version-check`, `optional` | Copies a file (with its icon), a drawer (into `to`, with its icon; `contents: true` copies what's in it), or a pattern. `version-check: true` keeps an installed newer version. Missing drawers in `to` are created with icons (not under `LIBS:`, `C:`…; `icons: false` turns this off). `icons: false` on a pattern copies just what it matches, not the matching files' icons (`"Docs/~(Long.guide.info)"` leaves one icon out). `optional: true` skips a source that isn't there, where the step otherwise stops: an OS's own file that a package replaces, on the OS versions that have it. |
 | `makedir: PATH` | `icon` | Creates a drawer. |
 | `delete: PATH` | `all` | Deletes a file or empty drawer; `all: true` deletes a drawer with its contents. |
 | `protect: PATH` | `flags` (required) | Changes protection bits, e.g. `"+e"`, `"-d"`. |

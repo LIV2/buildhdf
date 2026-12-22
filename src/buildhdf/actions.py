@@ -24,6 +24,9 @@ drawer icon so Workbench shows it (not below system assigns such as ``LIBS:``).
     - copy: Libs/some.library     # a file; version-check: true = copylib (keep newer)
       to: "LIBS:"
       newname: other.library
+    - copy: "DEVS:DataTypes/PNG"  # optional: true skips a source that isn't there
+      to: "SYS:Storage/DataTypes"
+      optional: true
     - copy: "Fonts/#?"            # a pattern in the last component
       to: "FONTS:"
     - copy: "devtest_#?/devtest"  # wildcards in drawer names must match one drawer
@@ -253,8 +256,10 @@ class ScriptWriter:
             dir_stmts += (f" (if (exists {q(src + '.info')}) (copyfiles (source {q(src + '.info')}) "
                           f"(dest {q(dest)}) (newname {q(icon_name)}) (nogauge))"
                           + (f" (makedir {q(drawer_dest)} (infos))" if a.get("_make_icon", True) else "") + ")")
-        self.emit(f"(if (= (exists {q(src)}) 2) ({dir_stmts}) (if (= (exists {q(src)}) 1) {file_stmt} "
-                  f"(abort {q('copy: ' + src + ' not found')})))")
+        # optional: true skips a source that isn't there (an OS's own file a package
+        # replaces, on the OS versions that have it)
+        missing = "" if a.get("optional") else f" (abort {q('copy: ' + src + ' not found')})"
+        self.emit(f"(if (= (exists {q(src)}) 2) ({dir_stmts}) (if (= (exists {q(src)}) 1) {file_stmt}{missing}))")
 
     def makedir(self, a: dict):
         parent = _pathonly(str(a["makedir"]))
