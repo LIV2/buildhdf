@@ -1,0 +1,318 @@
+# DataTypes: pictures, sounds and documents that MultiView, the Workbench and every
+# other program using datatypes.library then open, from Aminet. Include it after the
+# OS (it switches off the OS's own datatypes of the formats it installs):
+#   options:
+#     datatypes-pictures: [png, jpeg, gif, webp, svg, heic]
+#   step:
+#     - include: os323
+#     - include: datatypes
+#
+# The pictures and sounds are Matthias Münch's Lumi DataTypes (freeware), each the
+# build for the CPU. For PNG, JPEG and WebP, datatypes: warp takes Oliver Roberts's
+# WarpDT instead, through their installers. WarpDT is shareware (one registration
+# for all of them, warpdt.co.uk): it works in full, and asks you to register after
+# its evaluation time. Options:
+#   datatypes: lumi          who makes PNG, JPEG and WebP: lumi or warp. The other
+#                            formats are Lumi's either way
+#   datatypes-pictures: [png, jpeg, gif, webp, svg]   the picture formats, any of:
+#                              avif  AVIF (AV1)              bmp   BMP
+#                              gif   GIF                     heic  HEIC/HEIF
+#                              ico   Windows icons           ilbm  IFF ILBM
+#                              jpeg  JPEG                    jxl   JPEG XL (68040 or
+#                              pcx   PCX                           later with an FPU)
+#                              png   PNG                     pnm   PBM, PGM, PPM
+#                              psd   Photoshop               qoi   QOI
+#                              svg   SVG                     tga   Targa
+#                              tiff  TIFF                    webp  WebP
+#                            They need a 68020 and picture.datatype 43: AmigaOS 3.1.4
+#                            or 3.2, or Picasso96 (picasso96.yaml) on AmigaOS 3.1.
+#                            [] for none
+#   datatypes-sounds: [aac, flac, ogg, opus]   the sound formats, each with the
+#                            library that decodes it (into LIBS:, the build for the
+#                            CPU): aac (AAC, M4A; faad2.library, needs a 68020), flac
+#                            (FLAC; drflac.library), ogg (Ogg Vorbis; tremor.library),
+#                            opus (Ogg Opus; opusfile.library). And lumisound: Lumi's
+#                            sound.datatype for AmigaOS 3.2, which plays through AHI
+#                            at the full rate (AmigaOS 3.2's own is kept as
+#                            sound.datatype.os). [] for none
+#   datatypes-documents: [markdown]   markdown (Serkan Dursun's markdown.datatype, with
+#                            its fonts, freetype2.library and harfbuzz.library: about
+#                            10 MB; made for AmigaOS 3.2, needs a 68020), pdf (Marcus
+#                            Gerards's PDFDatatype, downloaded from Aminet as the build
+#                            runs: its licence allows no other copies). [] for none
+#   datatypes-prefs: false   true: LumiDTPrefs in SYS:Prefs, the settings editor of the
+#                            Lumi DataTypes (needs MUI 3.8, NList and BetterString)
+# Each Lumi datatype keeps its settings in ENVARC:DataTypes/<name>.prefs; without
+# one it uses its defaults.
+
+options:
+  datatypes: {default: lumi, choices: [lumi, warp], help: "who makes PNG, JPEG and WebP: lumi or warp (shareware)"}
+  datatypes-pictures: {default: [png, jpeg, gif, webp, svg],
+                       choices: [avif, bmp, gif, heic, ico, ilbm, jpeg, jxl, pcx, png, pnm, psd, qoi, svg, tga,
+                                 tiff, webp],
+                       help: "the picture formats: png, jpeg, gif, webp, svg, heic, avif, jxl, tiff ..."}
+  datatypes-sounds: {default: [aac, flac, ogg, opus], choices: [aac, flac, ogg, opus, lumisound],
+                     help: "the sound formats, with their decoders: aac, flac, ogg, opus; lumisound"}
+  datatypes-documents: {default: [markdown], choices: [markdown, pdf],
+                        help: "the document formats: markdown, pdf"}
+  datatypes-prefs: {default: false, help: "true: LumiDTPrefs, the Lumi DataTypes' settings editor (needs MUI)"}
+
+step:
+  - include: rtg
+
+  - name: "Check: picture datatypes need a 68020"
+    when:
+      cpu: "<68020"
+      datatypes-pictures: [avif, bmp, gif, heic, ico, ilbm, jpeg, jxl, pcx, png, pnm, psd, qoi, svg, tga, tiff, webp]
+    fail: "options: datatypes-pictures: the picture datatypes need a 68020 or later ([] for none)"
+
+  - name: "Check: picture datatypes need picture.datatype 43"
+    when:
+      kickstart: "<46"
+      not: {rtg: picasso96}
+      datatypes-pictures: [avif, bmp, gif, heic, ico, ilbm, jpeg, jxl, pcx, png, pnm, psd, qoi, svg, tga, tiff, webp]
+    fail: >-
+      options: datatypes-pictures: the picture datatypes need picture.datatype 43, which
+      AmigaOS 3.1 doesn't have: Picasso96 (include: picasso96) brings it, as do AmigaOS
+      3.1.4 and 3.2 ([] for none)
+
+  - name: "Check: JPEG XL needs a 68040 with an FPU"
+    when: {datatypes-pictures: jxl, any: [{cpu: "<68040"}, {fpu: false}]}
+    fail: "options: datatypes-pictures: jxl needs a 68040 or later with an FPU"
+
+  - name: "Check: AAC and markdown need a 68020"
+    when: {cpu: "<68020", any: [{datatypes-sounds: aac}, {datatypes-documents: markdown}]}
+    fail: >-
+      options: aac (datatypes-sounds) and markdown (datatypes-documents) need a 68020 or
+      later
+
+  - name: "Check: LumiSound is for AmigaOS 3.2"
+    when: {datatypes-sounds: lumisound, kickstart: "<47"}
+    fail: "options: datatypes-sounds: lumisound replaces AmigaOS 3.2's sound.datatype: it needs AmigaOS 3.2"
+
+  # Lumi: each format's archive is a volume of this step (LumiPNG:), with the class
+  # for the CPU (Classes/DataTypes is the 68020's, Classes/DataTypes-68030 ...) and
+  # the descriptor; the OS's own descriptor of the format (OS 3.2's PNG ...) is
+  # switched off into SYS:Storage/DataTypes, as Lumi's installers do.
+  - name: Lumi DataTypes
+    when:
+      any:
+        - {datatypes-pictures: [avif, bmp, gif, heic, ico, ilbm, jxl, pcx, pnm, psd, qoi, svg, tga, tiff]}
+        - {datatypes-pictures: [jpeg, png, webp], datatypes: lumi}
+        - {datatypes-sounds: [aac, flac, ogg, opus, lumisound]}
+        - {datatypes-prefs: true}
+    volume:
+      - {url: https://aminet.net/util/dtype/LumiAVIF.lha, when: {datatypes-pictures: avif}}
+      - {url: https://aminet.net/util/dtype/LumiBMP.lha, when: {datatypes-pictures: bmp}}
+      - {url: https://aminet.net/util/dtype/LumiGIF.lha, when: {datatypes-pictures: gif}}
+      - {url: https://aminet.net/util/dtype/LumiHEIC.lha, when: {datatypes-pictures: heic}}
+      - {url: https://aminet.net/util/dtype/LumiICO.lha, when: {datatypes-pictures: ico}}
+      - {url: https://aminet.net/util/dtype/LumiILBM.lha, when: {datatypes-pictures: ilbm}}
+      - {url: https://aminet.net/util/dtype/LumiJPEG.lha, when: {datatypes-pictures: jpeg, datatypes: lumi}}
+      - {url: https://aminet.net/util/dtype/LumiJXL.lha, when: {datatypes-pictures: jxl}}
+      - {url: https://aminet.net/util/dtype/LumiPCX.lha, when: {datatypes-pictures: pcx}}
+      - {url: https://aminet.net/util/dtype/LumiPNG.lha, when: {datatypes-pictures: png, datatypes: lumi}}
+      - {url: https://aminet.net/util/dtype/LumiPNM.lha, when: {datatypes-pictures: pnm}}
+      - {url: https://aminet.net/util/dtype/LumiPSD.lha, when: {datatypes-pictures: psd}}
+      - {url: https://aminet.net/util/dtype/LumiQOI.lha, when: {datatypes-pictures: qoi}}
+      - {url: https://aminet.net/util/dtype/LumiSVG.lha, when: {datatypes-pictures: svg}}
+      - {url: https://aminet.net/util/dtype/LumiTGA.lha, when: {datatypes-pictures: tga}}
+      - {url: https://aminet.net/util/dtype/LumiTIFF.lha, when: {datatypes-pictures: tiff}}
+      - {url: https://aminet.net/util/dtype/LumiWebP.lha, when: {datatypes-pictures: webp, datatypes: lumi}}
+      - {url: https://aminet.net/util/dtype/LumiAAC.lha, when: {datatypes-sounds: aac}}
+      - {url: https://aminet.net/util/libs/faad2.lha, when: {datatypes-sounds: aac}}
+      - {url: https://aminet.net/util/dtype/LumiFLAC.lha, when: {datatypes-sounds: flac}}
+      - {url: https://aminet.net/util/libs/drflac.lha, when: {datatypes-sounds: flac}}
+      - {url: https://aminet.net/util/dtype/LumiOGG.lha, when: {datatypes-sounds: ogg}}
+      - {url: https://aminet.net/util/libs/tremor.lha, when: {datatypes-sounds: ogg}}
+      - {url: https://aminet.net/util/dtype/LumiOpus.lha, when: {datatypes-sounds: opus}}
+      - {url: https://aminet.net/util/libs/opusfile.lha, when: {datatypes-sounds: opus}}
+      - {url: https://aminet.net/util/dtype/LumiSound.lha, when: {datatypes-sounds: lumisound}}
+      - {url: https://aminet.net/util/dtype/LumiDTPrefs.lha, when: {datatypes-prefs: true}}
+    actions:
+      # avif
+      - {copy: "LumiAVIF:LumiAVIF/Classes/DataTypes/lumiavif.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: avif, cpu: "<68030"}}
+      - {copy: "LumiAVIF:LumiAVIF/Classes/DataTypes-{cpu}/lumiavif.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: avif, cpu: ">=68030"}}
+      - {copy: "LumiAVIF:LumiAVIF/Devs/DataTypes/#?", to: "DEVS:DataTypes", when: {datatypes-pictures: avif}}
+      # bmp
+      - {copy: "LumiBMP:LumiBMP/Classes/DataTypes/lumibmp.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: bmp, cpu: "<68030"}}
+      - {copy: "LumiBMP:LumiBMP/Classes/DataTypes-{cpu}/lumibmp.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: bmp, cpu: ">=68030"}}
+      - {copy: "LumiBMP:LumiBMP/Devs/DataTypes/#?", to: "DEVS:DataTypes", when: {datatypes-pictures: bmp}}
+      - {copy: "DEVS:DataTypes/BMP", to: "SYS:Storage/DataTypes", optional: true, when: {datatypes-pictures: bmp}}
+      - {delete: "DEVS:DataTypes/BMP", when: {datatypes-pictures: bmp}}
+      - {delete: "DEVS:DataTypes/BMP.info", when: {datatypes-pictures: bmp}}
+      # gif
+      - {copy: "LumiGIF:LumiGIF/Classes/DataTypes/lumigif.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: gif, cpu: "<68030"}}
+      - {copy: "LumiGIF:LumiGIF/Classes/DataTypes-{cpu}/lumigif.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: gif, cpu: ">=68030"}}
+      - {copy: "LumiGIF:LumiGIF/Devs/DataTypes/#?", to: "DEVS:DataTypes", when: {datatypes-pictures: gif}}
+      - {copy: "DEVS:DataTypes/GIF", to: "SYS:Storage/DataTypes", optional: true, when: {datatypes-pictures: gif}}
+      - {delete: "DEVS:DataTypes/GIF", when: {datatypes-pictures: gif}}
+      - {delete: "DEVS:DataTypes/GIF.info", when: {datatypes-pictures: gif}}
+      # heic
+      - {copy: "LumiHEIC:LumiHEIC/Classes/DataTypes/lumiheic.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: heic, cpu: "<68030"}}
+      - {copy: "LumiHEIC:LumiHEIC/Classes/DataTypes-{cpu}/lumiheic.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: heic, cpu: ">=68030"}}
+      - {copy: "LumiHEIC:LumiHEIC/Devs/DataTypes/#?", to: "DEVS:DataTypes", when: {datatypes-pictures: heic}}
+      # ico
+      - {copy: "LumiICO:LumiICO/Classes/DataTypes/lumiico.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: ico, cpu: "<68030"}}
+      - {copy: "LumiICO:LumiICO/Classes/DataTypes-{cpu}/lumiico.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: ico, cpu: ">=68030"}}
+      - {copy: "LumiICO:LumiICO/Devs/DataTypes/#?", to: "DEVS:DataTypes", when: {datatypes-pictures: ico}}
+      # ilbm
+      - {copy: "LumiILBM:LumiILBM/Classes/DataTypes/lumiilbm.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: ilbm, cpu: "<68030"}}
+      - {copy: "LumiILBM:LumiILBM/Classes/DataTypes-{cpu}/lumiilbm.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: ilbm, cpu: ">=68030"}}
+      - {copy: "LumiILBM:LumiILBM/Devs/DataTypes/#?", to: "DEVS:DataTypes", when: {datatypes-pictures: ilbm}}
+      - {copy: "DEVS:DataTypes/ILBM", to: "SYS:Storage/DataTypes", optional: true, when: {datatypes-pictures: ilbm}}
+      - {delete: "DEVS:DataTypes/ILBM", when: {datatypes-pictures: ilbm}}
+      - {delete: "DEVS:DataTypes/ILBM.info", when: {datatypes-pictures: ilbm}}
+      # jpeg
+      - {copy: "LumiJPEG:LumiJPEG/Classes/DataTypes/lumijpeg.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: jpeg, datatypes: lumi, cpu: "<68030"}}
+      - {copy: "LumiJPEG:LumiJPEG/Classes/DataTypes-{cpu}/lumijpeg.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: jpeg, datatypes: lumi, cpu: ">=68030"}}
+      - {copy: "LumiJPEG:LumiJPEG/Devs/DataTypes/#?", to: "DEVS:DataTypes", when: {datatypes-pictures: jpeg, datatypes: lumi}}
+      - {copy: "DEVS:DataTypes/JPEG", to: "SYS:Storage/DataTypes", optional: true, when: {datatypes-pictures: jpeg, datatypes: lumi}}
+      - {delete: "DEVS:DataTypes/JPEG", when: {datatypes-pictures: jpeg, datatypes: lumi}}
+      - {delete: "DEVS:DataTypes/JPEG.info", when: {datatypes-pictures: jpeg, datatypes: lumi}}
+      # jxl
+      - {copy: "LumiJXL:LumiJXL/Classes/DataTypes/lumijxl.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: jxl, cpu: 68040}}
+      - {copy: "LumiJXL:LumiJXL/Classes/DataTypes-{cpu}/lumijxl.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: jxl, cpu: ">=68060"}}
+      - {copy: "LumiJXL:LumiJXL/Devs/DataTypes/#?", to: "DEVS:DataTypes", when: {datatypes-pictures: jxl}}
+      # pcx
+      - {copy: "LumiPCX:LumiPCX/Classes/DataTypes/lumipcx.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: pcx, cpu: "<68030"}}
+      - {copy: "LumiPCX:LumiPCX/Classes/DataTypes-{cpu}/lumipcx.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: pcx, cpu: ">=68030"}}
+      - {copy: "LumiPCX:LumiPCX/Devs/DataTypes/#?", to: "DEVS:DataTypes", when: {datatypes-pictures: pcx}}
+      # png
+      - {copy: "LumiPNG:LumiPNG/Classes/DataTypes/lumipng.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: png, datatypes: lumi, cpu: "<68030"}}
+      - {copy: "LumiPNG:LumiPNG/Classes/DataTypes-{cpu}/lumipng.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: png, datatypes: lumi, cpu: ">=68030"}}
+      - {copy: "LumiPNG:LumiPNG/Devs/DataTypes/#?", to: "DEVS:DataTypes", when: {datatypes-pictures: png, datatypes: lumi}}
+      - {copy: "DEVS:DataTypes/PNG", to: "SYS:Storage/DataTypes", optional: true, when: {datatypes-pictures: png, datatypes: lumi}}
+      - {delete: "DEVS:DataTypes/PNG", when: {datatypes-pictures: png, datatypes: lumi}}
+      - {delete: "DEVS:DataTypes/PNG.info", when: {datatypes-pictures: png, datatypes: lumi}}
+      # pnm
+      - {copy: "LumiPNM:LumiPNM/Classes/DataTypes/lumipnm.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: pnm, cpu: "<68030"}}
+      - {copy: "LumiPNM:LumiPNM/Classes/DataTypes-{cpu}/lumipnm.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: pnm, cpu: ">=68030"}}
+      - {copy: "LumiPNM:LumiPNM/Devs/DataTypes/#?", to: "DEVS:DataTypes", when: {datatypes-pictures: pnm}}
+      # psd
+      - {copy: "LumiPSD:LumiPSD/Classes/DataTypes/lumipsd.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: psd, cpu: "<68030"}}
+      - {copy: "LumiPSD:LumiPSD/Classes/DataTypes-{cpu}/lumipsd.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: psd, cpu: ">=68030"}}
+      - {copy: "LumiPSD:LumiPSD/Devs/DataTypes/#?", to: "DEVS:DataTypes", when: {datatypes-pictures: psd}}
+      # qoi
+      - {copy: "LumiQOI:LumiQOI/Classes/DataTypes/lumiqoi.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: qoi, cpu: "<68030"}}
+      - {copy: "LumiQOI:LumiQOI/Classes/DataTypes-{cpu}/lumiqoi.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: qoi, cpu: ">=68030"}}
+      - {copy: "LumiQOI:LumiQOI/Devs/DataTypes/#?", to: "DEVS:DataTypes", when: {datatypes-pictures: qoi}}
+      # svg
+      - {copy: "LumiSVG:LumiSVG/Classes/DataTypes/lumisvg.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: svg, cpu: "<68030"}}
+      - {copy: "LumiSVG:LumiSVG/Classes/DataTypes-{cpu}/lumisvg.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: svg, cpu: ">=68030"}}
+      - {copy: "LumiSVG:LumiSVG/Devs/DataTypes/#?", to: "DEVS:DataTypes", when: {datatypes-pictures: svg}}
+      # tga
+      - {copy: "LumiTGA:LumiTGA/Classes/DataTypes/lumitga.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: tga, cpu: "<68030"}}
+      - {copy: "LumiTGA:LumiTGA/Classes/DataTypes-{cpu}/lumitga.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: tga, cpu: ">=68030"}}
+      - {copy: "LumiTGA:LumiTGA/Devs/DataTypes/#?", to: "DEVS:DataTypes", when: {datatypes-pictures: tga}}
+      # tiff
+      - {copy: "LumiTIFF:LumiTIFF/Classes/DataTypes/lumitiff.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: tiff, cpu: "<68030"}}
+      - {copy: "LumiTIFF:LumiTIFF/Classes/DataTypes-{cpu}/lumitiff.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: tiff, cpu: ">=68030"}}
+      - {copy: "LumiTIFF:LumiTIFF/Devs/DataTypes/#?", to: "DEVS:DataTypes", when: {datatypes-pictures: tiff}}
+      # webp
+      - {copy: "LumiWebP:LumiWebP/Classes/DataTypes/lumiwebp.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: webp, datatypes: lumi, cpu: "<68030"}}
+      - {copy: "LumiWebP:LumiWebP/Classes/DataTypes-{cpu}/lumiwebp.datatype", to: "SYS:Classes/DataTypes",
+         when: {datatypes-pictures: webp, datatypes: lumi, cpu: ">=68030"}}
+      - {copy: "LumiWebP:LumiWebP/Devs/DataTypes/#?", to: "DEVS:DataTypes", when: {datatypes-pictures: webp, datatypes: lumi}}
+      # aac, with faad2.library
+      - {copy: "LumiAAC:LumiAAC/Classes/DataTypes/lumiaac.datatype", to: "SYS:Classes/DataTypes", when: {datatypes-sounds: aac}}
+      - {copy: "LumiAAC:LumiAAC/Devs/DataTypes/#?", to: "DEVS:DataTypes", when: {datatypes-sounds: aac}}
+      - {copy: "faad2:faad2/Libs/fixed/faad2.library", to: "LIBS:", version-check: true,
+         when: {datatypes-sounds: aac, fpu: false}}
+      - {copy: "faad2:faad2/Libs/fpu/faad2.library", to: "LIBS:", version-check: true,
+         when: {datatypes-sounds: aac, fpu: true}}
+      # flac, with drflac.library
+      - {copy: "LumiFLAC:LumiFLAC/Classes/DataTypes/lumiflac.datatype", to: "SYS:Classes/DataTypes", when: {datatypes-sounds: flac}}
+      - {copy: "LumiFLAC:LumiFLAC/Devs/DataTypes/#?", to: "DEVS:DataTypes", when: {datatypes-sounds: flac}}
+      - copy: {default: "drflac:drflac/Libs/68000/drflac.library", 68020: "drflac:drflac/Libs/68020/drflac.library", 68030: "drflac:drflac/Libs/68030/drflac.library", 68040: "drflac:drflac/Libs/68040/drflac.library", 68060: "drflac:drflac/Libs/68060/drflac.library", 68080: "drflac:drflac/Libs/68040/drflac.library"}
+        to: "LIBS:"
+        version-check: true
+        when: {datatypes-sounds: flac}
+      # ogg, with tremor.library
+      - {copy: "LumiOGG:LumiOGG/Classes/DataTypes/lumiogg.datatype", to: "SYS:Classes/DataTypes", when: {datatypes-sounds: ogg}}
+      - {copy: "LumiOGG:LumiOGG/Devs/DataTypes/#?", to: "DEVS:DataTypes", when: {datatypes-sounds: ogg}}
+      - copy: {default: "tremor:tremor/Libs/68000/tremor.library", 68020: "tremor:tremor/Libs/68020/tremor.library", 68030: "tremor:tremor/Libs/68030/tremor.library", 68040: "tremor:tremor/Libs/68040/tremor.library", 68060: "tremor:tremor/Libs/68060/tremor.library", 68080: "tremor:tremor/Libs/68040/tremor.library"}
+        to: "LIBS:"
+        version-check: true
+        when: {datatypes-sounds: ogg}
+      # opus, with opusfile.library
+      - {copy: "LumiOpus:LumiOpus/Classes/DataTypes/lumiopus.datatype", to: "SYS:Classes/DataTypes", when: {datatypes-sounds: opus}}
+      - {copy: "LumiOpus:LumiOpus/Devs/DataTypes/#?", to: "DEVS:DataTypes", when: {datatypes-sounds: opus}}
+      - copy: {default: "opusfile:opusfile/Libs/68000/opusfile.library", 68020: "opusfile:opusfile/Libs/68020/opusfile.library", 68030: "opusfile:opusfile/Libs/68030/opusfile.library", 68040: "opusfile:opusfile/Libs/68040/opusfile.library", 68060: "opusfile:opusfile/Libs/68060/opusfile.library", 68080: "opusfile:opusfile/Libs/68040/opusfile.library"}
+        to: "LIBS:"
+        version-check: true
+        when: {datatypes-sounds: opus}
+      # LumiSound: AmigaOS 3.2's sound.datatype kept as sound.datatype.os, as its installer does
+      - {copy: "SYS:Classes/DataTypes/sound.datatype", to: "SYS:Classes/DataTypes", newname: sound.datatype.os,
+         icons: false, when: {datatypes-sounds: lumisound}}
+      - {copy: "LumiSound:LumiSound/Classes/DataTypes/sound.datatype", to: "SYS:Classes/DataTypes", icons: false,
+         when: {datatypes-sounds: lumisound}}
+      # LumiDTPrefs, the settings editor of all of them
+      - {copy: "LumiDTPrefs:LumiDTPrefs/LumiDTPrefs", to: "SYS:Prefs", when: {datatypes-prefs: true}}
+
+  # WarpDT: its installers, which make the build for the CPU with spatch
+  - name: WarpPNG
+    when: {datatypes: warp, datatypes-pictures: png}
+    url: {url: https://aminet.net/util/dtype/WarpPNGdt.lha, icon: WarpPNGdt/Install_WarpPNG.info}
+    answer: &warp-answers
+      - function: askchoice
+        prompt: Choose which version of the library to install
+        value: {default: 0, 68030: 1, 68040: 2, 68060: 3, 68080: 2}
+
+  - name: WarpJPEG
+    when: {datatypes: warp, datatypes-pictures: jpeg}
+    url: {url: https://aminet.net/util/dtype/WarpJPEGdt.lha, icon: WarpJPEGdt/Install_WarpJPEG.info}
+    answer: *warp-answers
+
+  - name: WarpWebP
+    when: {datatypes: warp, datatypes-pictures: webp}
+    url: {url: https://aminet.net/util/dtype/WarpWebPdt.lha, icon: WarpWebPdt/Install_WarpWebP.info}
+    answer: *warp-answers
+
+  # markdown.datatype: its installer, which also adds the "markdown" type to DefIcons.
+  # Before AmigaOS 3.2 it says it has only been tried on 3.2, and installs it anyway.
+  - name: markdown.datatype
+    when: {datatypes-documents: markdown}
+    url: {url: https://aminet.net/util/dtype/markdown_dt.lha, icon: markdown_dt/Install-markdown_dt.info}
+    answer:
+      - {function: askbool, prompt: "Install anyway", value: true}
+
+  # PDFDatatype: its installer, the build for the CPU
+  - name: PDFDatatype
+    when: {datatypes-documents: pdf}
+    url: {url: https://aminet.net/util/dtype/PDFDatatype.lha, icon: PDFDatatype/Install.info}
+    answer:
+      - {function: askbool, prompt: "Read the manual now", value: false}
