@@ -80,3 +80,33 @@ def test_option_declarations_take_the_owners_help(tmp_path):
     d = b.option_declarations()["cd-unit"]
     assert d["default"] == 1 and "empty: the machine file gives it" in d["help"]
     assert [os.path.basename(f) for f in d["files"]] == ["a1200.yaml", "cd.yaml"]
+
+
+def test_ahi_prefs_are_the_structs_of_devices_ahi_h():
+    """ahi.yaml's ENVARC:Sys/ahi.prefs: PRHD, AHIG and two AHIU chunks of the
+    sizes the m68k structs have (6, 22 and 32 bytes), with the options' mode,
+    frequency and channels in unit 0 and the music unit (255)."""
+    import struct
+
+    from buildhdf.actions import iff_bytes
+
+    with open(os.path.join(BUILTIN_INCLUDES, "ahi.yaml")) as f:
+        data = yaml.safe_load(f)
+    defaults, _ = machine.declared_options(data["options"])
+    m = machine.facts({"cpu": "68030"}, dict(defaults, **{"ahi-mode": "0x2000d", "ahi-frequency": 27429}))
+    step = next(s for s in data["step"] if s.get("name") == "AHI settings")
+    action = machine.apply(step, m)["actions"][0]
+    assert action["iff"] == "ENVARC:Sys/ahi.prefs"
+    raw = iff_bytes(action["form"], action["chunks"])
+    assert raw[:4] == b"FORM" and raw[8:12] == b"PREF"
+    chunks, at = [], 12
+    while at < len(raw):
+        cid, size = raw[at:at + 4].decode(), struct.unpack(">I", raw[at + 4:at + 8])[0]
+        chunks.append((cid, raw[at + 8:at + 8 + size]))
+        at += 8 + size + (size & 1)
+    assert [(cid, len(d)) for cid, d in chunks] == [("PRHD", 6), ("AHIG", 22), ("AHIU", 32), ("AHIU", 32)]
+    for cid, d in chunks[2:]:
+        unit, _, channels, mode, freq = struct.unpack(">BBHII", d[:12])
+        assert (mode, freq) == (0x2000D, 27429)
+        assert (unit, channels) in ((0, 4), (255, 1))
+    assert struct.unpack(">i", chunks[1][1][8:12])[0] == round(0.9 * 0x10000)  # MaxCPU 90%

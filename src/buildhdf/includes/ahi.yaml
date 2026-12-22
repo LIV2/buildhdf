@@ -1,0 +1,119 @@
+# AHI 6.0 (Martin Blom), the retargetable audio system, from Aminet: ahi.device,
+# the AHI prefs editor, AddAudioModes, the AUDIO: handler and the Filesave and
+# Device drivers, with Paula's driver from Henryk Richter's update (4.33) and, if
+# ahi-card says so, a sound card's driver from AHI's drivers archive. A card's own
+# include (boards/zz9000) adds its driver to DEVS:AHI itself.
+#   step:
+#     - include: ahi
+#
+# AHI 6 has no installer: its files are copied where its readme says. Needs a
+# 68020 or later (AHI 4 was the last for the 68000). The AHI prefs editor
+# (SYS:Prefs/AHI) needs MUI 3.8 or Zune68 (zune68.yaml); AHI itself doesn't.
+#
+# ENVARC:Sys/ahi.prefs is written as the AHI prefs editor saves it, for unit 0 and
+# the music unit (programs that use AHI directly), so programs play at once.
+# Without it, ahi.device picks a mode itself and mixes at 10 kHz. Options:
+#   ahi-card: none          a card's driver besides Paula's: concierto (the
+#                           Picasso IV's sound module), delfina, emu10kx (Sound
+#                           Blaster Live and Audigy cards in a PCI busboard),
+#                           maestropro, melody, melody1200, prelude, toccata,
+#                           wavetools. Most need the card's own library, from its
+#                           software: concierto.library, delfina.library,
+#                           openpci.library, maestix.library, prelude.library,
+#                           toccata.library; without it, AHI's mode list shows a
+#                           requester. Melody and WaveTools need none.
+#   ahi-mode: "0x20001"     the audio mode, by its ID (the AHI prefs editor shows
+#                           a mode's name; DEVS:AudioModes/<DRIVER> has the IDs).
+#                           Paula's:
+#                             0x20001  14 bit stereo++ calibrated
+#                             0x20003  14 bit stereo calibrated
+#                             0x20005  14 bit mono calibrated
+#                             0x20007  8 bit stereo++
+#                             0x20009  8 bit stereo
+#                             0x2000b  8 bit mono
+#                             0x2000d  HiFi 14 bit stereo++ calibrated
+#                             0x2000e  HiFi 14 bit stereo calibrated
+#                             0x20010  HiFi 8 bit stereo++
+#                             0x20018  DMA 8 bit stereo
+#                           Fast: the ID after each of the first six (0x20002 is
+#                           Fast 14 bit stereo++ calibrated). Toccata's are
+#                           0xa0001 ..., Concierto's 0x70001 ..., Filesave's
+#                           (to a file) 0x10001 ...
+#   ahi-frequency: 22050    the mixing frequency in Hz: 8000 ... 28867 for Paula
+#                           on a 15 kHz screen; a card's up to 48000
+#   ahi-channels: 4         how many sounds unit 0 plays at once: 1 ... 32
+#   ahi-audio: devs         the AUDIO: device (AHI-Handler): devs mounts it at
+#                           boot (DEVS:DOSDrivers), storage keeps it in
+#                           SYS:Storage/DOSDrivers to mount by hand, none leaves
+#                           it out
+#   ahi-guide: "HELP:english/"   where ahi.guide goes (the prefs editor's help):
+#                           a drawer, or none
+
+options:
+  ahi-card: {default: none, choices: [none, concierto, delfina, emu10kx, maestropro, melody, melody1200,
+                                      prelude, toccata, wavetools],
+             help: "a sound card's driver besides Paula's: toccata, prelude, concierto (Picasso IV) ..."}
+  ahi-mode: {default: "0x20001",
+             help: 'the audio mode ID: "0x20001" Paula 14 bit stereo++, "0x2000d" its HiFi ...'}
+  ahi-frequency: {default: 22050, help: "the mixing frequency in Hz: 8000 ... 28867 for Paula"}
+  ahi-channels: {default: 4, help: "how many sounds unit 0 plays at once: 1 ... 32"}
+  ahi-audio: {default: devs, choices: [devs, storage, none],
+              help: "AUDIO: mounted at boot (devs), in SYS:Storage/DOSDrivers (storage), or none"}
+  ahi-guide: {default: "HELP:english/", help: 'where ahi.guide goes: "HELP:english/", "SYS:Prefs/" ... or none'}
+
+step:
+  - name: "Check: AHI 6 needs a 68020"
+    when: {cpu: "<68020"}
+    fail: "AHI 6 needs a 68020 or later; the build is for a {cpu}"
+
+  - name: AHI 6.0
+    url: https://aminet.net/driver/audio/m68k-amigaos-ahiusr.lha
+    actions:
+      - {copy: m68k-amigaos-ahi/User/Devs/ahi.device, to: "DEVS:", version-check: true}
+      # Device (other programs' AHI unit) and Filesave (to a file); emu10kx's
+      # driver opens openpci.library, so it comes only with ahi-card: emu10kx
+      - {copy: "m68k-amigaos-ahi/User/Devs/AHI/(device|filesave).audio", to: "DEVS:AHI"}
+      - {copy: "m68k-amigaos-ahi/User/Devs/AudioModes/(DEVICE|FILESAVE)", to: "DEVS:AudioModes"}
+      - {copy: m68k-amigaos-ahi/User/Devs/AHI/emu10kx.audio, to: "DEVS:AHI", when: {ahi-card: emu10kx}}
+      - {copy: m68k-amigaos-ahi/User/Devs/AudioModes/EMU10KX, to: "DEVS:AudioModes",
+         when: {ahi-card: emu10kx}}
+      - {copy: m68k-amigaos-ahi/User/Devs/MIDI/emu10kx, to: "DEVS:MIDI", when: {ahi-card: emu10kx}}
+      - {copy: m68k-amigaos-ahi/User/C/AddAudioModes, to: "C:"}
+      - {copy: m68k-amigaos-ahi/User/L/AHI-Handler, to: "L:"}
+      - {copy: m68k-amigaos-ahi/User/Devs/DOSDrivers/AUDIO, to: "DEVS:DOSDrivers",
+         when: {ahi-audio: devs}}
+      - {copy: m68k-amigaos-ahi/User/Devs/DOSDrivers/AUDIO, to: "SYS:Storage/DOSDrivers",
+         when: {ahi-audio: storage}}
+      - {copy: m68k-amigaos-ahi/User/Prefs/AHI, to: "SYS:Prefs"}
+      - {copy: "m68k-amigaos-ahi/User/Catalogs/~(README#?)", to: "LOCALE:Catalogs"}
+      - {copy: m68k-amigaos-ahi/User/Docs/ahiusr.guide, to: "{ahi-guide}", newname: ahi.guide,
+         when: {not: {ahi-guide: none}}}
+
+  - name: AHI's Paula driver 4.33
+    url: https://aminet.net/driver/audio/AHI-Paula.lha
+    actions:
+      - {copy: AHI-Paula/Devs/AHI/paula.audio, to: "DEVS:AHI"}
+      - {copy: AHI-Paula/Devs/AudioModes/PAULA, to: "DEVS:AudioModes"}
+
+  - name: AHI's sound card driver
+    when: {not: {any: [{ahi-card: none}, {ahi-card: emu10kx}]}}
+    url: https://aminet.net/driver/audio/m68k-amigaos-ahidrv.lha
+    actions:
+      - {copy: "m68k-amigaos-ahi/Drivers/AHI/{ahi-card}.audio", to: "DEVS:AHI"}
+      - {copy: "m68k-amigaos-ahi/Drivers/AudioModes/{ahi-card}", to: "DEVS:AudioModes"}
+
+  - name: AHI settings
+    actions:
+      # struct PrefHeader, AHIGlobalPrefs and AHIUnitPrefs (devices/ahi.h), as
+      # AHI's prefs editor writes them: no debug output, at most 90% of the CPU,
+      # 0 dB scaling; each unit at full output volume, monitor off, input 0
+      - iff: "ENVARC:Sys/ahi.prefs"
+        form: PREF
+        chunks:
+          - PRHD: ["u8 0", "u8 0", "u32 0"]
+          - AHIG: ["u16 0", "bool false", "bool false", "bool false", "fixed 0.9", "bool false", "u16 0",
+                   "fixed 0", "u16 2"]
+          - AHIU: ["u8 0", "u8 0", "u16 {ahi-channels}", "u32 {ahi-mode}", "u32 {ahi-frequency}",
+                   "fixed 0", "fixed 1", "fixed 1", "u32 0", "u32 0"]
+          - AHIU: ["u8 255", "u8 0", "u16 1", "u32 {ahi-mode}", "u32 {ahi-frequency}",
+                   "fixed 0", "fixed 1", "fixed 1", "u32 0", "u32 0"]
