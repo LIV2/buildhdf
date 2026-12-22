@@ -42,6 +42,11 @@ drawer icon so Workbench shows it (not below system assigns such as ``LIBS:``).
       stack: 16384
     - textfile: "ENVARC:SomeTool.prefs"
       text: "MODE=1\\n"
+    - iff: "ENVARC:Sys/ahi.prefs"   # a binary IFF file, such as a prefs editor saves:
+      form: PREF                    # FORM PREF, then its chunks in order; each
+      chunks:                       # field is "TYPE VALUE", big-endian:
+        - PRHD: ["u8 0", "u8 0", "u32 0"]
+        - AHIU: ["u8 0", "u8 0", "u16 4", "u32 {ahi-mode}", "fixed 0.9", "hex 00ff"]
     - insert: "Run <>NIL: SYS:C/TitleShadow"   # lines into a text file: before or after
       into: "S:Startup-Sequence"              # the first line matching a regex (any
       before: VisualPrefs                     # case), or at the end without either;
@@ -63,8 +68,8 @@ from __future__ import annotations
 import os
 import re
 
-ACTION_KEYS = ("copy", "makedir", "delete", "protect", "startup", "assign", "tooltype", "textfile", "insert",
-               "replace", "run", "unsnapshot")
+ACTION_KEYS = ("copy", "makedir", "delete", "protect", "startup", "assign", "tooltype", "textfile", "iff",
+               "insert", "replace", "run", "unsnapshot")
 
 
 class ActionError(ValueError):
@@ -101,6 +106,61 @@ def _pathonly(path: str) -> str:
 # drawers below these normally have no icons (system directories)
 SYSTEM_ASSIGNS = {"c", "l", "libs", "devs", "s", "fonts", "locale", "env", "envarc", "t", "keymaps",
                   "printers", "rexx", "help", "classes"}
+
+
+# iff: field types: (bytes, signed); bool is the Amiga's BOOL, a 16-bit word
+_IFF_INTS = {"u8": (1, False), "u16": (2, False), "u32": (4, False),
+             "i8": (1, True), "i16": (2, True), "i32": (4, True), "bool": (2, False)}
+IFF_TYPES = tuple(_IFF_INTS) + ("fixed", "text", "hex")
+
+
+def _iff_id(name, what: str) -> bytes:
+    raw = str(name).encode("latin-1", "replace")
+    if len(raw) != 4 or not all(0x20 <= c <= 0x7E for c in raw):
+        raise ActionError(f"{what}: {name!r} is not an IFF ID (four printable characters, such as PREF)")
+    return raw
+
+
+def iff_field(field, what: str) -> bytes:
+    """One "TYPE VALUE" field of an iff: chunk as big-endian bytes."""
+    kind, _, value = str(field).strip().partition(" ")
+    kind, value = kind.lower(), value.strip()
+    try:
+        if kind in _IFF_INTS:
+            size, signed = _IFF_INTS[kind]
+            if kind == "bool":
+                n = {"true": 1, "false": 0}.get(value.lower(), None)
+                n = int(value, 0) if n is None else n
+            else:
+                n = int(value, 0)
+            return n.to_bytes(size, "big", signed=signed)
+        if kind == "fixed":  # 16.16, as Fixed in the includes: 0.9 is 0xE666
+            return round(float(value) * 0x10000).to_bytes(4, "big", signed=True)
+        if kind == "text":
+            return value.encode("latin-1")
+        if kind == "hex":
+            return bytes.fromhex(value)
+    except (ValueError, OverflowError, UnicodeEncodeError) as e:
+        raise ActionError(f"{what}: {field!r}: {e}") from None
+    raise ActionError(f"{what}: {field!r}: the type is one of {', '.join(IFF_TYPES)}, then the value")
+
+
+def iff_bytes(form, chunks, what: str = "iff") -> bytes:
+    """FORM ``form`` with ``chunks`` ([{ID: [fields]}], in order), padded as IFF
+    wants: a chunk of odd size gets a pad byte that its size doesn't count."""
+    body = _iff_id(form, f"{what}: form")
+    if not isinstance(chunks, list) or not chunks:
+        raise ActionError(f"{what}: chunks: a list of {{ID: [fields]}}, such as {{PRHD: [\"u8 0\", \"u8 0\", "
+                          f"\"u32 0\"]}}")
+    for i, chunk in enumerate(chunks, 1):
+        if not isinstance(chunk, dict) or len(chunk) != 1:
+            raise ActionError(f"{what}: chunk {i}: one ID with its fields, such as {{AHIG: [...]}}")
+        (cid, fields), = chunk.items()
+        where = f"{what}: {cid}"
+        fields = fields if isinstance(fields, list) else [] if fields is None else [fields]
+        data = b"".join(iff_field(f, where) for f in fields)
+        body += _iff_id(cid, f"{what}: chunk {i}") + len(data).to_bytes(4, "big") + data + b"\0" * (len(data) & 1)
+    return b"FORM" + len(body).to_bytes(4, "big") + body
 
 
 def _wild(name: str) -> bool:
@@ -242,6 +302,16 @@ class ScriptWriter:
     def textfile(self, a: dict):
         text = a.get("text", "")
         self.emit(f"(textfile (dest {q(a['textfile'])}) (append {q(text)}))")
+
+    def iff(self, a: dict):
+        """A binary IFF file, such as a prefs editor saves (ENVARC:Sys/ahi.prefs)."""
+        path = str(a["iff"] or "")
+        if not _is_amiga(path):
+            raise ActionError("iff: needs an Amiga path, such as ENVARC:Sys/ahi.prefs")
+        if "form" not in a:
+            raise ActionError(f"iff {path}: needs form: its FORM type, such as PREF")
+        data = iff_bytes(a["form"], a.get("chunks"), f"iff {path}")
+        self.emit(f"(buildhdf-writefile {q(path)} {q(data.hex())})")
 
     def insert(self, a: dict):
         """Lines into an existing text file, before or after the first line matching

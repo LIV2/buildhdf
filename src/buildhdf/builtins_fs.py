@@ -583,6 +583,27 @@ def insert_lines(text: str, lines: list[str], where: str = "end", pattern: str =
     return text, "no match"
 
 
+@builtin("buildhdf-writefile")
+def _writefile(it, nodes):
+    """buildhdf's own, for the iff: action (no Installer has it):
+    (buildhdf-writefile FILE HEX) writes FILE with the bytes HEX spells."""
+    a = it.args(nodes)
+    it.need(a, 2, "buildhdf-writefile")
+    path = _p(it, a.pos[0])
+    try:
+        data = bytes.fromhex(to_str(a.pos[1]))
+    except ValueError:
+        raise ScriptError(ERR_BADPARM, f"buildhdf-writefile {path}: not hex digits") from None
+    if not _acting(it, a, f"write {path}"):
+        return 1
+    try:
+        it.need_vfs().write(path, data, it.cwd)
+    except AmigaFSError as e:
+        raise it.dos_error(e)
+    it.emit("action", f"write {path} ({len(data)} bytes)")
+    return 1
+
+
 @builtin("buildhdf-insertlines")
 def _insertlines(it, nodes):
     """buildhdf's own, for the insert: action (no Installer has it):
