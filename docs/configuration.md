@@ -316,6 +316,7 @@ step:
 | `machines/a1200`, `machines/a4000` | `model`, `chiprev: AGA`; a CD drive is the IDE slave, `scsi.device` unit 1. |
 | `machines/a3000` | `model: A3000`, `chiprev: ECS`; a CD drive is SCSI ID 2 on `scsi.device`. The OS includes then install the A3000's tools (see [Recipe: an Amiga 3000](#recipe-an-amiga-3000)). |
 | `boards/68060` | A 68060 accelerator: `cpu: 68060` and its FPU. A file for one board can include it and add the board's tools. |
+| `boards/bfg9060` | Matthias Heinrichs's BFG9060, a 68060 card for the A3000 and A4000: `boards/68060`, so the OS gets MMULib's `68060.library`. Include it after the OS. `bfg9060-sensors: true` adds Sensei (see [Recipe: sensors](#recipe-sensors-sensei)) with the card's temperature and voltage sensor, read over I2C (`sensei-i2c`); `bfg9060-flash-cache: true` adds a line to `ENVARC:MMU-Configuration` that caches the card's flash, for Kickstart modules in it; `bfg9060-flashtool: true` puts FlashBFGCLI, which writes the flash, into `C:`. The board's fast RAM stays in use beside the card's 128 MB: count both in `total-mem`. |
 | `boards/zz9000` | The MNT ZZ9000's drivers (see [Recipe: graphics cards](#recipe-graphics-cards)). |
 
 A machine's file gives `model` and `chiprev` in its `system:`, and the machine's

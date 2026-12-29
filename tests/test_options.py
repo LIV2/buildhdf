@@ -299,3 +299,21 @@ def test_sensei_sensors_and_i2c(tmp_path):
     i2c = {k: v for k, v in i2c.items() if k != "when" and not k.startswith("_")}
     assert machine.apply(i2c, b.machine(i2c))["actions"][0]["copy"] == "i2clib40/libs/i2c.library.par"
 
+
+def test_bfg9060_options(tmp_path):
+    """boards/bfg9060.yaml: a 68060 with its FPU; its sensor needs an I2C
+    interface; the flash cache line and FlashBFGCLI only when asked for."""
+    from test_machine import _plan
+
+    def build(**options):
+        return Build({"system": {"kickstart": "47.115"}, "options": options,
+                      "step": [{"include": "machines/a4000"}, {"include": "boards/bfg9060"}]}, str(tmp_path))
+
+    b = build()
+    assert (b.config["system"]["cpu"], str(b.config["system"]["fpu"])) == (68060, "68060")
+    assert _plan(b) == []
+    assert _plan(build(**{"bfg9060-sensors": True}))[0] == "Check options: bfg9060-sensors"
+    plan = _plan(build(**{"bfg9060-sensors": True, "sensei-i2c": "icy", "bfg9060-flash-cache": True,
+                          "bfg9060-flashtool": True}))
+    assert plan == ["Sensei 1.6", "BFG9060 sensor", "BFG9060 flash cached", "FlashBFGCLI 0.5"]
+
