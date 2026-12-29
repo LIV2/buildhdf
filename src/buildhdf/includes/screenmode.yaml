@@ -1,0 +1,63 @@
+# The Workbench's screen mode: ENVARC:Sys/screenmode.prefs, as the ScreenMode prefs
+# editor saves it. Include it after the graphics card's drivers, whose
+# DEVS:Picasso96Settings has the card's modes:
+#   options:
+#     screenmode: 1280x720x16        # or "PAL:High Res Laced" ...
+#   step:
+#     - include: os323
+#     - include: picasso96
+#     - include: boards/zz9000
+#     - include: screenmode
+#
+# Options:
+#   screenmode: ""             the mode; "": the OS's own (PAL or NTSC High Res).
+#                              A native mode by the name ScreenMode lists it by:
+#                                PAL: or NTSC:Low Res, High Res, Super-High Res,
+#                                each also ... Laced; Multiscan:Low Res,
+#                                Multiscan:Productivity, each also ... Laced
+#                              (spaces and case don't matter: "pal:highreslaced").
+#                              A graphics card's: WIDTHxHEIGHTxBITS, 8, 15, 16, 24 or
+#                              32 bits, as the card's Picasso96 settings have it
+#                              ("1280x720x16"), with the board's name before it when
+#                              there are several cards ("ZZ9000:1280x720x16");
+#                              buildhdf screenmodes IMAGE lists them. Any other mode
+#                              by its display ID: "0x000a8004" (DblPAL ...)
+#   screenmode-depth: auto     a native mode's bitplanes, 1 to 8 (AGA; fewer
+#                              without it): 4 is 16 colours, 8 is 256; auto: 4 (2
+#                              for Super-High Res and Productivity without AGA).
+#                              A graphics card's mode has its depth in it
+#   screenmode-formats: auto   the card's pixel format for each depth, which a
+#                              Picasso96 mode's display ID depends on:
+#                              "15=R5G5B5,16=R5G6B5,32=B8G8R8A8"; auto: the
+#                              graphics-card's, where this file knows it (zz9000,
+#                              uae); others stop the build until it is given.
+#                              Picasso96's formats: 15/16 bit R5G6B5PC, R5G5B5PC,
+#                              R5G6B5, R5G5B5, B5G6R5PC, B5G5R5PC; 24 bit R8G8B8,
+#                              B8G8R8; 32 bit A8R8G8B8, A8B8G8R8, R8G8B8A8, B8G8R8A8
+#                              (ScreenMode shows a mode's: "16bit PC" is R5G6B5PC,
+#                              "32bit BGRA" B8G8R8A8)
+#
+# A screen mode that isn't there (a wrong ID) is no harm: the Workbench then opens
+# in the default mode.
+
+options:
+  screenmode: {default: "",
+               help: 'the Workbench screen mode: "PAL:High Res Laced", "1280x720x16", "0x000a8004" ..., or "": the OS''s'}
+  screenmode-depth: {default: auto, help: "a native mode's bitplanes: 1 to 8 (4: 16 colours), or auto"}
+  screenmode-formats: {default: auto,
+                       help: 'the card''s pixel format per depth: "16=R5G6B5PC,32=B8G8R8A8" ..., or auto'}
+
+step:
+  - include: rtg                   # graphics-card:, for screenmode-formats: auto
+
+  - name: "Workbench screen mode {screenmode}"
+    when: {not: {screenmode: ""}}
+    actions:
+      - &mode {screenmode: "{screenmode}", depth: "{screenmode-depth}", chiprev: "{chiprev}",
+               formats: "{screenmode-formats}", when: {not: {screenmode-formats: auto}}}
+      # what the cards' drivers use (their source, and what ScreenMode lists)
+      - {<<: *mode, formats: "15=R5G5B5,16=R5G6B5,32=B8G8R8A8",
+         when: {screenmode-formats: auto, graphics-card: zz9000}}
+      - {<<: *mode, formats: "15=R5G5B5PC,16=R5G6B5PC,32=B8G8R8A8",
+         when: {screenmode-formats: auto, graphics-card: uae}}
+      - {<<: *mode, formats: "", when: {screenmode-formats: auto, not: {graphics-card: [zz9000, uae]}}}
