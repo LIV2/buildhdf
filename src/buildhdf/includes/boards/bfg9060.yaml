@@ -1,0 +1,68 @@
+# The BFG9060 (Matthias Heinrichs), a 68060 accelerator with 128 MB of fast RAM
+# for the A3000 and A4000 (https://gitlab.com/MHeinrichs/a4000-tk; a guide:
+# https://gitlab.com/tkurbad/amiga-hardware-info/-/tree/master/BFG9060). It makes
+# the machine a 68060 with its FPU (boards/68060.yaml), so the OS gets MMULib's
+# 68060.library, as the card's guide says (not phase5's or Apollo's). Include it
+# after the OS, for the steps below that change its files:
+#   system:
+#     total-mem: 253755392            # the board's memory and the card's 128 MB
+#   step:
+#     - include: machines/a4000
+#     - include: os323
+#     - include: boards/bfg9060
+#
+# The fast RAM on the mainboard stays in use beside the card's 128 MB: count both
+# in total-mem. Options, all off:
+#   bfg9060-sensors: false   true: Sensei (sensei.yaml) with the card's LTC2990,
+#                            which measures the CPU's temperature and the card's
+#                            voltages. It is read over I2C: JP2 wired to an I2C
+#                            interface, JP3 bridged, and the interface's
+#                            i2c.library chosen with sensei-i2c (icy, par ...)
+#   bfg9060-flash-cache: false   true: the card's flash (0xF00000-0xF7FFFF)
+#                            cached copyback, a line in ENVARC:MMU-Configuration:
+#                            faster when it holds Kickstart modules
+#   bfg9060-flashtool: false true: FlashBFGCLI into C:, which writes the boot code
+#                            and Kickstart modules (icon.library ...) into the
+#                            card's flash. The build doesn't run it
+# The firmware (the two Xilinx chips) is written over JTAG, not from AmigaOS.
+#
+# FlashBFGCLI is a program in its repository, taken from a commit, so it doesn't
+# change: a newer release means changing the URL below.
+
+options:
+  bfg9060-sensors: {default: false,
+                    help: "true: Sensei with the card's temperature and voltage sensor (needs sensei-i2c)"}
+  bfg9060-flash-cache: {default: false,
+                        help: "true: the card's flash cached copyback (a line in ENVARC:MMU-Configuration)"}
+  bfg9060-flashtool: {default: false,
+                      help: "true: FlashBFGCLI into C:, for the card's flash (the build doesn't run it)"}
+
+step:
+  - include: boards/68060
+
+  - name: "Check options: bfg9060-sensors"
+    when: {bfg9060-sensors: true, sensei-i2c: none}
+    fail: >-
+      options: the BFG9060's sensor is read over I2C: set sensei-i2c to the I2C
+      interface JP2 is wired to (icy, par, ser, disk ...)
+
+  - include: sensei
+    when: {bfg9060-sensors: true}
+
+  - name: BFG9060 sensor
+    when: {bfg9060-sensors: true}
+    url: https://aminet.net/driver/other/Sensei.lha
+    actions:
+      - {copy: Sensei/devs/Sensors/LTC2990_9e_TK060.cfg, to: "DEVS:Sensors"}
+
+  - name: BFG9060 flash cached
+    when: {bfg9060-flash-cache: true}
+    actions:
+      - {insert: "SetCacheMode from 0x00F00000 size 0x00080000 Valid CopyBack NOROM NOTWRITEPROTECTED",
+         into: "ENVARC:MMU-Configuration"}
+
+  - name: FlashBFGCLI 0.5
+    when: {bfg9060-flashtool: true}
+    url: https://gitlab.com/MHeinrichs/a4000-tk/-/raw/3a0d754e391bdc3e662884421f5777a801781baf/BFGFlash/FlashBFGCLI
+    actions:
+      - {copy: FlashBFGCLI, to: "C:"}
