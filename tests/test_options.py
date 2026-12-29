@@ -317,3 +317,26 @@ def test_bfg9060_options(tmp_path):
                           "bfg9060-flashtool": True}))
     assert plan == ["Sensei 1.6", "BFG9060 sensor", "BFG9060 flash cached", "FlashBFGCLI 0.5"]
 
+
+def test_kicksmash_icon_and_smashfs_at_boot():
+    """boards/kicksmash.yaml: SmashTool's high-colour icon with a graphics card,
+    and smashfs started at boot only with kicksmash-smashfs."""
+    with open(os.path.join(BUILTIN_INCLUDES, "boards", "kicksmash.yaml")) as f:
+        data = yaml.safe_load(f)
+    defaults, _ = machine.declared_options(data["options"])
+    step = next(s for s in data["step"] if s.get("name") == "Kicksmash 2.1")
+
+    def actions(**options):
+        m = machine.facts({"cpu": "68030"}, {**defaults, "graphics-card": "none", **options})
+        return machine.apply(step, m)["actions"]
+
+    def icon(acts):
+        return [a["copy"].rsplit("/", 1)[1] for a in acts if str(a.get("copy")).endswith(".info")]
+
+    assert icon(actions()) == ["SmashTool.info"]
+    assert icon(actions(**{"graphics-card": "zz9000"})) == ["SmashTool_HiRes.info"]
+    assert not [a for a in actions() if "startup" in a]
+    startup = [a for a in actions(**{"kicksmash-smashfs": True}) if "startup" in a]
+    assert startup[0]["lines"] == ["Run >NIL: <NIL: C:smashfs"]
+    assert {a["to"] for a in actions() if a.get("copy", "").endswith(("/smash", "/smashftp"))} == {"C:"}
+
