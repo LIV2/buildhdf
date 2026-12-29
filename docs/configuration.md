@@ -978,7 +978,9 @@ at their end: Chris Hooper's `sdmac` 1.1, which identifies and tests the SDMAC, 
 WD33C93A SCSI controller and Ramsey, and `ziptest` from ZIPTest 1.1, which tests the
 ZIP memory chip by chip, and `ramsey` 2.0 from ReRamsey, which shows, tests and
 changes the settings of the RAMSEY DRAM controller (page, burst and skip mode, the
-refresh rate; `ramsey PROBE` tries which work). An A4000 gets `ramsey` too.
+refresh rate; `ramsey PROBE` tries which work), and `SetBatt` 1.2 from Aminet,
+which shows and sets the SCSI settings and amnesia flags the battery-backed clock
+keeps. An A4000 gets `ramsey` and `SetBatt` too.
 `machine-tools-drawer: "SYS:Tools/"` puts them in another drawer; `machine-tools:
 false` leaves them out. A build that installs its OS another
 way, such as from a `base:` disk, includes `machines/tools` after it.
