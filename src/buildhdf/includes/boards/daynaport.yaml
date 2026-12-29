@@ -1,0 +1,54 @@
+# The DaynaPORT Wi-Fi network of a BlueSCSI V2 (with a Pico W) or a ZuluSCSI with
+# Wi-Fi: Rob Smith's SANA-II driver, scsidayna.device 1.3, from Aminet
+# (driver/net/daynascsi.lha), into DEVS:Networks, and its settings in
+# ENVARC:scsidayna.prefs. With a TCP/IP stack it is the adapter:
+#   options:
+#     network: daynaport             # network.yaml: scsidayna.device
+#     daynaport-ssid: MyNetwork
+#     daynaport-key: secret
+#   step:
+#     - include: os323
+#     - include: boards/daynaport
+#     - include: roadshow
+#
+# The SCSI board needs a blank file named NE4.hda on its SD card (4: a SCSI ID no
+# disk uses) for the DaynaPORT to appear. Options:
+#   daynaport-scsi-device: scsi.device  the SCSI controller's driver, as HDToolBox
+#                            shows it: scsi.device (A590, A2091, A3000), gvpscsi.device,
+#                            2nd.scsi.device (A4000T), 1230scsi.device, 2060scsi.device ...
+#   daynaport-scsi-id: -1    the DaynaPORT's SCSI ID, -1: find it
+#   daynaport-mode: 1        how the driver talks to the controller's driver:
+#                            1: 24-byte padding, for scsi.device (A590, A2091);
+#                            2: single transfers, for gvpscsi.device; 0: neither
+#                            (the others, and GVP with the Guru ROM)
+#   daynaport-priority: 0    the driver's task priority; 1 is faster but slows the rest
+#   daynaport-ssid: ""       the Wi-Fi network the driver joins when it starts; "":
+#                            none (the SCSI board's own settings can join one)
+#   daynaport-key: ""        its password, kept in ENVARC:scsidayna.prefs as text
+#
+# A newer release (GitHub has later ones, which also want AM4.hda) means changing
+# the URL below.
+
+options:
+  daynaport-scsi-device: {default: scsi.device,
+                          help: "the SCSI controller's driver: scsi.device, gvpscsi.device, 2nd.scsi.device ..."}
+  daynaport-scsi-id: {default: -1, help: "the DaynaPORT's SCSI ID: 0 to 7, or -1 to find it"}
+  daynaport-mode: {default: 1, choices: [0, 1, 2],
+                   help: "1: scsi.device (A590, A2091); 2: gvpscsi.device; 0: the others"}
+  daynaport-priority: {default: 0, help: "the driver's task priority: 0, or 1 (faster, the rest slower)"}
+  daynaport-ssid: {default: "", help: 'the Wi-Fi network to join at start: "MyNetwork" ..., or "": none'}
+  daynaport-key: {default: "", help: "the Wi-Fi network's password"}
+
+step:
+  - name: DaynaPORT SCSI driver 1.3
+    url: https://aminet.net/driver/net/daynascsi.lha
+    actions:
+      - {copy: scsidayna.device, to: "DEVS:Networks"}
+      - textfile: "ENVARC:scsidayna.prefs"
+        when: {daynaport-ssid: ""}
+        text: "DEVICE={daynaport-scsi-device}\nDEVICEID={daynaport-scsi-id}\nPRIORITY={daynaport-priority}\n\
+               MODE={daynaport-mode}\nAUTOCONNECT=0\nSSID=\nKEY=\n"
+      - textfile: "ENVARC:scsidayna.prefs"
+        when: {not: {daynaport-ssid: ""}}
+        text: "DEVICE={daynaport-scsi-device}\nDEVICEID={daynaport-scsi-id}\nPRIORITY={daynaport-priority}\n\
+               MODE={daynaport-mode}\nAUTOCONNECT=1\nSSID={daynaport-ssid}\nKEY={daynaport-key}\n"

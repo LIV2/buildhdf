@@ -318,6 +318,7 @@ step:
 | `boards/68060` | A 68060 accelerator: `cpu: 68060` and its FPU. A file for one board can include it and add the board's tools. |
 | `boards/bfg9060` | Matthias Heinrichs's BFG9060, a 68060 card for the A3000 and A4000: `boards/68060`, so the OS gets MMULib's `68060.library`. Include it after the OS. `bfg9060-sensors: true` adds Sensei (see [Recipe: sensors](#recipe-sensors-sensei)) with the card's temperature and voltage sensor, read over I2C (`sensei-i2c`); `bfg9060-flash-cache: true` adds a line to `ENVARC:MMU-Configuration` that caches the card's flash, for Kickstart modules in it; `bfg9060-flashtool: true` puts FlashBFGCLI, which writes the flash, into `C:`. The board's fast RAM stays in use beside the card's 128 MB: count both in `total-mem`. |
 | `boards/zz9000` | The MNT ZZ9000's drivers (see [Recipe: graphics cards](#recipe-graphics-cards)). |
+| `boards/daynaport` | The DaynaPORT Wi-Fi network of a BlueSCSI V2 or ZuluSCSI (see [Recipe: networking](#recipe-networking)). |
 
 A machine's file gives `model` and `chiprev` in its `system:`, and the machine's
 facts that includes use, such as where a CD drive is (`cd-device`, `cd-unit`), as
@@ -808,7 +809,8 @@ step:
 
 `network:` is one of `genet` and `wifipi` (a Raspberry Pi on a PiStorm with Emu68),
 `a2065`, `ariadne`, `ariadne2`, `xsurf`, `zz9000`, `cnet` (an NE2000-compatible
-PCMCIA card), `uaenet` (an emulator's network) or `none` (the default: the stack is
+PCMCIA card), `daynaport` (the Wi-Fi of a BlueSCSI V2 or ZuluSCSI, with
+`boards/daynaport`), `uaenet` (an emulator's network) or `none` (the default: the stack is
 installed and nothing is set up). Any other name needs its SANA-II driver as
 `network-device: plipbox.device`; `network-unit` gives the unit. For Roadshow and
 AmiTCP_NG the includes write `DEVS:NetInterfaces/<network>` (and for a fixed
@@ -818,7 +820,30 @@ the adapters and their drivers.
 
 The adapter's driver itself comes with the card, Emu68 or the emulator, not with
 Roadshow or AmiTCP_NG: copy it to `DEVS:Networks` in a step of the build's own.
-Wi-Fi also needs the network's name and password, which none of these set up.
+`boards/zz9000` and `boards/daynaport` install theirs. Wi-Fi also needs the
+network's name and password, which only `boards/daynaport` sets up.
+
+`boards/daynaport` installs Rob Smith's `scsidayna.device` 1.3 from Aminet, the
+driver for the DaynaPORT Wi-Fi network that a BlueSCSI V2 (with a Pico W) or a
+ZuluSCSI with Wi-Fi offers on the SCSI bus (a blank `NE4.hda` on its SD card turns
+it on), and writes its settings, `ENVARC:scsidayna.prefs`:
+
+```yaml
+options:
+  network: daynaport
+  daynaport-scsi-device: scsi.device   # the SCSI controller's driver (HDToolBox shows it)
+  daynaport-mode: 1                    # 1: scsi.device (A590, A2091); 2: gvpscsi.device; 0: others
+  daynaport-ssid: MyNetwork            # join this Wi-Fi network at start ("": the board's own setting)
+  daynaport-key: secret
+step:
+  - include: os323
+  - include: boards/daynaport
+  - include: roadshow
+```
+
+`daynaport-scsi-id` is the DaynaPORT's SCSI ID (`-1`, the default, finds it), and
+`daynaport-priority` the driver's task priority. The Wi-Fi password is kept as text
+in `ENVARC:scsidayna.prefs`.
 
 ## Recipe: SSH
 
