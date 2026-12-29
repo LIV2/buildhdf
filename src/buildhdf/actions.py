@@ -72,7 +72,7 @@ import os
 import re
 
 ACTION_KEYS = ("copy", "makedir", "delete", "protect", "startup", "assign", "tooltype", "textfile", "iff",
-               "insert", "replace", "run", "unsnapshot")
+               "insert", "replace", "run", "unsnapshot", "screenmode")
 
 
 class ActionError(ValueError):
@@ -317,6 +317,25 @@ class ScriptWriter:
             raise ActionError(f"iff {path}: needs form: its FORM type, such as PREF")
         data = iff_bytes(a["form"], a.get("chunks"), f"iff {path}")
         self.emit(f"(buildhdf-writefile {q(path)} {q(data.hex())})")
+
+    def screenmode(self, a: dict):
+        """The Workbench's screen mode, in ENVARC:Sys/screenmode.prefs: a native mode
+        by name, a Picasso96 one as [BOARD:]WIDTHxHEIGHTxBITS (its ID from the image's
+        DEVS:Picasso96Settings when the action runs), or a hex display ID."""
+        from .screenmode import ScreenModeError, parse_formats
+
+        mode = str(a["screenmode"] or "").strip()
+        if not mode:
+            raise ActionError("screenmode: needs a mode, such as PAL:High Res Laced or 1280x720x16")
+        formats = a.get("formats") or ""
+        if isinstance(formats, dict):
+            formats = ",".join(f"{k}={v}" for k, v in formats.items())
+        try:
+            parse_formats(formats)
+        except ScreenModeError as e:
+            raise ActionError(f"screenmode {mode}: {e}") from None
+        self.emit(f"(buildhdf-screenmode {q(mode)} {q(str(a.get('depth', 'auto')))} {q(str(a.get('chiprev', '')))} "
+                  f"{q(str(formats))} {0 if a.get('autoscroll') is False else 1})")
 
     def insert(self, a: dict):
         """Lines into an existing text file, before or after the first line matching

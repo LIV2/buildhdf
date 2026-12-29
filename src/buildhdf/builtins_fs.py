@@ -604,6 +604,32 @@ def _writefile(it, nodes):
     return 1
 
 
+@builtin("buildhdf-screenmode")
+def _screenmode(it, nodes):
+    """buildhdf's own, for the screenmode: action (no Installer has it):
+    (buildhdf-screenmode MODE DEPTH CHIPREV FORMATS AUTOSCROLL) writes
+    ENVARC:Sys/screenmode.prefs, a Picasso96 mode's ID worked out from
+    DEVS:Picasso96Settings (see screenmode.py)."""
+    from .screenmode import ScreenModeError, parse_formats, prefs_bytes, resolve
+
+    a = it.args(nodes)
+    mode, depth, chiprev, formats, autoscroll = (list(a.pos) + ["", "auto", "", "", 1])[:5]
+    mode, path = to_str(mode), "ENVARC:Sys/screenmode.prefs"
+    if not _acting(it, a, f"screenmode {mode}"):
+        return 1
+    vfs = it.need_vfs()
+    try:
+        settings = vfs.read("DEVS:Picasso96Settings", it.cwd) if vfs.exists("DEVS:Picasso96Settings", it.cwd) else None
+        display_id, bits = resolve(mode, to_str(depth), to_str(chiprev), settings, parse_formats(to_str(formats)))
+        vfs.write(path, prefs_bytes(display_id, bits, bool(to_int(autoscroll))), it.cwd)
+    except ScreenModeError as e:
+        raise ScriptAbort(str(e)) from None
+    except AmigaFSError as e:
+        raise it.dos_error(e)
+    it.emit("action", f"screenmode {mode}: display ID 0x{display_id:08x}, depth {bits}, into {path}")
+    return 1
+
+
 @builtin("buildhdf-insertlines")
 def _insertlines(it, nodes):
     """buildhdf's own, for the insert: action (no Installer has it):

@@ -258,6 +258,26 @@ def _cmd_cat(args) -> int:
     return 0
 
 
+def _cmd_screenmodes(args) -> int:
+    from .amigafs import AmigaFSError
+    from .image import Image
+    from .screenmode import ScreenModeError, mode_lines, parse_formats
+
+    settings = None
+    with Image(args.image) as img:
+        try:
+            vol, parts, _ = img.stat(args.settings)
+            settings = img.backend(vol).read(parts)
+        except AmigaFSError:
+            print(f"(no {args.settings}: the native modes only)", file=sys.stderr)
+    try:
+        print("\n".join(mode_lines(settings, parse_formats(args.formats))))
+    except ScreenModeError as e:
+        print(f"screenmodes: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def _cmd_get(args) -> int:
     from .image import Image, walk
 
@@ -386,6 +406,14 @@ def main(argv=None) -> int:
     c.add_argument("image", help=".hdf, .adf or .iso")
     c.add_argument("path", nargs="+", help="DH0:S/Startup-Sequence, ...")
     c.set_defaults(fn=_cmd_cat)
+
+    sm = sub.add_parser("screenmodes", help="the screen modes screenmode: takes, from an image's Picasso96 settings")
+    sm.add_argument("image", help=".hdf or .adf")
+    sm.add_argument("--settings", default="Devs/Picasso96Settings",
+                    help="the settings file (default: Devs/Picasso96Settings on the first volume)")
+    sm.add_argument("--formats", default="",
+                    help="the card's pixel formats, for the IDs: 16=R5G6B5,32=B8G8R8A8 (as screenmode-formats)")
+    sm.set_defaults(fn=_cmd_screenmodes)
 
     g = sub.add_parser("get", help="copy a file or drawer out of an image")
     g.add_argument("image", help=".hdf, .adf or .iso")
