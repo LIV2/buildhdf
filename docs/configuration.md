@@ -880,9 +880,11 @@ characters, so it fails there, on a real Amiga too:
 `ZZ9000Drivers_Installer.guide`. `boards/zz9000.yaml` runs it so that it writes
 neither.
 
-## Recipe: web browsing
+## Recipe: web, mail, chat and network shares
 
-IBrowse needs MUI, a TCP/IP stack and, for HTTPS, AmiSSL:
+IBrowse needs MUI, a TCP/IP stack and, for HTTPS, AmiSSL. NetSurf, a second browser,
+and AmiMAIL, a mail client, need AmigaOS 3.2 instead of MUI; AmIRC, an IRC client,
+needs MUI; AmiSMB mounts the shares of a NAS or a PC as drives:
 
 ```yaml
 options:
@@ -893,6 +895,10 @@ step:
   - include: roadshow                  # see Recipe: networking
   - include: zune68                    # MUI
   - include: ibrowse                   # IBrowse, and AmiSSL
+  - include: netsurf                   # NetSurf, and AmiSSL
+  - include: amimail                   # AmiMAIL, and AmiSSL
+  - include: amirc
+  - include: amismb
 ```
 
 | Include | What it installs |
@@ -908,6 +914,10 @@ step:
 `mui:` is `zune68`, `installed` (MUI is on the disk already: a `base:` image or a
 step of the build's own installed it) or `none` (the default), with which
 `ibrowse.yaml` and `amirc.yaml` stop the build. `mui.yaml` lists them.
+
+The programs that use AmiSSL each include it, so a build with several of them runs
+the AmiSSL step once for each: the later runs find it installed and update it in
+place.
 
 ## Recipe: a dock
 
