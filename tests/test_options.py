@@ -268,3 +268,34 @@ def test_amirc_needs_mui_and_takes_the_build_for_the_cpu(tmp_path):
     steps = _plan_of(tmp_path, "amirc", {"mui": "installed"}, **_OS32)
     assert "AmIRC 3.9" in steps and "AmIRC 3.9 (68000)" not in steps
     assert "AmIRC 3.9 (68000)" in _plan_of(tmp_path, "amirc", {"mui": "installed"}, cpu="68000", kickstart="40.68")
+
+
+def test_sensei_sensors_and_i2c(tmp_path):
+    """sensei.yaml: auto shows the ZZ9000's sensors with graphics-card: zz9000;
+    the I2C driver comes with Sensei for an ICY board, else from i2clib40."""
+    with open(os.path.join(BUILTIN_INCLUDES, "sensei.yaml")) as f:
+        data = yaml.safe_load(f)
+    defaults, _ = machine.declared_options(data["options"])
+    step = next(s for s in data["step"] if s.get("name") == "Sensei 1.6")
+
+    def actions(**options):
+        m = machine.facts({"kickstart": "47.115"}, {**defaults, "graphics-card": "none", **options})
+        return machine.apply(step, m)["actions"]
+
+    def active(acts):
+        return [a["copy"].rsplit("/", 1)[1] for a in acts if a.get("to") == "DEVS:Sensors"]
+
+    assert active(actions()) == []
+    assert active(actions(**{"graphics-card": "zz9000"})) == ["ZZ9000.cfg"]
+    assert active(actions(**{"sensei-sensors": ["bme280", "ltc2990-bfg9060"]})) == ["LTC2990_9e_TK060.cfg", "BME280.cfg"]
+    assert not [a for a in actions() if a.get("copy") == "Sensei/libs/i2c.library"]
+    assert [a for a in actions(**{"sensei-i2c": "icy"}) if a.get("copy") == "Sensei/libs/i2c.library"]
+
+    b = Build({"system": {"kickstart": "47.115"}, "options": {"sensei-i2c": "par"}, "step": [{"include": "sensei"}]},
+              str(tmp_path))
+    from test_machine import _plan
+    assert _plan(b) == ["Sensei 1.6", "i2c.library 40 (i2clib40)"]
+    i2c = next(s for s in b.config["step"] if s.get("name") == "i2c.library 40 (i2clib40)")
+    i2c = {k: v for k, v in i2c.items() if k != "when" and not k.startswith("_")}
+    assert machine.apply(i2c, b.machine(i2c))["actions"][0]["copy"] == "i2clib40/libs/i2c.library.par"
+

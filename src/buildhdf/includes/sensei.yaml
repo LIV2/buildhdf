@@ -1,0 +1,80 @@
+# Sensei 1.6 (Henryk Richter), from Aminet: a Workbench commodity that shows the
+# readings of temperature, voltage and other sensors, with their history, and
+# i2csensors.library, the sensor definitions in DEVS:Sensors and the simplesensors
+# command (C:), which prints them in the Shell. Most sensors sit on an I2C bus,
+# which needs an I2C interface and its i2c.library; the MNT ZZ9000's own
+# temperature and voltages need none:
+#   options:
+#     graphics-card: zz9000
+#   step:
+#     - include: boards/zz9000
+#     - include: sensei
+#
+# Options:
+#   sensei-sensors: [auto]   the sensors Sensei shows (their definitions go into
+#                            DEVS:Sensors; all are kept in SYS:Storage/Sensors), any
+#                            of: zz9000 (the ZZ9000's), ltc2990-bfg9060 (the LTC2990
+#                            on a BFG9060 or TK060), ltc2990-icy, ltc2990-fanny,
+#                            max31760-fanny1 (also the CPLDICY's), max31760-fanny2,
+#                            am2320, bme280, bme680, bmp280, ds3231, mcp9808; auto:
+#                            zz9000 with graphics-card: zz9000 (boards/bfg9060.yaml
+#                            adds its own with bfg9060-sensors: true)
+#   sensei-i2c: none         the I2C interface, for its i2c.library: none (only the
+#                            ZZ9000's sensors), icy (an ICY board, or an A3000DB or
+#                            CPLDICY: the PCF8584 driver that comes with Sensei), or
+#                            one from i2clib40 (Aminet), with its I2CScan into C::
+#                            par, par2, par3 (parallel port), ser, ser2, ser3, ser4
+#                            (serial port), disk (floppy port), card (PCMCIA), bcu
+#   sensei-drawer: "SYS:Tools"   where Sensei goes; "SYS:WBStartup" starts it with
+#                            the Workbench
+# Runs on a 68000 with Kickstart 3.0 or later.
+
+options:
+  sensei-sensors: {default: [auto],
+                   choices: [auto, zz9000, ltc2990-bfg9060, ltc2990-icy, ltc2990-fanny, max31760-fanny1,
+                             max31760-fanny2, am2320, bme280, bme680, bmp280, ds3231, mcp9808],
+                   help: "the sensors Sensei shows: zz9000, ltc2990-bfg9060, ...; auto: zz9000 with graphics-card: zz9000"}
+  sensei-i2c: {default: none, choices: [none, icy, par, par2, par3, ser, ser2, ser3, ser4, disk, card, bcu],
+               help: "the I2C interface: none (ZZ9000 sensors only), icy, or par, ser, disk ... (i2clib40)"}
+  sensei-drawer: {default: "SYS:Tools",
+                  help: 'where Sensei goes: "SYS:Tools", "SYS:WBStartup" (starts with the Workbench) ...'}
+
+step:
+  - include: rtg                   # graphics-card:, for sensei-sensors: auto
+
+  - name: "Check: Sensei needs Kickstart 3.0"
+    when: {kickstart: "<39"}
+    fail: "Sensei needs AmigaOS 3.0 or later"
+
+  # every definition is kept in SYS:Storage/Sensors, where its installer puts the
+  # ones not chosen, to be copied into DEVS:Sensors later
+  - name: Sensei 1.6
+    url: https://aminet.net/driver/other/Sensei.lha
+    actions:
+      - {copy: Sensei/libs/i2csensors.library, to: "LIBS:", version-check: true}
+      - {copy: Sensei/libs/i2c.library, to: "LIBS:", version-check: true, when: {sensei-i2c: icy}}
+      - {copy: Sensei/c/simplesensors, to: "C:"}
+      - {copy: Sensei/Sensei, to: "{sensei-drawer}"}
+      - {makedir: "DEVS:Sensors"}
+      - {makedir: "SYS:Storage/Sensors"}
+      - {copy: "Sensei/devs/Sensors/#?.cfg", to: "SYS:Storage/Sensors"}
+      - &sensor {copy: Sensei/devs/Sensors/ZZ9000.cfg, to: "DEVS:Sensors",
+                 when: {any: [{sensei-sensors: zz9000}, {sensei-sensors: auto, graphics-card: zz9000}]}}
+      - {<<: *sensor, copy: Sensei/devs/Sensors/LTC2990_9e_TK060.cfg, when: {sensei-sensors: ltc2990-bfg9060}}
+      - {<<: *sensor, copy: Sensei/devs/Sensors/LTC2990.cfg, when: {sensei-sensors: ltc2990-icy}}
+      - {<<: *sensor, copy: Sensei/devs/Sensors/LTC2990_9a_Fanny.cfg, when: {sensei-sensors: ltc2990-fanny}}
+      - {<<: *sensor, copy: Sensei/devs/Sensors/MAX31760_A0_Fanny.cfg, when: {sensei-sensors: max31760-fanny1}}
+      - {<<: *sensor, copy: Sensei/devs/Sensors/MAX31760_A2_Fanny.cfg, when: {sensei-sensors: max31760-fanny2}}
+      - {<<: *sensor, copy: Sensei/devs/Sensors/AM2320.cfg, when: {sensei-sensors: am2320}}
+      - {<<: *sensor, copy: Sensei/devs/Sensors/BME280.cfg, when: {sensei-sensors: bme280}}
+      - {<<: *sensor, copy: Sensei/devs/Sensors/BME680.cfg, when: {sensei-sensors: bme680}}
+      - {<<: *sensor, copy: Sensei/devs/Sensors/BMP280.cfg, when: {sensei-sensors: bmp280}}
+      - {<<: *sensor, copy: Sensei/devs/Sensors/DS3231.cfg, when: {sensei-sensors: ds3231}}
+      - {<<: *sensor, copy: Sensei/devs/Sensors/MCP9808.cfg, when: {sensei-sensors: mcp9808}}
+
+  - name: i2c.library 40 (i2clib40)
+    when: {sensei-i2c: [par, par2, par3, ser, ser2, ser3, ser4, disk, card, bcu]}
+    url: https://aminet.net/docs/hard/i2clib40.lha
+    actions:
+      - {copy: "i2clib40/libs/i2c.library.{sensei-i2c}", to: "LIBS:", newname: i2c.library}
+      - {copy: i2clib40/bin/I2CScan, to: "C:", icons: false}

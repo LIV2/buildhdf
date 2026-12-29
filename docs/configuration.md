@@ -1082,6 +1082,34 @@ step:
 A build stops, and says why, when the machine can't use what the options ask for.
 `[]` installs none of a kind.
 
+## Recipe: sensors (Sensei)
+
+`sensei.yaml` installs Henryk Richter's Sensei 1.6 from Aminet, a Workbench commodity
+that shows the readings of temperature, voltage and other sensors with their history,
+with `i2csensors.library`, the sensor definitions and the `simplesensors` command,
+which prints the readings in the Shell. The MNT ZZ9000's own temperature and voltages
+need nothing more; the other sensors are on an I2C bus, which needs an I2C interface
+and its `i2c.library`:
+
+```yaml
+options:
+  graphics-card: zz9000
+  # sensei-sensors: [auto, bme280]     # a BME280 on the I2C bus too
+  # sensei-i2c: icy                    # ... of an ICY board
+step:
+  - include: os323
+  - include: boards/zz9000
+  - include: sensei
+```
+
+| Option | What it does |
+|---|---|
+| `sensei-sensors` | The sensors Sensei shows: their definitions go into `DEVS:Sensors`, and all of them are kept in `SYS:Storage/Sensors`. `auto` (the default) is `zz9000` with `graphics-card: zz9000`; the others are `ltc2990-bfg9060` (the BFG9060's and TK060's), `ltc2990-icy`, `ltc2990-fanny`, `max31760-fanny1` (also the CPLDICY's), `max31760-fanny2`, `am2320`, `bme280`, `bme680`, `bmp280`, `ds3231` and `mcp9808`. |
+| `sensei-i2c` | The I2C interface: `none` (the default: the ZZ9000's sensors only), `icy` (an ICY board, A3000DB or CPLDICY: the driver that comes with Sensei), or an interface of i2clib40 from Aminet, whose `i2c.library` build goes into `LIBS:` and `I2CScan` into `C:`: `par`, `par2`, `par3` (parallel port), `ser` to `ser4` (serial port), `disk` (floppy port), `card` (PCMCIA) or `bcu`. |
+| `sensei-drawer` | Where Sensei goes: `SYS:Tools` (the default), or `SYS:WBStartup` to start it with the Workbench. |
+
+Sensei needs Kickstart 3.0.
+
 ## Reference
 
 ### Job file
