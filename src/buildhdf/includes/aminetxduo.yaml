@@ -76,11 +76,13 @@ step:
       - {function: askoptions, prompt: Which Ariadne cards, value: [Ariadne II], when: {network: ariadne2}}
       - {function: askoptions, prompt: Which X-Surf cards, value: [X-Surf], when: {network: xsurf}}
       - {function: askchoice, prompt: Which PCMCIA card, value: NE2000 or CNet, when: {network: cnet}}
-      # ... or its driver
+      # ... or its driver (the DaynaPORT's is one AmiNetXDuo doesn't list)
       - {function: askoptions, prompt: Which network devices does, value: [Other driver],
-         when: {not: {network-device: ""}}}
+         when: {any: [{not: {network-device: ""}}, {network: daynaport}]}}
       - {function: askstring, prompt: file name of the card driver, value: "{network-device}",
          when: {not: {network-device: ""}}}
+      - {function: askstring, prompt: file name of the card driver, value: scsidayna.device,
+         when: {network: daynaport}}
       # the address
       - {function: askbool, prompt: hand out addresses automatically, value: true, when: {network-address: dhcp}}
       - {function: askbool, prompt: hand out addresses automatically, value: false, when: {network-address: "!=dhcp"}}
