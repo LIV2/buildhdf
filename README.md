@@ -106,6 +106,36 @@ together from include files, and `examples/` for the rest.
   a manifest beside the image: what every step installed, and the versions.
 - **Extras**: AmigaOS 3.2 virtual floppies (`DAControl`) and keymap selection.
 
+## The window
+
+`buildhdf-gui` is a window for the same work, for when you'd rather not write YAML:
+
+![The buildhdf window](docs/gui.png)
+
+- **Disk and Amiga**: the image or card to make, its partitions and their
+  icons, and the machine.
+- **Software**: what to install, in order: the include files that come with buildhdf,
+  Aminet URLs, and your own archives and folders.
+- **Options**: every choice the build's includes offer, with its help.
+- **YAML**: the build file itself. The other pages change only the values you edit in
+  it, so your comments and layout stay. Edit → Undo takes back changes made on any page.
+
+**Check** and **Build** save the file, then run the `buildhdf` command on it and show
+its output. Before it writes a real disk, the window shows which one and asks. **Tools**
+has the rest: browse an image and copy files out of it, compare two images, list a
+script's questions, run a job file, and empty the step cache.
+
+Install it with the `gui` extra (`buildhdf[lha,gui]` in the command below), then run:
+
+```sh
+buildhdf-gui               # or: buildhdf-gui a4000.yaml
+```
+
+For a start menu entry on Linux, copy `packaging/buildhdf-gui.desktop` to
+`~/.local/share/applications/`, and `src/buildhdf_gui/icon.svg` to
+`~/.local/share/icons/hicolor/scalable/apps/buildhdf-gui.svg`. `buildhdf-gui` must be on
+your `PATH`.
+
 ## Installing
 
 buildhdf runs on Linux and macOS with Python 3.11 or newer. Install it with pip
@@ -187,11 +217,12 @@ reinstalling:
 git clone https://github.com/LIV2/buildhdf.git
 cd buildhdf
 python3 -m venv .venv
-.venv/bin/pip install -e '.[dev,lha]'
+.venv/bin/pip install -e '.[dev,lha,gui]'
 .venv/bin/pytest
 ```
 
-Tests whose AmigaOS files are missing are skipped. The test variables in the table
+Tests whose AmigaOS files are missing are skipped, and so are the window's without the
+`gui` extra. The test variables in the table
 above point the tests at files elsewhere (absolute paths).
 
 ## Built on amitools

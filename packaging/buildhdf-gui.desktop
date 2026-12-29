@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=buildhdf
+GenericName=Amiga Disk Builder
+Comment=Build ready-to-use Amiga hard disks
+Exec=buildhdf-gui %f
+Icon=buildhdf-gui
+Terminal=false
+Categories=Utility;Qt;
+Keywords=amiga;hdf;adf;workbench;emulator;
+MimeType=application/yaml;
+StartupWMClass=buildhdf-gui
