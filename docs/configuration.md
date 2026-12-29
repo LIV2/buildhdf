@@ -928,6 +928,38 @@ characters, so it fails there, on a real Amiga too:
 `ZZ9000Drivers_Installer.guide`. `boards/zz9000.yaml` runs it so that it writes
 neither.
 
+### The Workbench's screen mode
+
+`screenmode.yaml` writes `ENVARC:Sys/screenmode.prefs`, as the ScreenMode prefs
+editor saves it. Include it after the card's drivers, since a graphics card's mode
+comes from the `DEVS:Picasso96Settings` they install:
+
+```yaml
+options:
+  graphics-card: zz9000
+  screenmode: 1280x720x16              # or "PAL:High Res Laced" ...
+step:
+  - include: os323
+  - include: picasso96
+  - include: boards/zz9000
+  - include: screenmode
+```
+
+| Option | What it does |
+|---|---|
+| `screenmode` | The mode. A native one by the name ScreenMode lists it by: `PAL:` or `NTSC:` `Low Res`, `High Res` or `Super-High Res`, each also `… Laced`, and `Multiscan:Low Res` and `Multiscan:Productivity`, each also `… Laced` (spaces and case don't matter). A graphics card's as `WIDTHxHEIGHTxBITS` (`1280x720x16`; 8, 15, 16, 24 or 32 bits), as its Picasso96 settings have it, with the board's name in front when there are several cards (`ZZ9000:1280x720x16`). Any other mode by its display ID (`0x000a8004`). `""` (the default) leaves the OS's. |
+| `screenmode-depth` | A native mode's bitplanes, 1 to 8 with the AGA chips (fewer without): `auto` (the default) is 4, 16 colours, or 2 for Super-High Res and Productivity without AGA. A graphics card's mode has its depth in it. |
+| `screenmode-formats` | The card's pixel format for each depth, which a Picasso96 mode's display ID depends on: `"15=R5G5B5,16=R5G6B5,32=B8G8R8A8"`. `auto` (the default) knows the ZZ9000's and uaegfx's; for other cards, give it (ScreenMode names a mode's format: `16bit PC` is `R5G6B5PC`, `32bit BGRA` is `B8G8R8A8`). |
+
+`buildhdf screenmodes IMAGE` lists the modes an image has, with the display IDs
+(`--formats` as `screenmode-formats`, for a graphics card's). A Picasso96 mode's
+display ID is its resolution's (the upper half, as Picasso96Mode shows it), then
+`0x1000`, plus `0x100` times the depth's class (0: 8 bit, 1: 15 and 16 bit, 2: 24
+bit, 3: 32 bit), plus the format's place among Picasso96's formats of that class:
+the ZZ9000's 1280x720 in 16 bit is `0x50001102`. A mode that isn't there does no
+harm: the Workbench opens in the default mode. The build stops, and says why, when
+a mode isn't in the card's settings or is switched off there.
+
 ## Recipe: web, mail, chat and network shares
 
 IBrowse needs MUI, a TCP/IP stack and, for HTTPS, AmiSSL. NetSurf, a second browser,
@@ -1336,7 +1368,7 @@ names, which must match exactly one drawer. Any entry can have a `when:`, and an
 | `iff: PATH` | `form` (required), `chunks` (required) | Writes a binary IFF file, such as a prefs editor saves: `FORM` of the `form` type (`PREF`), then the `chunks` in order, each `{ID: [fields]}`. A field is `"TYPE VALUE"`, big-endian: `u8`, `u16`, `u32`, `i8`, `i16`, `i32`, `bool` (the Amiga's 16-bit BOOL: `true`, `false`), `fixed` (16.16: `0.9`), `text` (Latin-1, no terminator) or `hex` (bytes: `00ff`). Values take placeholders (`"u32 {ahi-mode}"`); a chunk of odd size gets IFF's pad byte. `ahi.yaml` writes `ENVARC:Sys/ahi.prefs` with it. |
 | `insert: LINES` | `into` (required), `before` or `after`, `optional` | Inserts a line, or a list of lines, into an existing text file, before or after the first line that matches a regex (case-insensitive); with neither, at the end. A line that matches nothing fails the step, unless `optional: true` (then the lines go at the end). When every line is already in the file, nothing changes, so rebuilding onto an image doesn't add them twice. For lines whose place matters, such as `S:Startup-Sequence`; `startup:` always appends a section to `S:User-Startup`. |
 | `replace: REGEX` | `in` (required), `with` (required), `optional` | Replaces every line of an existing text file that matches a regex (case-insensitive) with the `with` line, or a list of lines; `with: []` removes the matching lines. A regex that matches nothing fails the step, unless `optional: true`, or the `with` lines are already in the file (a rebuild onto an image that already has the change). |
-| `screenmode: MODE` | `depth`, `chiprev`, `formats`, `autoscroll` | Writes `ENVARC:Sys/screenmode.prefs`: a native mode by name, a Picasso96 mode as `WIDTHxHEIGHTxBITS`, its display ID worked out from the image's `DEVS:Picasso96Settings` when the action runs, with the card's pixel `formats` (`{16: R5G6B5, 32: B8G8R8A8}` or `"16=R5G6B5,32=B8G8R8A8"`), or a hex display ID. `depth` is a native mode's bitplanes (`auto`), `chiprev` the machine's (`"{chiprev}"`), for the most it allows; `autoscroll: false` turns autoscroll off. |
+| `screenmode: MODE` | `depth`, `chiprev`, `formats`, `autoscroll` | Writes `ENVARC:Sys/screenmode.prefs` (see [The Workbench's screen mode](#the-workbenchs-screen-mode)): a native mode by name, a Picasso96 mode as `WIDTHxHEIGHTxBITS`, its display ID worked out from the image's `DEVS:Picasso96Settings` when the action runs, with the card's pixel `formats` (`{16: R5G6B5, 32: B8G8R8A8}` or `"16=R5G6B5,32=B8G8R8A8"`), or a hex display ID. `depth` is a native mode's bitplanes (`auto`), `chiprev` the machine's (`"{chiprev}"`), for the most it allows; `autoscroll: false` turns autoscroll off. |
 | `run: LINE` | `failat` | Runs an AmigaDOS command line. A return code of `failat` or more fails the step: 10 by default, as in an AmigaDOS script, so a warning (5, e.g. `Search` finding nothing) doesn't. A higher `failat` lets more through (`failat: 21`: everything up to AmigaDOS's FAIL, 20); `failat: 5` fails on warnings too. |
 | `unsnapshot: PATH` | `all` | Clears the saved positions of the icons in a drawer, so Workbench places them; `all: true` includes its drawers, all the way down. Any other path, such as a program (`SYS:Prefs/GUI`) or an icon (`Work:X.info`), does just its icon. `disk.info` is left alone. |
 

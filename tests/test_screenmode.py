@@ -115,3 +115,27 @@ def test_screenmode_action(tmp_path):
     with pytest.raises(ValueError, match="BITS=FORMAT"):
         run({"screenmode": "1280x720x16", "formats": "16:R5G6B5"})
 
+
+def test_screenmode_include_takes_the_cards_formats(tmp_path):
+    """screenmode.yaml: the formats of the graphics-card it knows, or the option."""
+    import os
+
+    import yaml
+
+    from buildhdf import machine
+    from buildhdf.search import BUILTIN_INCLUDES
+
+    with open(os.path.join(BUILTIN_INCLUDES, "screenmode.yaml")) as f:
+        data = yaml.safe_load(f)
+    defaults, _ = machine.declared_options(data["options"])
+    step = next(s for s in data["step"] if s.get("actions"))
+    step = {k: v for k, v in step.items() if k != "when"}
+
+    def formats(**options):
+        m = machine.facts({"chiprev": "AGA"}, {**defaults, "graphics-card": "none", "screenmode": "x", **options})
+        return [a["formats"] for a in machine.apply(step, m)["actions"]]
+
+    assert formats(**{"graphics-card": "zz9000"}) == ["15=R5G5B5,16=R5G6B5,32=B8G8R8A8"]
+    assert formats(**{"graphics-card": "uae"}) == ["15=R5G5B5PC,16=R5G6B5PC,32=B8G8R8A8"]
+    assert formats(**{"graphics-card": "picasso4"}) == [""]
+    assert formats(**{"graphics-card": "zz9000", "screenmode-formats": "16=R5G6B5PC"}) == ["16=R5G6B5PC"]

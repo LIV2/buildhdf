@@ -95,6 +95,7 @@ together from include files, and `examples/` for the rest.
   adapter the build names (`network: genet`, or a BlueSCSI's or ZuluSCSI's Wi-Fi
   with `boards/daynaport`), and Picasso96 or PrismRTG with the
   MNT ZZ9000's drivers, set up for the graphics card it names (`graphics-card: zz9000`),
+  with the Workbench in the screen mode it names (`screenmode: 1280x720x16`),
   the IBrowse and NetSurf web browsers with Zune68 (MUI) and AmiSSL, the AmiMAIL
   mail client, the AmIRC IRC client, AmiSMB for network shares, the WBDock2 dock,
   ODFileSystem for CDs, DVDs and Blu-rays (with PhotoCD-DT), UHC Tools, amipkg and
