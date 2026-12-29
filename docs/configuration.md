@@ -1120,11 +1120,13 @@ step:
   - include: os323
   - include: roadshow                  # see Recipe: networking
   - include: uhctools
+  - include: amipkg
 ```
 
 | Include | What it installs |
 |---|---|
 | `uhctools.yaml` | UHC Tools: Shell commands and scripts that search and fetch from Aminet, WHDLoad, the Fred Fish discs, Modland and other archives (`aminetsearch`, `aminetget`, `whdget` …), with `aget` (HTTP and HTTPS), `sntp`, `unpack`, `head`, `tail` and more. The Aminet upload is an installer that fetches the tools from a UHC mirror; the build fetches that archive itself and sets up what the installer would: the tools in `uhctools-drawer` (`SYS:UHC`), the `UHC:` assign and Shell paths at boot, the `UHC` ENV variables and `S:uhcupdate`, which updates them. The mirror has only the latest release. |
+| `amipkg.yaml` | amipkg, a package manager for AmigaOS 3.x: it installs, updates and removes programs from a signed catalog of 200+ freely-distributable ones, from the Shell (`amipkg avail`, `install`, `upgrade` …) or a GadTools or MUI window. It lives in an `amipkg` drawer in `amipkg-drawer` (`Work:`), with the catalog for browsing offline, set up as its Install script does. `amipkg-system: true` (the default) adds the `AMIPKG:` assign and Shell path at boot, as its Install-System does. Downloads from https-only hosts need AmiSSL. |
 
 ## Reference
 

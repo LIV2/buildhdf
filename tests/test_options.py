@@ -337,3 +337,14 @@ def test_uhctools_sets_up_what_its_installer_would():
     assert {"run": 'Protect "Work:UHC/S/#?" +s QUIET'} in acts
     startup = next(a for a in acts if "startup" in a)
     assert startup["lines"][1] == '  Execute "Work:UHC/UHC-Startup"'
+
+
+def test_amipkg_receipt_and_boot_integration():
+    """amipkg.yaml: what its Install script does (its own receipt), and the
+    AMIPKG: assign and path at boot only with amipkg-system."""
+    acts = _actions_of("amipkg", "amipkg", system={"kickstart": "47.115"})
+    text = {a["textfile"]: a["text"] for a in acts if "textfile" in a}
+    assert text["Work:amipkg/db/installed.txt"].startswith("amipkg|")
+    assert "PROGDIR:amipkg-mui\n" in text["Work:amipkg/db/files/amipkg.files"]
+    assert [a["lines"][1] for a in acts if "startup" in a] == ['  Assign >NIL: AMIPKG: "Work:amipkg"']
+    assert not [a for a in _actions_of("amipkg", "amipkg", {"amipkg-system": False}) if "startup" in a]
