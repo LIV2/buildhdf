@@ -1273,9 +1273,31 @@ names, which must match exactly one drawer. Any entry can have a `when:`, and an
 `partition` entries: `name` (the device, e.g. `DH0`; required), `label` (default: the
 name), `size` (`300Mi`, `50%`, or `rest` for the last one), `bootable`, `boot-pri`,
 `dostype` (default `DOS3`; e.g. `PDS3` for PFS3), `fs` (the format; default `pfs3`
-for PFS types, else `ffs+intl`), and `max-transfer` and `mask` (the partition's
+for PFS types, else `ffs+intl`), `max-transfer` and `mask` (the partition's
 MaxTransfer and Mask, as in HDToolBox, e.g. `max-transfer: 0xFFFFFF`; defaults
-`0x1FE00`, which every IDE/SCSI controller copes with, and `0x7FFFFFFE`).
+`0x1FE00`, which every IDE/SCSI controller copes with, and `0x7FFFFFFE`), and `icon`
+(the volume's icon, below).
+
+A new partition has no `Disk.info`, and Workbench shows a volume without one as a floppy
+disk. So when the steps are done, each partition without one gets a hard disk icon from
+the ones the OS installed in `ENVARC:Sys` on its own partition: `def_work.info` (a drive
+with a screwdriver) for a partition labelled `Work`, `def_harddisk.info` (a plain drive)
+for the others, and `def_sys.info` for the OS's partition, which usually keeps the
+`Disk.info` its installer wrote: a `Disk.info` that is there stays. AmigaOS 3.2 has these
+icons; on 3.1, which has none of them, nothing is written. A partition's `icon:` changes
+this: a name gives `ENVARC:Sys/def_<name>.info` (`harddisk`, `work`, `sys` ...), a file is
+an icon on the host (relative to the build file, or `"{media}/Data.info"`), and `none`
+writes nothing. A name or a file replaces a `Disk.info` that is there. What is written is
+always a disk icon: another kind (a drawer, a tool, a project) gets the disk type, and
+the drawer window a disk opens if it has none.
+
+```yaml
+  partition:
+    - {name: DH0, label: System, size: 2Gi, bootable: true}
+    - {name: DH1, label: Work, size: 20Gi}           # def_work.info
+    - {name: DH2, label: Games, size: rest}          # def_harddisk.info
+    # - {name: DH2, label: Games, size: rest, icon: icons/Games.info}
+```
 
 `filesystem` entries: `dostype` (required), then either `file` (a host file) or
 `image`, `part` and `path` (a file on another image, e.g. `L/pfs3aio` on an installed
