@@ -811,6 +811,41 @@ def cmd_copy(ctx, cl):
     return RETURN_OK
 
 
+def cmd_filenote(ctx, cl):
+    """Filenote FILE/A,COMMENT,ALL/S,QUIET/S done natively (vamos crashes on it):
+    sets the comment of a file, or of each that a pattern matches (no COMMENT
+    clears it). ALL: a drawer's contents too, all the way down."""
+    from .builtins_core import tackon
+
+    pos, sw, kv = _keywords(cl.args, switches=("ALL", "QUIET"), keys=("FILE", "COMMENT"))
+    target = kv.get("FILE") or (pos.pop(0) if pos else None)
+    if target is None:
+        ctx.print("Filenote: required argument missing\n")
+        return RETURN_FAIL
+    comment = kv.get("COMMENT", pos[0] if pos else "")
+    if len(comment) > 79:
+        ctx.print("Filenote: comment too long\n")
+        return RETURN_ERROR
+    names = _expand_wild(ctx, target)
+    if not names:
+        ctx.print(f"{target}: object not found\nNote failed\n")
+        return RETURN_ERROR
+
+    def note(path):
+        ctx.vfs.set_meta(path, ctx.cwd, comment=comment)
+        if "ALL" in sw and ctx.vfs.exists(path, ctx.cwd) == 2:
+            for e in ctx.vfs.listdir(path, ctx.cwd):
+                note(tackon(path, e.name))
+
+    try:
+        for path in names:
+            note(path)
+    except AmigaFSError as e:
+        ctx.print(f"{target}: {e.msg}\nNote failed\n")
+        return RETURN_ERROR
+    return RETURN_OK
+
+
 def cmd_execute(ctx, cl):
     if not cl.args:
         ctx.print("Execute: required argument missing\n")
@@ -828,6 +863,7 @@ INTERNAL = {
     "resident": cmd_resident,
     "iconpos": cmd_iconpos,
     "copy": cmd_copy,
+    "filenote": cmd_filenote,
     "stack": cmd_noop,
     "failat": cmd_noop,
     "wait": cmd_noop,
