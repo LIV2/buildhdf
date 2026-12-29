@@ -173,3 +173,32 @@ def test_bebbossh_library_and_server():
     assert not [a for a in actions("68020", **{"bebbossh-server": False}) if "startup" in a]
     passwd = [a for a in actions("68020", **{"bebbossh-password": "pw"}) if a.get("textfile") == "ENVARC:ssh/passwd"]
     assert [a["text"] for a in passwd] == ["amiga pw\n"]
+
+
+def _builtin(name):
+    with open(os.path.join(BUILTIN_INCLUDES, name + ".yaml")) as f:
+        data = yaml.safe_load(f)
+    return data, machine.declared_options(data["options"])[0]
+
+
+def _plan_of(tmp_path, include, options=None, **system):
+    from test_machine import _plan
+
+    return _plan(Build({"system": system, "options": options or {}, "step": [{"include": include}]}, str(tmp_path)))
+
+
+_OS32 = {"kickstart": "47.115", "cpu": "68030"}
+
+
+def _checks_of_an_amissl_app(tmp_path, app, name):
+    steps = _plan_of(tmp_path, app, **_OS32)
+    assert not [s for s in steps if s.startswith("Check")]
+    assert "AmiSSL 6.2" in steps
+    assert "AmiSSL 6.2" not in _plan_of(tmp_path, app, {f"{app}-amissl": False}, **_OS32)
+    assert f"Check: {name} needs AmigaOS 3.2" in _plan_of(tmp_path, app, kickstart="40.68", cpu="68030")
+    assert f"Check: {name} needs a 68020" in _plan_of(tmp_path, app, kickstart="47.115", cpu="68000")
+
+
+def test_amismb_runs_on_a_68000_with_kickstart_2(tmp_path):
+    assert "AmiSMB" in _plan_of(tmp_path, "amismb", cpu="68000", kickstart="37.175")
+    assert "Check: AmiSMB needs Kickstart 2.04" in _plan_of(tmp_path, "amismb", cpu="68000", kickstart="34.5")
