@@ -160,6 +160,26 @@ def _as_new_drawer_icon(data: bytes) -> bytes | None:
         return None
 
 
+def as_disk_icon(data: bytes) -> bytes:
+    """``data`` as a volume's icon (Disk.info): of type WB_DISK, with the drawer
+    window a disk opens. A disk icon comes back as it is. Another (a drawer, a
+    tool, a project) gets the type and, if it has none, a drawer window (and on an
+    OS 2.x icon its DrawerData2); its default tool, a program or a project's
+    tool, and a tool's window are dropped. Raises ValueError if it isn't an icon."""
+    icon = Icon.parse(data)
+    if icon.type == WB_DISK and icon.drawer_data is not None:
+        return data
+    icon.head[_OFF_TYPE] = WB_DISK
+    if icon.drawer_data is None:
+        icon.drawer_data = build_drawer_icon()[_DD_OFFSET:_DD_OFFSET + 56]
+        struct.pack_into(">I", icon.head, _DRAWER_DATA_PTR, 1)
+        if struct.unpack_from(">I", icon.head, _OFF_USERDATA)[0] & 0xFF:
+            icon.drawer_data2 = struct.pack(">IH", 0, 0)  # dd_Flags, dd_ViewModes: defaults
+    icon.default_tool = None
+    icon.tool_window = None
+    return icon.serialize()
+
+
 def default_drawer_icon(it) -> tuple[bytes, str]:
     """The icon for a new drawer and where it came from (``settings: drawer-icon``
     names one; otherwise DRAWER_ICON_SOURCES, then the same icons on the other

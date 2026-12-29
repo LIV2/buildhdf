@@ -294,6 +294,97 @@ class Build:
         parts = self.target.get("partition") or [{"name": "DH0", "label": "Workbench", "size": "rest", "bootable": True}]
         return parts
 
+    ENVARC_SYS = ["Prefs", "Env-Archive", "Sys"]  # where the OS keeps def_harddisk.info ...
+
+    def disk_icons(self, log=print):
+        """Give each partition its Disk.info, the icon Workbench shows for the volume.
+        Without one Workbench shows def_disk.info, a floppy disk. A partition's
+        ``icon:``:
+
+        * ``auto`` (the default): a partition without a Disk.info gets the OS's own
+          icon from ENVARC:Sys on the partition the OS is on (AmigaOS 3.2 has them):
+          def_sys.info on that partition, def_work.info if its label is Work, else
+          def_harddisk.info. One with a Disk.info, such as the one the OS installer
+          wrote, keeps it. Without those icons (AmigaOS 3.1) nothing is written;
+        * a name: ENVARC:Sys/def_<name>.info, ``harddisk``, ``work``, ``sys``, ``cd0`` ...;
+        * a file: an icon on the host, relative to the build file or ``{media}/...``;
+        * ``none``: nothing is written.
+
+        A name or a file replaces a Disk.info that is there. What is written is a
+        disk icon (icons.as_disk_icon): another kind gets the type WB_DISK."""
+        from .amigafs.adfs import AdfsBackend
+        from .icons import as_disk_icon
+
+        image = self.image_path()
+        parts = self.partitions()
+
+        def backend(p, read_only=True):
+            return AdfsBackend(image, part=p["name"], read_only=read_only)
+
+        def read(p, path):
+            b = backend(p)
+            try:
+                return b.read(path)
+            except AmigaFSError:
+                return None
+            finally:
+                b.close()
+
+        def os_partition():  # where ENVARC:Sys is, a bootable one first
+            for p in sorted(parts, key=lambda p: not p.get("bootable")):
+                b = backend(p)
+                try:
+                    if b.stat(self.ENVARC_SYS):
+                        return p
+                except AmigaFSError:
+                    pass
+                finally:
+                    b.close()
+            return None
+
+        system = os_partition()
+
+        def default_icon(name):
+            return read(system, self.ENVARC_SYS + [f"def_{name}.info"]) if system else None
+
+        for p in parts:
+            vol = f"{p['name']}: ({p.get('label', p['name'])})"
+            icon = str(p.get("icon", "auto"))
+            if icon == "none":
+                continue
+            if icon == "auto":
+                if read(p, ["Disk.info"]) is not None:
+                    continue
+                name = ("sys" if p is system else
+                        "work" if str(p.get("label", "")).lower() == "work" else "harddisk")
+                data, what = default_icon(name), f"def_{name}.info"
+                if data is None:
+                    continue
+            elif re.fullmatch(r"[A-Za-z0-9_-]+", icon):
+                data, what = default_icon(icon), f"def_{icon}.info"
+                if data is None:
+                    log(f"warning: {vol}: icon: {icon}: no ENVARC:Sys/def_{icon}.info on the disk")
+                    continue
+            else:
+                path = os.path.join(self.base_dir, os.path.expanduser(self.media(icon)))
+                try:
+                    with open(path, "rb") as f:
+                        data, what = f.read(), icon
+                except OSError as e:
+                    log(f"warning: {vol}: icon: {e}")
+                    continue
+            try:
+                data = as_disk_icon(data)  # Workbench opens a volume only by a disk icon
+            except ValueError:
+                log(f"warning: {vol}: icon: {what} is not an icon")
+                continue
+            b = backend(p, read_only=False)
+            try:
+                b.write(["Disk.info"], data)
+            finally:
+                b.close()
+            log(f"{vol}: Disk.info from {what}")
+
     @staticmethod
     def _is_pfs(dostype: str) -> bool:
         d = str(dostype).upper()
@@ -635,6 +726,8 @@ class Build:
         results: list[StepResult] = []
         try:
             results = self._run_steps(log, cache, from_step)
+            if all(r.status in OK_STATUSES for r in results):
+                self.disk_icons(log)
             return results
         finally:
             if self._manifest:
