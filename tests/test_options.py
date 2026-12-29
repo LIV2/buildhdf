@@ -340,3 +340,33 @@ def test_kicksmash_icon_and_smashfs_at_boot():
     assert startup[0]["lines"] == ["Run >NIL: <NIL: C:smashfs"]
     assert {a["to"] for a in actions() if a.get("copy", "").endswith(("/smash", "/smashftp"))} == {"C:"}
 
+def test_daynaport_prefs_and_adapter(tmp_path):
+    """boards/daynaport.yaml writes ENVARC:scsidayna.prefs (joining the Wi-Fi
+    network only with daynaport-ssid); network: daynaport is an adapter the stacks
+    know: its interface file and AmiNetXDuo's other-driver answers."""
+    with open(os.path.join(BUILTIN_INCLUDES, "boards", "daynaport.yaml")) as f:
+        data = yaml.safe_load(f)
+    defaults, _ = machine.declared_options(data["options"])
+    step = next(s for s in data["step"] if s.get("name") == "DaynaPORT SCSI driver 1.3")
+
+    def prefs(**options):
+        m = machine.facts({"cpu": "68000"}, {**defaults, **options})
+        return [a["text"] for a in machine.apply(step, m)["actions"] if a.get("textfile")]
+
+    assert prefs() == ["DEVICE=scsi.device\nDEVICEID=-1\nPRIORITY=0\nMODE=1\nAUTOCONNECT=0\nSSID=\nKEY=\n"]
+    assert prefs(**{"daynaport-scsi-device": "gvpscsi.device", "daynaport-mode": 2, "daynaport-ssid": "Net",
+                    "daynaport-key": "pw"}) == [
+        "DEVICE=gvpscsi.device\nDEVICEID=-1\nPRIORITY=0\nMODE=2\nAUTOCONNECT=1\nSSID=Net\nKEY=pw\n"]
+
+    b = Build({"options": {"network": "daynaport"}, "step": [{"include": "netinterface"}]}, str(tmp_path))
+    iface = next(s for s in b.config["step"] if s.get("name") == "Network interface {network}")
+    iface = {k: v for k, v in iface.items() if k != "when" and not k.startswith("_")}
+    texts = [a["text"] for a in machine.apply(iface, b.machine(iface))["actions"] if a.get("textfile")]
+    assert texts == ["device=scsidayna.device\nunit=0\n"]
+
+    b = Build({"options": {"network": "daynaport"}, "step": [{"include": "aminetxduo"}]}, str(tmp_path))
+    inst = next(s for s in b.config["step"] if "answer" in s)
+    inst = {k: v for k, v in inst.items() if k != "when" and not k.startswith("_")}
+    answers = machine.apply(inst, b.machine(inst))["answer"]
+    assert [a["value"] for a in answers if a["prompt"] in ("Which network devices does", "file name of the card driver")] \
+        == [["Other driver"], "scsidayna.device"]
