@@ -186,3 +186,85 @@ def test_bebbossh_library_and_server():
     assert not [a for a in actions("68020", **{"bebbossh-server": False}) if "startup" in a]
     passwd = [a for a in actions("68020", **{"bebbossh-password": "pw"}) if a.get("textfile") == "ENVARC:ssh/passwd"]
     assert [a["text"] for a in passwd] == ["amiga pw\n"]
+
+
+def _builtin(name):
+    with open(os.path.join(BUILTIN_INCLUDES, name + ".yaml")) as f:
+        data = yaml.safe_load(f)
+    return data, machine.declared_options(data["options"])[0]
+
+
+def _plan_of(tmp_path, include, options=None, **system):
+    from test_machine import _plan
+
+    return _plan(Build({"system": system, "options": options or {}, "step": [{"include": include}]}, str(tmp_path)))
+
+
+_OS32 = {"kickstart": "47.115", "cpu": "68030"}
+
+
+def _checks_of_an_amissl_app(tmp_path, app, name):
+    steps = _plan_of(tmp_path, app, **_OS32)
+    assert not [s for s in steps if s.startswith("Check")]
+    assert "AmiSSL 6.2" in steps
+    assert "AmiSSL 6.2" not in _plan_of(tmp_path, app, {f"{app}-amissl": False}, **_OS32)
+    assert f"Check: {name} needs AmigaOS 3.2" in _plan_of(tmp_path, app, kickstart="40.68", cpu="68030")
+    assert f"Check: {name} needs a 68020" in _plan_of(tmp_path, app, kickstart="47.115", cpu="68000")
+
+
+def test_amismb_runs_on_a_68000_with_kickstart_2(tmp_path):
+    assert "AmiSMB" in _plan_of(tmp_path, "amismb", cpu="68000", kickstart="37.175")
+    assert "Check: AmiSMB needs Kickstart 2.04" in _plan_of(tmp_path, "amismb", cpu="68000", kickstart="34.5")
+
+
+def test_amimail_checks_and_answers(tmp_path):
+    """amimail.yaml: AmigaOS 3.2, a 68020 and AmiSSL; the installer's questions
+    answered from its options."""
+    _checks_of_an_amissl_app(tmp_path, "amimail", "AmiMAIL")
+    data, defaults = _builtin("amimail")
+    step = next(s for s in data["step"] if s.get("name") == "AmiMAIL")
+
+    def answers(**options):
+        m = machine.facts(_OS32, dict(defaults, **options))
+        return {a["prompt"]: a["value"] for a in machine.apply(step, m)["answer"]}
+
+    a = answers()
+    assert a["where AmiMAIL Free should be installed"] == "Work:AmiMAIL"
+    assert (a["Select the language to install"], a["Select Icon to install"], a["custom notification sounds"]) == \
+        ("English (Built-in)", "AmiMAIL by Mason", "Yes")
+    a = answers(**{"amimail-drawer": "Work:Internet/", "amimail-language": "deutsch", "amimail-icon": "classic",
+                   "amimail-sounds": False})
+    assert a["where AmiMAIL Free should be installed"] == "Work:Internet/AmiMAIL"
+    assert (a["Select the language to install"], a["Select Icon to install"], a["custom notification sounds"]) == \
+        ("Deutsch/German", "AmiMAIL Classic", "No")
+
+
+def test_netsurf_takes_the_libraries_for_the_cpu_and_fpu(tmp_path):
+    """netsurf.yaml: AmigaOS 3.2, a 68020 and AmiSSL; guigfx.library and
+    render.library, the 68020 builds without an FPU, the FPU, 68040 and 68060
+    builds with one (render.library has no 68020 FPU build; a 68080 gets the
+    68060's, as from every choice by CPU)."""
+    _checks_of_an_amissl_app(tmp_path, "netsurf", "NetSurf")
+    data, defaults = _builtin("netsurf")
+    steps = {s.get("name"): s for s in data["step"]}
+
+    def copies(step, cpu, fpu):
+        m = machine.facts({"cpu": cpu, "fpu": fpu}, defaults)
+        return [a["copy"] for a in machine.apply(steps[step], m)["actions"] if "library" in str(a.get("copy"))]
+
+    for cpu, fpu, guigfx, render in (
+            ("68020", "NOFPU", "guigfx.library", "render.library"),
+            ("68030", "68882", "guigfx.library_FPU", "render.library"),
+            ("68040", "NOFPU", "guigfx.library", "render.library"),
+            ("68040", "68040", "guigfx.library_68040", "render.library_68040"),
+            ("68060", "68060", "guigfx.library_68060", "render.library_68060"),
+            ("68080", "68080", "guigfx.library_68060", "render.library_68060")):
+        assert copies("guigfx.library 20.1", cpu, fpu) == ["libs/" + guigfx], (cpu, fpu)
+        assert copies("render.library 32", cpu, fpu) == ["RenderLib_v32/libs/" + render], (cpu, fpu)
+
+
+def test_amirc_needs_mui_and_takes_the_build_for_the_cpu(tmp_path):
+    assert "Check: AmIRC needs MUI" in _plan_of(tmp_path, "amirc", **_OS32)
+    steps = _plan_of(tmp_path, "amirc", {"mui": "installed"}, **_OS32)
+    assert "AmIRC 3.9" in steps and "AmIRC 3.9 (68000)" not in steps
+    assert "AmIRC 3.9 (68000)" in _plan_of(tmp_path, "amirc", {"mui": "installed"}, cpu="68000", kickstart="40.68")

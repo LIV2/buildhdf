@@ -1,0 +1,29 @@
+# AmiSMB (https://github.com/Chlyngel/AmiSMB), from Aminet: mounts SMB 2 and 3
+# shares (a NAS, Windows, Samba) as AmigaDOS drives (SMB0: ...), with a Workbench
+# window to set them up and a Shell command. No handler in L: and no other
+# libraries: the AmiSMB drawer is all there is. It needs bsdsocket.library, so
+# include a TCP/IP stack (roadshow, amitcp-ng, aminetxduo) before it:
+#   step:
+#     - include: roadshow
+#     - include: amismb
+#
+# The shares are set up on the Amiga, in AmiSMB's window; it keeps them in
+# ENVARC:AmiSMB.cfg, with their passwords in plain text. Options:
+#   amismb-drawer: "Work:"   the drawer the AmiSMB drawer goes into; a drawer below
+#                            a volume ends in /: "Work:Internet/"
+# Runs on a 68000 with Kickstart 2.04 or later.
+
+options:
+  amismb-drawer: {default: "Work:",
+                  help: 'where the AmiSMB drawer goes: "SYS:", "Work:Internet/" ...'}
+
+step:
+  - name: "Check: AmiSMB needs Kickstart 2.04"
+    when: {kickstart: "<37"}
+    fail: "AmiSMB needs AmigaOS 2.04 or later"
+
+  - name: AmiSMB
+    url: https://aminet.net/comm/net/AmiSMB.lha
+    actions:
+      - {makedir: "{amismb-drawer}", icon: true}
+      - {copy: AmiSMB, to: "{amismb-drawer}"}

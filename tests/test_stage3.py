@@ -85,6 +85,25 @@ def test_native_copy():
     assert it.vars["bad"] == 10
 
 
+def test_native_filenote():
+    vfs = make_env()
+    it, res, _ = run("""
+        (run "Copy Src:Prefs Work:P ALL QUIET")
+        (run "c:filenote Work:P/Printer \\"Set up the printer\\"")
+        (run "Filenote Work:P/#?.info Icon")
+        (set bad (run "Filenote Work:nope x"))
+    """, vfs)
+    assert res.status == "ok", res.message
+    assert vfs.stat("Work:P/Printer").comment == "Set up the printer"
+    assert vfs.stat("Work:P/Printer.info").comment == "Icon"
+    assert vfs.stat("Work:P/Serial").comment == ""
+    assert it.vars["bad"] == 10
+    run('(run "Filenote FILE Work:P COMMENT Prefs ALL")', vfs)
+    assert {vfs.stat(p).comment for p in ("Work:P", "Work:P/Printer", "Work:P/Serial")} == {"Prefs"}
+    run('(run "Filenote Work:P/Serial")', vfs)
+    assert vfs.stat("Work:P/Serial").comment == ""
+
+
 def test_resident_and_iconpos():
     vfs = make_env()
     vfs.mkdir("Work:Tools")
