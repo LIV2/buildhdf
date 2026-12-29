@@ -12,16 +12,21 @@
 #           ZIPTest 1.1  (https://github.com/cdhooper/amiga_ziptest) tests the ZIP
 #                        fast memory chip by chip, even memory AmigaOS doesn't find:
 #                        ziptest
+#   A3000,  ramsey 2.0   (https://github.com/reinauer/ReRamsey) shows, tests and
+#   A4000                changes the settings of the RAMSEY DRAM controller (a
+#                        Commodore chip or a ReRamsey): page, burst and skip mode,
+#                        the refresh rate; ramsey PROBE tries which work
 #
 # They go into C:, or the drawer machine-tools-drawer gives; machine-tools: false
 # leaves them out.
 #
-# sdmac's release is a bare program, ZIPTest's an archive in its repository (a
-# commit's, so it doesn't change): a newer release means changing the URLs below.
+# sdmac's release is a bare program, ZIPTest's an archive and ramsey a program in
+# their repositories (a commit's, so they don't change): a newer release means
+# changing the URLs below.
 
 options:
   machine-tools: {default: true,
-                  help: "true: the machine's tools (the A3000's sdmac and ZIPTest); false: none"}
+                  help: "true: the machine's tools (the A3000's sdmac and ZIPTest, ramsey); false: none"}
   machine-tools-drawer: {default: "C:", help: 'where they go: "C:", "SYS:Tools/" ...'}
 
 step:
@@ -36,3 +41,9 @@ step:
     url: https://raw.githubusercontent.com/cdhooper/amiga_ziptest/89ba332a4a37d8df5920dbf4b660583f6f2e7be7/releases/ZIPTest-1.1.lha
     actions:
       - {copy: ZIPTest/ziptest, to: "{machine-tools-drawer}"}
+
+  - name: ramsey 2.0 (RAMSEY settings)
+    when: {model: [A3000, A4000], machine-tools: true}
+    url: https://raw.githubusercontent.com/reinauer/ReRamsey/c317a5ccad64668ae5e3b7a17ac177bfd96f23f9/tools/ramsey/ramsey
+    actions:
+      - {copy: ramsey, to: "{machine-tools-drawer}"}

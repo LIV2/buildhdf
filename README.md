@@ -95,7 +95,7 @@ together from include files, and `examples/` for the rest.
   MNT ZZ9000's drivers, set up for the graphics card it names (`graphics-card: zz9000`),
   the IBrowse web browser with Zune68 (MUI) and AmiSSL, the WBDock2 dock,
   ODFileSystem for CDs, DVDs and Blu-rays (with PhotoCD-DT), the A3000's sdmac and
-  ZIPTest, devtest, and LhA.
+  ZIPTest, ramsey for the A3000's and A4000's RAMSEY, devtest, and LhA.
 - **Looking inside images**: list, print, copy out and compare the files of `.hdf`,
   `.adf` and `.iso` images, and list the versions of their programs. Each build writes
   a manifest beside the image: what every step installed, and the versions.

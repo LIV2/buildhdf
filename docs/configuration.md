@@ -973,11 +973,14 @@ step:
 
 `machines/a3000.yaml` makes the machine an A3000 (`model: A3000`, `chiprev: ECS`,
 a CD drive at SCSI ID 2; the CPU stays the build's). The OS includes then install
-Chris Hooper's tools for its hardware into `C:`, from `machines/tools.yaml`, which
-they include at their end: `sdmac` 1.1, which identifies and tests the SDMAC, the
+the tools for its hardware into `C:`, from `machines/tools.yaml`, which they include
+at their end: Chris Hooper's `sdmac` 1.1, which identifies and tests the SDMAC, the
 WD33C93A SCSI controller and Ramsey, and `ziptest` from ZIPTest 1.1, which tests the
-ZIP memory chip by chip. `machine-tools-drawer: "SYS:Tools/"` puts them in another
-drawer; `machine-tools: false` leaves them out. A build that installs its OS another
+ZIP memory chip by chip, and `ramsey` 2.0 from ReRamsey, which shows, tests and
+changes the settings of the RAMSEY DRAM controller (page, burst and skip mode, the
+refresh rate; `ramsey PROBE` tries which work). An A4000 gets `ramsey` too.
+`machine-tools-drawer: "SYS:Tools/"` puts them in another drawer; `machine-tools:
+false` leaves them out. A build that installs its OS another
 way, such as from a `base:` disk, includes `machines/tools` after it.
 
 `devtest.yaml` installs his `devtest` 2.0 into `C:` (`devtest-drawer`), for
