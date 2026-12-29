@@ -37,8 +37,8 @@ options:                          # choices the includes offer
   # machine-tools-drawer: "C:"    # where they go: "C:", "SYS:Tools/" ...
   # roadshow: full                # full: Roadshow.lha from the media; demo: Roadshow-Demo-1.15.lha
   # network: none                 # the network adapter: genet, wifipi, a2065, ariadne, ariadne2,
-                                  # xsurf, zz9000, cnet, uaenet, another with network-device, or
-                                  # none
+                                  # xsurf, zz9000, cnet, daynaport, uaenet, another with
+                                  # network-device, or none
   # network-device: ""            # the driver of an adapter network doesn't list: plipbox.device
                                   # ...
   # network-unit: 0               # the driver's unit: 0, 1 ...

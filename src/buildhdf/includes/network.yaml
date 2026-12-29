@@ -19,6 +19,7 @@
 #   xsurf      Individual Computers X-Surf                        x-surf.device
 #   zz9000     MNT ZZ9000                                         ZZ9000Net.device
 #   cnet       NE2000-compatible PCMCIA card (CNet)               cnet.device
+#   daynaport  BlueSCSI V2 or ZuluSCSI Wi-Fi (boards/daynaport)   scsidayna.device
 #   uaenet     an emulator's network (WinUAE, FS-UAE)             uaenet.device
 #   none       no adapter: the stack is installed, nothing is set up
 # Any other name, with network-device: the driver's file name, e.g.
@@ -26,7 +27,8 @@
 #   network-device: plipbox.device
 #
 # The driver itself must be in DEVS:Networks: it comes with the card (or Emu68, or
-# the emulator), so give the build a step that copies it there, e.g.
+# the emulator; boards/zz9000 and boards/daynaport install theirs), so give the
+# build a step that copies it there, e.g.
 #   - host: drivers/genet.device
 #     actions: [{copy: genet.device, to: "DEVS:Networks"}]
 # AmiNetXDuo installs its own drivers for the Raspberry Pi (anxgenet, anxwifipi).
@@ -36,7 +38,7 @@
 options:
   network: {default: none,
             help: "the network adapter: genet, wifipi, a2065, ariadne, ariadne2, xsurf,
-                   zz9000, cnet, uaenet, another with network-device, or none"}
+                   zz9000, cnet, daynaport, uaenet, another with network-device, or none"}
   network-device: {default: "",
                    help: "the driver of an adapter network doesn't list: plipbox.device ..."}
   network-unit: {default: 0, help: "the driver's unit: 0, 1 ..."}
@@ -50,7 +52,7 @@ step:
   - name: "Check options: network"
     when:
       network-device: ""
-      not: {network: [none, genet, wifipi, a2065, ariadne, ariadne2, xsurf, zz9000, cnet, uaenet]}
+      not: {network: [none, genet, wifipi, a2065, ariadne, ariadne2, xsurf, zz9000, cnet, daynaport, uaenet]}
     fail: >-
       options: network: {network} is not an adapter network.yaml knows;
       give its SANA-II driver as network-device: (e.g. network-device: plipbox.device)
