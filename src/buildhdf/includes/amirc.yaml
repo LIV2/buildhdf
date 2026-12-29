@@ -1,0 +1,53 @@
+# AmIRC 3.9 (https://www.amirc.org), the IRC client, freeware since 2011 (no key).
+# It needs MUI (mui.yaml), such as Zune68, and bsdsocket.library, so include a
+# TCP/IP stack (roadshow, amitcp-ng, aminetxduo) before it:
+#   step:
+#     - include: zune68                  # or MUI, and options: {mui: installed}
+#     - include: roadshow
+#     - include: amirc
+#
+# AmIRC has no installer: its drawer is copied as AmIRC, the build for the CPU
+# (the 68000 one on a 68000 or 68010), and its vapor_toolkit.library into LIBS:.
+# It uses the MUI classes NList, Listtree, Textinput and Busy, which Zune68 has,
+# and Popplaceholder, which Zune68 doesn't: that comes from Aminet into
+# MUI:Libs/MUI. Options:
+#   amirc-drawer: "Work:"   the drawer the AmIRC drawer goes into; a drawer below
+#                           a volume ends in /: "Work:Internet/"
+#
+# The archive's name has its version in it, so a newer release means changing the
+# URLs below.
+
+options:
+  amirc-drawer: {default: "Work:",
+                 help: 'where the AmIRC drawer goes: "SYS:", "Work:Internet/" ...'}
+
+step:
+  - include: mui
+
+  - name: "Check: AmIRC needs MUI"
+    when: {mui: none}
+    fail: "AmIRC needs MUI: include zune68.yaml before it, or set
+      options: mui: installed when MUI is on the disk already"
+
+  - name: AmIRC 3.9 (68000)
+    when: {cpu: "<68020"}
+    url: https://www.amirc.org/files/amirc_39_68000.lha
+    actions:
+      - {makedir: "{amirc-drawer}", icon: true}
+      - {copy: AmIRC-68000, to: "{amirc-drawer}AmIRC", contents: true}
+      - {copy: AmIRC-68000.info, to: "{amirc-drawer}", newname: AmIRC.info}
+      - {copy: AmIRC-68000/Libs/vapor_toolkit.library, to: "LIBS:", version-check: true}
+
+  - name: AmIRC 3.9
+    when: {cpu: ">=68020"}
+    url: https://www.amirc.org/files/amirc_39_68020.lha
+    actions:
+      - {makedir: "{amirc-drawer}", icon: true}
+      - {copy: AmIRC-68020, to: "{amirc-drawer}AmIRC", contents: true}
+      - {copy: AmIRC-68020.info, to: "{amirc-drawer}", newname: AmIRC.info}
+      - {copy: AmIRC-68020/Libs/vapor_toolkit.library, to: "LIBS:", version-check: true}
+
+  - name: Popplaceholder.mcc 15.5
+    url: https://aminet.net/dev/mui/MCC_Popph.lha
+    actions:
+      - {copy: MCC_Popph/Libs/mui/Popplaceholder.mcc, to: "MUI:Libs/MUI", version-check: true}

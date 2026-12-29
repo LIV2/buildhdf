@@ -248,3 +248,10 @@ def test_netsurf_takes_the_libraries_for_the_cpu_and_fpu(tmp_path):
             ("68080", "68080", "guigfx.library_68060", "render.library_68060")):
         assert copies("guigfx.library 20.1", cpu, fpu) == ["libs/" + guigfx], (cpu, fpu)
         assert copies("render.library 32", cpu, fpu) == ["RenderLib_v32/libs/" + render], (cpu, fpu)
+
+
+def test_amirc_needs_mui_and_takes_the_build_for_the_cpu(tmp_path):
+    assert "Check: AmIRC needs MUI" in _plan_of(tmp_path, "amirc", **_OS32)
+    steps = _plan_of(tmp_path, "amirc", {"mui": "installed"}, **_OS32)
+    assert "AmIRC 3.9" in steps and "AmIRC 3.9 (68000)" not in steps
+    assert "AmIRC 3.9 (68000)" in _plan_of(tmp_path, "amirc", {"mui": "installed"}, cpu="68000", kickstart="40.68")

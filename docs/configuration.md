@@ -902,11 +902,12 @@ step:
 | `ibrowse.yaml` | IBrowse 3.1 from ibrowse-dev.net, and AmiSSL (`ibrowse-amissl: false` leaves it out). Without a key it is the demo; `ibrowse-key:` is the path of your key file (relative to the build file, or `"{media}/IBrowse3Key"`), copied into the IBrowse drawer. `ibrowse-drawer` says where that drawer goes (default `Work:`; a drawer below a volume ends in `/`: `"Work:Internet/"`). `ibrowse-colours` picks the toolbar images and transfer animation: `32`, `256` or `truecolour`; `auto`, the default, is `truecolour` with a `graphics-card:` and `32` without. Needs a 68020 and MUI. |
 | `netsurf.yaml` | NetSurf 3.13 from netsurf-browser.org, the ReAction build for AmigaOS 3, and AmiSSL (`netsurf-amissl: false` leaves it out). The libraries it needs come from Aminet into `LIBS:`: `guigfx.library` and `render.library`, the builds for the CPU and FPU, and `codesets.library` with its character sets. The program goes into a `NetSurf` drawer in `netsurf-drawer` (default `Work:`). Needs AmigaOS 3.2, a 68020 and 32 MB to browse. |
 | `amimail.yaml` | AmiMAIL 2.5, an IMAP and SMTP mail client, from Aminet, and AmiSSL (`amimail-amissl: false` leaves it out). The program goes into an `AmiMAIL` drawer in `amimail-drawer` (default `Work:`). `amimail-language: deutsch` adds the German catalog, `amimail-icon` picks the `mason` or the `classic` icon, and `amimail-sounds: false` leaves its new-mail sounds out of `SYS:Prefs/Presets/Notifications`. The accounts are set up on the Amiga. Needs AmigaOS 3.2 and a 68020. |
+| `amirc.yaml` | AmIRC 3.9, the IRC client, freeware, from amirc.org: its drawer as `AmIRC` in `amirc-drawer` (default `Work:`), the 68000 build below a 68020, `vapor_toolkit.library` into `LIBS:`, and the Popplaceholder MUI class from Aminet, which Zune68 lacks, into `MUI:Libs/MUI`. Needs MUI. |
 | `amismb.yaml` | AmiSMB, from Aminet: mounts SMB 2 and 3 shares as drives (`SMB0:`). Its drawer goes into `amismb-drawer` (default `Work:`); the shares are set up in its window on the Amiga, which keeps them, passwords in plain text, in `ENVARC:AmiSMB.cfg`. Runs on a 68000 with Kickstart 2.04. |
 
 `mui:` is `zune68`, `installed` (MUI is on the disk already: a `base:` image or a
 step of the build's own installed it) or `none` (the default), with which
-`ibrowse.yaml` stops the build. `mui.yaml` lists them.
+`ibrowse.yaml` and `amirc.yaml` stop the build. `mui.yaml` lists them.
 
 ## Recipe: a dock
 
