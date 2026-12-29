@@ -317,3 +317,23 @@ def test_bfg9060_options(tmp_path):
                           "bfg9060-flashtool": True}))
     assert plan == ["Sensei 1.6", "BFG9060 sensor", "BFG9060 flash cached", "FlashBFGCLI 0.5"]
 
+
+def _actions_of(include, step_name, options=None, system=None):
+    """The actions of a built-in include's step, for these options and machine."""
+    with open(os.path.join(BUILTIN_INCLUDES, include + ".yaml")) as f:
+        data = yaml.safe_load(f)
+    defaults, _ = machine.declared_options(data["options"])
+    step = next(s for s in data["step"] if s.get("name") == step_name)
+    m = machine.facts(system or {"kickstart": "47.115", "cpu": "68000"}, {**defaults, **(options or {})})
+    return machine.apply(step, m)["actions"]
+
+
+def test_uhctools_sets_up_what_its_installer_would():
+    """uhctools.yaml: the tools in uhctools-drawer, UHCBIN naming it (with the
+    ending /), its scripts protected +s, UHC-Startup run at boot."""
+    acts = _actions_of("uhctools", "UHC Tools", {"uhctools-drawer": "Work:UHC"})
+    text = {a["textfile"]: a["text"] for a in acts if "textfile" in a}
+    assert text["ENVARC:UHCBIN"] == "Work:UHC/" and text["ENVARC:UHC/ARCH"] == "os3"
+    assert {"run": 'Protect "Work:UHC/S/#?" +s QUIET'} in acts
+    startup = next(a for a in acts if "startup" in a)
+    assert startup["lines"][1] == '  Execute "Work:UHC/UHC-Startup"'

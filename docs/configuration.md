@@ -1111,6 +1111,21 @@ step:
 
 Sensei needs Kickstart 3.0.
 
+## Recipe: finding software on the Amiga
+
+Tools that search and fetch software from the Amiga itself, over its TCP/IP stack:
+
+```yaml
+step:
+  - include: os323
+  - include: roadshow                  # see Recipe: networking
+  - include: uhctools
+```
+
+| Include | What it installs |
+|---|---|
+| `uhctools.yaml` | UHC Tools: Shell commands and scripts that search and fetch from Aminet, WHDLoad, the Fred Fish discs, Modland and other archives (`aminetsearch`, `aminetget`, `whdget` …), with `aget` (HTTP and HTTPS), `sntp`, `unpack`, `head`, `tail` and more. The Aminet upload is an installer that fetches the tools from a UHC mirror; the build fetches that archive itself and sets up what the installer would: the tools in `uhctools-drawer` (`SYS:UHC`), the `UHC:` assign and Shell paths at boot, the `UHC` ENV variables and `S:uhcupdate`, which updates them. The mirror has only the latest release. |
+
 ## Reference
 
 ### Job file
