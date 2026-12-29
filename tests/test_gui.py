@@ -1,6 +1,10 @@
 """The window: its forms change the build file, and it runs the real command."""
 
 import os
+import plistlib
+import shutil
+import subprocess
+import sys
 import time
 
 import pytest
@@ -377,6 +381,83 @@ def test_stop(app, tmp_path):
 
 
 # --- real disks and files ----------------------------------------------------
+
+
+def fake_diskutil(monkeypatch, disks):
+    """disks: name -> what differs from a USB stick in its `diskutil info`."""
+    stick = {"WholeDisk": True, "TotalSize": 32_000_000_000, "MediaName": "Stick", "BusProtocol": "USB",
+             "VirtualOrPhysical": "Physical", "Internal": False, "Removable": True, "RemovableMedia": True,
+             "Ejectable": True}
+
+    def run(cmd, **kwargs):
+        if cmd == ["diskutil", "list", "-plist", "physical"]:
+            out = {"WholeDisks": list(disks)}
+        elif disks[cmd[-1]] is None:
+            raise subprocess.CalledProcessError(1, cmd)
+        else:
+            out = {**stick, **disks[cmd[-1]]}
+        return subprocess.CompletedProcess(cmd, 0, plistlib.dumps(out))
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(setuppage.subprocess, "run", run)
+
+
+def test_mac_disks_are_external_or_removable(monkeypatch):
+    fixed = {"Removable": False, "RemovableMedia": False}
+    fake_diskutil(monkeypatch, {
+        "disk0": {**fixed, "Internal": True, "Ejectable": False, "VirtualOrPhysical": "Unknown"},
+        "disk4": {},
+        "disk5": {**fixed, "MediaName": "USB SSD ", "TotalSize": 500_000_000_000},
+        "disk6": {"Internal": True, "BusProtocol": "Secure Digital", "VirtualOrPhysical": "Unknown",
+                  "MediaName": ""},
+        "disk7": None,  # unplugged
+        "disk8": {"TotalSize": 0},
+    })
+    assert setuppage.removable_disks() == [("/dev/disk4", "/dev/disk4: Stick, 32.0 GB"),
+                                           ("/dev/disk5", "/dev/disk5: USB SSD, 500.0 GB"),
+                                           ("/dev/disk6", "/dev/disk6: card, 32.0 GB")]
+
+
+@pytest.mark.parametrize("other", [
+    {"BusProtocol": "Disk Image", "VirtualOrPhysical": "Virtual", "MediaName": "Disk Image"},
+    {"BusProtocol": "Disk Image", "VirtualOrPhysical": "Unknown"},
+    {"BusProtocol": "Virtual Interface"},
+    {"VirtualOrPhysical": "Virtual"},  # an APFS container on a USB disk
+    {"RAIDMaster": True},
+    {"SystemImage": True},
+    {"OSInternalMedia": True},
+    {"WholeDisk": False},
+])
+def test_mac_disks_leave_out_images_and_virtual_disks(monkeypatch, other):
+    fake_diskutil(monkeypatch, {"disk4": other})
+    assert setuppage.removable_disks() == []
+
+
+@pytest.mark.parametrize("out", [b"", plistlib.dumps({})[:60], plistlib.dumps({}), plistlib.dumps([])])
+def test_mac_disks_when_diskutil_fails(monkeypatch, out):
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(setuppage.subprocess, "run", lambda cmd, **k: subprocess.CompletedProcess(cmd, 0, out))
+    assert setuppage.removable_disks() == []
+
+
+@pytest.mark.skipif(sys.platform != "darwin" or not shutil.which("hdiutil"), reason="macOS disk images")
+def test_mac_disks_leave_out_an_attached_image():
+    r = subprocess.run(["hdiutil", "attach", "-nomount", "ram://8192"], capture_output=True, text=True)
+    if r.returncode != 0:
+        pytest.skip(f"hdiutil attach: {r.stderr.strip()}")
+    dev = r.stdout.split()[0]
+    try:
+        assert dev not in [path for path, _ in setuppage.removable_disks()]
+    finally:
+        subprocess.run(["hdiutil", "detach", dev], capture_output=True)
+
+
+def test_a_found_disk_can_be_picked(window, monkeypatch):
+    with monkeypatch.context() as m:
+        fake_diskutil(m, {"disk4": {}})
+        window.setup.kind.setCurrentIndex(1)
+    pick(window.setup.disk, "/dev/disk4")
+    assert data(window)["target"]["disk"] == "/dev/disk4"
 
 
 def test_a_disk_that_cant_be_written_never_starts(window, monkeypatch):

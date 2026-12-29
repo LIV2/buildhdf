@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import plistlib
 import subprocess
 import sys
+from xml.parsers.expat import ExpatError
 
 from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtWidgets import (
@@ -29,9 +31,45 @@ FILE_SYSTEM_COLUMN, ICON_COLUMN = 4, 5
 KEYS = ("name", "label", "size", "bootable", "dostype")
 
 
+DISKUTIL_ERRORS = (OSError, ValueError, KeyError, TypeError, AttributeError, ExpatError,
+                   subprocess.SubprocessError)
+
+
+def _diskutil(*args) -> dict:
+    return plistlib.loads(subprocess.run(["diskutil", *args], capture_output=True, timeout=5, check=True).stdout)
+
+
+def _mac_disks() -> list[tuple[str, str]]:
+    """External disks and cards in a built-in slot. Disk images say they are external
+    and removable too, so they, APFS containers and other virtual disks are left out."""
+    try:
+        names = list(_diskutil("list", "-plist", "physical")["WholeDisks"])
+    except DISKUTIL_ERRORS:
+        return []
+    found = []
+    for name in names:
+        try:
+            info = _diskutil("info", "-plist", name)
+            size = int(info.get("TotalSize") or info.get("Size") or 0)
+        except DISKUTIL_ERRORS:  # unplugged meanwhile
+            continue
+        virtual = (info.get("VirtualOrPhysical") == "Virtual"
+                   or info.get("BusProtocol") in ("Disk Image", "Virtual Interface")
+                   or any(info.get(key) for key in ("RAIDMaster", "SystemImage", "OSInternalMedia")))
+        # Many USB disks and card readers call their media fixed: being external is enough.
+        removable = info.get("Internal") is False or info.get("RemovableMedia") or info.get("Removable")
+        if info.get("WholeDisk") and size and removable and not virtual:
+            path = f"/dev/{name}"
+            model = str(info.get("MediaName") or "").strip() or "card"
+            found.append((path, f"{path}: {model}, {size / 1e9:.1f} GB"))
+    return found
+
+
 def removable_disks() -> list[tuple[str, str]]:
     """(device, description) of the cards and USB disks in this computer. Fixed disks
     are left out on purpose; their path can still be typed."""
+    if sys.platform == "darwin":
+        return _mac_disks()
     if not sys.platform.startswith("linux"):
         return []
     try:
