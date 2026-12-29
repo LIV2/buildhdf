@@ -31,9 +31,10 @@
 #                              "15=R5G5B5,16=R5G6B5,32=B8G8R8A8"; auto: the
 #                              graphics-card's, where this file knows it (zz9000,
 #                              uae); others stop the build until it is given.
-#                              Picasso96's formats: 15/16 bit R5G6B5PC, R5G5B5PC,
-#                              R5G6B5, R5G5B5, B5G6R5PC, B5G5R5PC; 24 bit R8G8B8,
-#                              B8G8R8; 32 bit A8R8G8B8, A8B8G8R8, R8G8B8A8, B8G8R8A8
+#                              Picasso96's formats: 15 bit R5G5B5PC, R5G5B5,
+#                              B5G5R5PC; 16 bit R5G6B5PC, R5G6B5, B5G6R5PC; 24 bit
+#                              R8G8B8, B8G8R8; 32 bit A8R8G8B8, A8B8G8R8, R8G8B8A8,
+#                              B8G8R8A8
 #                              (ScreenMode shows a mode's: "16bit PC" is R5G6B5PC,
 #                              "32bit BGRA" B8G8R8A8)
 #
@@ -55,7 +56,8 @@ step:
     actions:
       - &mode {screenmode: "{screenmode}", depth: "{screenmode-depth}", chiprev: "{chiprev}",
                formats: "{screenmode-formats}", when: {not: {screenmode-formats: auto}}}
-      # what the cards' drivers use (their source, and what ScreenMode lists)
+      # what the cards' drivers use: the ZZ9000's from its source (16 bit checked on an
+      # A4000: ScreenMode saved 0x50061102 for 1024x768), uaegfx's as ScreenMode lists them
       - {<<: *mode, formats: "15=R5G5B5,16=R5G6B5,32=B8G8R8A8",
          when: {screenmode-formats: auto, graphics-card: zz9000}}
       - {<<: *mode, formats: "15=R5G5B5PC,16=R5G6B5PC,32=B8G8R8A8",

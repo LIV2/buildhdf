@@ -40,6 +40,27 @@ def test_the_ids_measured_with_uaegfx():
     assert [_rtg_id(r, b, uae) for b in (8, 16, 32)] == [0x50001000, 0x50001100, 0x50001303]
 
 
+def test_the_ids_ScreenMode_saved_on_an_A4000_with_a_ZZ9000():
+    """ENVARC:Sys/screenmode.prefs from an A4000's CF card, saved by ScreenMode for
+    ZZ9000:1024x768 in 16 bit; its settings have that resolution as 0x50061000."""
+    saved = bytes.fromhex("464f524d000000365052454650524844000000060000000000005343524d0000001c"
+                          "0000000000000000000000000000000050061102ffffffff00100001")
+    zz = settings((0x50061000, 1024, 768, "ZZ9000:1024x768", {8: True, 16: True, 32: True}))
+    assert prefs_bytes(*resolve("1024x768x16", settings=zz, formats=ZZ_FORMATS)) == saved
+
+
+def test_rtg_librarys_format_words():
+    """rtg.library's table: the B5..PC formats take 0x202 and 0x203; a format of
+    another depth is refused."""
+    r = P96Resolution("X:640x480", 640, 480, 0x50001000, {15: True, 16: True, 24: True})
+    assert _rtg_id(r, 16, {16: "B5G6R5PC"}) == 0x50001202
+    assert _rtg_id(r, 15, {15: "B5G5R5PC"}) == 0x50001203
+    assert _rtg_id(r, 15, {15: "R5G5B5"}) == 0x50001103
+    assert _rtg_id(r, 24, {24: "B8G8R8"}) == 0x50001201
+    with pytest.raises(ScreenModeError, match="R5G5B5 is not a 16-bit Picasso96 format"):
+        _rtg_id(r, 16, {16: "R5G5B5"})
+
+
 def test_picasso96_settings_and_modes():
     rs = p96_resolutions(ZZ)
     assert [(r.name, r.width, r.height, r.id, r.depths) for r in rs] == [
