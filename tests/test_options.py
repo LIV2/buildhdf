@@ -348,3 +348,14 @@ def test_amipkg_receipt_and_boot_integration():
     assert "PROGDIR:amipkg-mui\n" in text["Work:amipkg/db/files/amipkg.files"]
     assert [a["lines"][1] for a in acts if "startup" in a] == ['  Assign >NIL: AMIPKG: "Work:amipkg"']
     assert not [a for a in _actions_of("amipkg", "amipkg", {"amipkg-system": False}) if "startup" in a]
+
+
+def test_aminetbrowser_takes_the_build_for_the_cpu():
+    """aminetbrowser.yaml: the 68000 build below a 68020, else the 68020 one,
+    as AminetBrowser, with the Workbench's tool icon."""
+    for cpu, build in (("68000", "AminetBrowser_000"), ("68020", "AminetBrowser_020"), ("68060", "AminetBrowser_020")):
+        acts = _actions_of("aminetbrowser", "AminetBrowser", system={"kickstart": "40.68", "cpu": cpu})
+        progs = [a for a in acts if a.get("newname") == "AminetBrowser"]
+        assert [a["copy"] for a in progs] == ["AminetBrowser/" + build], cpu
+    icon = next(a for a in acts if a.get("newname") == "AminetBrowser.info")
+    assert icon["copy"] == "ENVARC:Sys/def_tool.info" and icon["to"] == "Work:AminetBrowser"
