@@ -1,0 +1,35 @@
+# AminetBrowser (Juen, https://aminet.net/package/util/misc/AminetBrowser), a
+# GadTools window that browses Aminet's categories, searches it, shows readmes and
+# recent uploads, and downloads files. It needs a TCP/IP stack when it runs.
+#   step:
+#     - include: os323
+#     - include: roadshow
+#     - include: aminetbrowser
+#
+# The build for the CPU (68000 or 68020) goes into an AminetBrowser drawer, with
+# its readme and a tool icon (the Workbench's default one). Options:
+#   aminetbrowser-drawer: "Work:"   where the AminetBrowser drawer goes; a drawer
+#                                   below a volume ends in /
+#
+# The URL is Aminet's latest upload.
+
+options:
+  aminetbrowser-drawer: {default: "Work:", help: 'where the AminetBrowser drawer goes: "Work:", "SYS:Tools/" ...'}
+
+step:
+  - name: "Check: AminetBrowser needs Kickstart 2.04"
+    when: {kickstart: "<37"}
+    fail: "AminetBrowser needs AmigaOS 2.04 (Kickstart 37) or later"
+
+  - name: AminetBrowser
+    url: https://aminet.net/util/misc/AminetBrowser.lha
+    actions:
+      - {makedir: "{aminetbrowser-drawer}", icon: true}
+      - {makedir: "{aminetbrowser-drawer}AminetBrowser", icon: true}
+      - {copy: AminetBrowser/AminetBrowser_000, to: "{aminetbrowser-drawer}AminetBrowser", newname: AminetBrowser,
+         when: {cpu: "<68020"}}
+      - {copy: AminetBrowser/AminetBrowser_020, to: "{aminetbrowser-drawer}AminetBrowser", newname: AminetBrowser,
+         when: {cpu: ">=68020"}}
+      - {copy: AminetBrowser/AminetBrowser.readme, to: "{aminetbrowser-drawer}AminetBrowser"}
+      - {copy: "ENVARC:Sys/def_tool.info", to: "{aminetbrowser-drawer}AminetBrowser", newname: AminetBrowser.info,
+         optional: true}

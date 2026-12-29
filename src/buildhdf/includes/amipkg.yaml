@@ -1,0 +1,54 @@
+# amipkg (Thomas Luebker, https://aminet.net/package/util/sys/amipkg), a package
+# manager for AmigaOS 3.x: it installs, updates and removes software from a signed
+# catalog of 200+ freely-distributable programs, picking the build for the CPU,
+# from the Shell (amipkg avail, install, upgrade, remove ...), a GadTools window
+# (amipkg-gui) or a MUI one (amipkg-mui).
+#   step:
+#     - include: os323
+#     - include: roadshow           # amipkg downloads with a TCP/IP stack
+#     - include: amissl             # optional: for https-only hosts such as GitHub
+#     - include: amipkg
+#
+# amipkg lives in its drawer (as MUI: does), with the catalog for browsing
+# offline; the build does what its Install script does there: the data drawers,
+# and the receipt that lets "amipkg upgrade amipkg" update it. Options:
+#   amipkg-drawer: "Work:"     where the amipkg drawer goes; a drawer below a
+#                              volume ends in /
+#   amipkg-system: true        true: also the AMIPKG: assign and its Shell path at
+#                              boot (S:User-Startup), as its Install-System does, so
+#                              "amipkg" works in every Shell; false: only the drawer
+# amipkg uses C:LhA: AmigaOS 3.2 has it; for older ones, include lha.
+#
+# The URL is Aminet's latest upload; the receipt names 0.7.12, the version this
+# file was written for. With a newer upload "amipkg check" offers amipkg itself
+# as an update once, and the upgrade puts the receipt right.
+
+options:
+  amipkg-drawer: {default: "Work:", help: 'where the amipkg drawer goes: "Work:", "SYS:Tools/" ...'}
+  amipkg-system: {default: true, help: "true: the AMIPKG: assign and Shell path at boot; false: only the drawer"}
+
+step:
+  - name: "Check: amipkg needs Kickstart 3.0"
+    when: {kickstart: "<39"}
+    fail: "amipkg needs AmigaOS 3.0 (Kickstart 39) or later"
+
+  - name: amipkg
+    url: https://aminet.net/util/sys/amipkg.lha
+    actions:
+      - {makedir: "{amipkg-drawer}", icon: true}
+      - {makedir: "{amipkg-drawer}amipkg", icon: true}
+      - {copy: "#?", to: "{amipkg-drawer}amipkg"}
+      # what its Install script does: the data drawers, and its own receipt
+      - {makedir: "{amipkg-drawer}amipkg/cache"}
+      - {makedir: "{amipkg-drawer}amipkg/config"}
+      - {makedir: "{amipkg-drawer}amipkg/db"}
+      - {makedir: "{amipkg-drawer}amipkg/db/files"}
+      - {makedir: "{amipkg-drawer}amipkg/db/scripts"}
+      - {textfile: "{amipkg-drawer}amipkg/db/installed.txt", text: "amipkg|0.7.12|1|0\n"}
+      - textfile: "{amipkg-drawer}amipkg/db/files/amipkg.files"
+        text: "PROGDIR:amipkg\nPROGDIR:amipkg-gui\nPROGDIR:amipkg-gui.info\nPROGDIR:amipkg-mui\n\
+               PROGDIR:amipkg-mui.info\nPROGDIR:amipkg.guide\n"
+      - startup: amipkg
+        when: {amipkg-system: true}
+        lines: ['If EXISTS "{amipkg-drawer}amipkg"', '  Assign >NIL: AMIPKG: "{amipkg-drawer}amipkg"',
+                "  Path >NIL: AMIPKG: ADD", "EndIf"]

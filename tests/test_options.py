@@ -318,6 +318,48 @@ def test_bfg9060_options(tmp_path):
     assert plan == ["Sensei 1.6", "BFG9060 sensor", "BFG9060 flash cached", "FlashBFGCLI 0.5"]
 
 
+def _actions_of(include, step_name, options=None, system=None):
+    """The actions of a built-in include's step, for these options and machine."""
+    with open(os.path.join(BUILTIN_INCLUDES, include + ".yaml")) as f:
+        data = yaml.safe_load(f)
+    defaults, _ = machine.declared_options(data["options"])
+    step = next(s for s in data["step"] if s.get("name") == step_name)
+    m = machine.facts(system or {"kickstart": "47.115", "cpu": "68000"}, {**defaults, **(options or {})})
+    return machine.apply(step, m)["actions"]
+
+
+def test_uhctools_sets_up_what_its_installer_would():
+    """uhctools.yaml: the tools in uhctools-drawer, UHCBIN naming it (with the
+    ending /), its scripts protected +s, UHC-Startup run at boot."""
+    acts = _actions_of("uhctools", "UHC Tools", {"uhctools-drawer": "Work:UHC"})
+    text = {a["textfile"]: a["text"] for a in acts if "textfile" in a}
+    assert text["ENVARC:UHCBIN"] == "Work:UHC/" and text["ENVARC:UHC/ARCH"] == "os3"
+    assert {"run": 'Protect "Work:UHC/S/#?" +s QUIET'} in acts
+    startup = next(a for a in acts if "startup" in a)
+    assert startup["lines"][1] == '  Execute "Work:UHC/UHC-Startup"'
+
+
+def test_amipkg_receipt_and_boot_integration():
+    """amipkg.yaml: what its Install script does (its own receipt), and the
+    AMIPKG: assign and path at boot only with amipkg-system."""
+    acts = _actions_of("amipkg", "amipkg", system={"kickstart": "47.115"})
+    text = {a["textfile"]: a["text"] for a in acts if "textfile" in a}
+    assert text["Work:amipkg/db/installed.txt"].startswith("amipkg|")
+    assert "PROGDIR:amipkg-mui\n" in text["Work:amipkg/db/files/amipkg.files"]
+    assert [a["lines"][1] for a in acts if "startup" in a] == ['  Assign >NIL: AMIPKG: "Work:amipkg"']
+    assert not [a for a in _actions_of("amipkg", "amipkg", {"amipkg-system": False}) if "startup" in a]
+
+
+def test_aminetbrowser_takes_the_build_for_the_cpu():
+    """aminetbrowser.yaml: the 68000 build below a 68020, else the 68020 one,
+    as AminetBrowser, with the Workbench's tool icon."""
+    for cpu, build in (("68000", "AminetBrowser_000"), ("68020", "AminetBrowser_020"), ("68060", "AminetBrowser_020")):
+        acts = _actions_of("aminetbrowser", "AminetBrowser", system={"kickstart": "40.68", "cpu": cpu})
+        progs = [a for a in acts if a.get("newname") == "AminetBrowser"]
+        assert [a["copy"] for a in progs] == ["AminetBrowser/" + build], cpu
+    icon = next(a for a in acts if a.get("newname") == "AminetBrowser.info")
+    assert icon["copy"] == "ENVARC:Sys/def_tool.info" and icon["to"] == "Work:AminetBrowser"
+
 def test_kicksmash_icon_and_smashfs_at_boot():
     """boards/kicksmash.yaml: SmashTool's high-colour icon with a graphics card,
     and smashfs started at boot only with kicksmash-smashfs."""

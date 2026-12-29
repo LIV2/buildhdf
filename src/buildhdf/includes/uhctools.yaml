@@ -1,0 +1,48 @@
+# UHC Tools (Patrik Axelsson, David Eriksson, https://aminet.net/package/util/misc/UHCTools):
+# Shell commands and scripts that search and fetch from Aminet, WHDLoad, the Fred
+# Fish discs, Modland and other archives (aminetsearch, aminetget, whdget ...),
+# aget (HTTP and HTTPS downloads), sntp (sets the clock), unpack, head, tail and
+# more; uhcupdate updates them.
+#   step:
+#     - include: os323
+#     - include: roadshow           # they need a TCP/IP stack to fetch anything
+#     - include: uhctools
+#
+# The Aminet archive is only an installer that fetches the tools from the UHC
+# mirrors; this file fetches that archive (uhctools_os3.lha) itself, as the
+# installer does, and sets up what the installer would: the drawer and its UHC:
+# assign and paths (UHC-Startup, from S:User-Startup), the ENV variables (UHCBIN
+# and UHC/...) and S:uhcupdate. Options:
+#   uhctools-drawer: "SYS:UHC"   where the tools go, without an ending /:
+#                                "SYS:UHC", "Work:UHC" ...
+#
+# The mirror always has the latest release, so builds on different days can get
+# different versions.
+
+options:
+  uhctools-drawer: {default: "SYS:UHC", help: 'where UHC Tools go, without an ending /: "SYS:UHC", "Work:UHC" ...'}
+
+step:
+  - name: "Check: UHC Tools need Kickstart 2.04"
+    when: {kickstart: "<37"}
+    fail: "UHC Tools need AmigaOS 2.04 (Kickstart 37) or later"
+
+  - name: UHC Tools
+    url: http://uhc.driar.se/uhctools_os3.lha
+    actions:
+      - {makedir: "{uhctools-drawer}", icon: true}
+      - {copy: "#?", to: "{uhctools-drawer}"}
+      - {run: 'Protect "{uhctools-drawer}/S/#?" +s QUIET'}   # scripts: the Shell runs them by name
+      - {run: 'Copy "{uhctools-drawer}/S/uhcupdate" S: CLONE QUIET'}
+      # what the installer sets with SetENV, and copies to ENVARC:
+      - {textfile: "ENVARC:UHCBIN", text: "{uhctools-drawer}/"}
+      - {makedir: "ENVARC:UHC"}
+      - {textfile: "ENVARC:UHC/TEMPDIR", text: "T:"}
+      - {textfile: "ENVARC:UHC/SHOWARCHIVER", text: "0"}
+      - {textfile: "ENVARC:UHC/SHOWPROGRESS", text: "1"}
+      - {textfile: "ENVARC:UHC/SEARCHURL", text: "uhc.megaburken.net/uhcsearch"}
+      - {textfile: "ENVARC:UHC/READER", text: "type"}
+      - {textfile: "ENVARC:UHC/AMINETMIRROR", text: "de.aminet.net/aminet/"}
+      - {textfile: "ENVARC:UHC/ARCH", text: "os3"}
+      - startup: UHC
+        lines: ['If EXISTS "{uhctools-drawer}/UHC-Startup"', '  Execute "{uhctools-drawer}/UHC-Startup"', "EndIf"]
