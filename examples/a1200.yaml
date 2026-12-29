@@ -32,8 +32,8 @@ options:                          # choices the includes offer
   # cd-unit: 1                    # its unit there: 0, 1, 2 ...; empty: the machine file gives it
   glowicons: true                 # true: GlowIcons; false: the standard icons
   mmulib: true                    # true: the latest MMULib from Aminet; false: none
-  # machine-tools: true           # true: the machine's tools (the A3000's sdmac and ZIPTest);
-                                  # false: none
+  # machine-tools: true           # true: the machine's tools (the A3000's sdmac and ZIPTest,
+                                  # ramsey, SetBatt); false: none
   # machine-tools-drawer: "C:"    # where they go: "C:", "SYS:Tools/" ...
   # roadshow: full                # full: Roadshow.lha from the media; demo: Roadshow-Demo-1.15.lha
   # network: none                 # the network adapter: genet, wifipi, a2065, ariadne, ariadne2,

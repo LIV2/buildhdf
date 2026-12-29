@@ -509,17 +509,21 @@ def test_the_cd_drive_is_the_machines_unless_the_build_says(tmp_path):
 
 
 def test_machine_tools_come_after_the_os(tmp_path):
-    """The OS includes end with machines/tools: an A3000 gets sdmac and ZIPTest in
-    the new C:, after the OS, whichever order the build names its files in."""
+    """The OS includes end with machines/tools: an A3000 gets sdmac, ZIPTest,
+    ramsey and SetBatt in the new C:, after the OS, whichever order the build names
+    its files in; an A4000 ramsey and SetBatt."""
+    tools = ("sdmac", "ZIPTest", "ramsey", "SetBatt")
     b = Build({"step": [{"include": "machines/a3000"}, {"include": "os323"}]}, str(tmp_path))
     plan = _plan(b)
     assert plan[:2] == ["AmigaOS 3.2", "AmigaOS 3.2.3"]
-    assert [n.split(" (")[0] for n in plan[-2:]] == ["sdmac 1.1", "ZIPTest 1.1"]
+    assert [n.split(" (")[0] for n in plan[-4:]] == ["sdmac 1.1", "ZIPTest 1.1", "ramsey 2.0", "SetBatt 1.2"]
+    b = Build({"step": [{"include": "machines/a4000"}, {"include": "os323"}]}, str(tmp_path))
+    assert [n.split(" (")[0] for n in _plan(b) if n.startswith(tools)] == ["ramsey 2.0", "SetBatt 1.2"]
     b = Build({"step": [{"include": "machines/a1200"}, {"include": "os31"}]}, str(tmp_path))
-    assert not any(n.startswith(("sdmac", "ZIPTest")) for n in _plan(b))
+    assert not any(n.startswith(tools) for n in _plan(b))
     b = Build({"options": {"machine-tools": False}, "step": [{"include": "machines/a3000"}, {"include": "os314"}]},
               str(tmp_path))
-    assert not any(n.startswith(("sdmac", "ZIPTest")) for n in _plan(b))
+    assert not any(n.startswith(tools) for n in _plan(b))
 
 
 def test_boards(tmp_path):
