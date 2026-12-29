@@ -1,0 +1,88 @@
+# NetSurf 3.13 (https://www.netsurf-browser.org), the web browser with CSS, for
+# AmigaOS 3: the ReAction build of its OS4 port. HTTPS comes from AmiSSL
+# (amissl.yaml, included here). It needs AmigaOS 3.2 and bsdsocket.library, so
+# include a TCP/IP stack (roadshow, amitcp-ng, aminetxduo) before it:
+#   step:
+#     - include: os323
+#     - include: roadshow
+#     - include: netsurf
+#
+# Its own installer, from netsurf-browser.org, and the libraries it needs from
+# Aminet, into LIBS:: guigfx.library and render.library, the builds for the CPU
+# and FPU, and codesets.library with its character sets in LIBS:Charsets.
+# Options:
+#   netsurf-drawer: "Work:"   the drawer the NetSurf drawer goes into (the
+#                             installer puts the program straight into the drawer
+#                             it is given, so buildhdf makes NetSurf there); a
+#                             drawer below a volume ends in /: "Work:Internet/"
+#   netsurf-amissl: true      false: the build includes amissl.yaml itself
+# Needs a 68020 or later, and 32 MB of memory to browse.
+#
+# The archive's name has its version in it, so a newer release means changing the
+# URL below.
+
+options:
+  netsurf-drawer: {default: "Work:",
+                   help: 'where the NetSurf drawer goes: "SYS:", "Work:Internet/" ...'}
+  netsurf-amissl: {default: true, help: "false: the build includes amissl.yaml itself"}
+
+step:
+  - name: "Check: NetSurf needs a 68020"
+    when: {cpu: "<68020"}
+    fail: "NetSurf needs a 68020 or later; the build is for a {cpu}"
+
+  - name: "Check: NetSurf needs AmigaOS 3.2"
+    when: {kickstart: "<47"}
+    fail: "NetSurf for AmigaOS 3 needs AmigaOS 3.2 or later (its ReAction classes)"
+
+  - include: amissl
+    when: {netsurf-amissl: true}
+
+  # the 68020 builds use no FPU; the 68040 and 68060 builds need one
+  - name: guigfx.library 20.1
+    url: https://aminet.net/dev/misc/guigfxlib.lha
+    actions:
+      - {copy: libs/guigfx.library, to: "LIBS:", version-check: true, when: {fpu: false}}
+      - {copy: {68060: libs/guigfx.library_68060, 68040: libs/guigfx.library_68040,
+                default: libs/guigfx.library_FPU},
+         to: "LIBS:", newname: guigfx.library, version-check: true, when: {fpu: true}}
+      - {copy: Prefs/Env-Archive/guigfx, to: "ENVARC:"}
+
+  - name: render.library 32
+    url: https://aminet.net/dev/misc/renderlib68k.lha
+    actions:
+      - {copy: RenderLib_v32/libs/render.library, to: "LIBS:", version-check: true,
+         when: {any: [{cpu: "<68040"}, {fpu: false}]}}
+      - {copy: {68060: RenderLib_v32/libs/render.library_68060,
+                default: RenderLib_v32/libs/render.library_68040},
+         to: "LIBS:", newname: render.library, version-check: true,
+         when: {cpu: ">=68040", fpu: true}}
+
+  - name: codesets.library 6.22
+    url: https://aminet.net/util/libs/codesets-6.22.lha
+    actions:
+      - {copy: codesets/Libs/AmigaOS3/codesets.library, to: "LIBS:", version-check: true}
+      - {copy: "codesets/Charsets/#?", to: "LIBS:Charsets", icons: false}
+
+  - name: NetSurf drawer
+    actions:
+      - {makedir: "{netsurf-drawer}", icon: true}
+      - {makedir: "{netsurf-drawer}NetSurf", icon: true}
+
+  - name: NetSurf 3.13
+    url: {url: "https://download.netsurf-browser.org/netsurf/releases/pre-built/amigaos3/netsurf-3.13.lha",
+          icon: NetSurf/Install.info}
+    answer:
+      - {function: askdir, prompt: Where would you like to install NetSurf,
+         value: "{netsurf-drawer}NetSurf", always: true}
+      - {function: askchoice, prompt: Please select theme, value: Default, always: true}
+      # FixFonts doesn't run in buildhdf, and the OS's fonts need no fixing
+      - {function: askbool, prompt: Installer will run FixFonts, value: false, always: true}
+
+
+  # the names of the ARexx menu's entries: the installer notes them on the scripts
+  # in the archive before it copies them, which buildhdf keeps read-only
+  - name: NetSurf ARexx menu
+    actions:
+      - {run: 'Filenote "{netsurf-drawer}NetSurf/Rexx/CloseTabs.nsrx" "Close other tabs"'}
+      - {run: 'Filenote "{netsurf-drawer}NetSurf/Rexx/ViewSource.nsrx" "View source"'}

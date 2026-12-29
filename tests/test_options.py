@@ -224,3 +224,27 @@ def test_amimail_checks_and_answers(tmp_path):
     assert a["where AmiMAIL Free should be installed"] == "Work:Internet/AmiMAIL"
     assert (a["Select the language to install"], a["Select Icon to install"], a["custom notification sounds"]) == \
         ("Deutsch/German", "AmiMAIL Classic", "No")
+
+
+def test_netsurf_takes_the_libraries_for_the_cpu_and_fpu(tmp_path):
+    """netsurf.yaml: AmigaOS 3.2, a 68020 and AmiSSL; guigfx.library and
+    render.library, the 68020 builds without an FPU, the FPU, 68040 and 68060
+    builds with one (render.library has no 68020 FPU build; a 68080 gets the
+    68060's, as from every choice by CPU)."""
+    _checks_of_an_amissl_app(tmp_path, "netsurf", "NetSurf")
+    data, defaults = _builtin("netsurf")
+    steps = {s.get("name"): s for s in data["step"]}
+
+    def copies(step, cpu, fpu):
+        m = machine.facts({"cpu": cpu, "fpu": fpu}, defaults)
+        return [a["copy"] for a in machine.apply(steps[step], m)["actions"] if "library" in str(a.get("copy"))]
+
+    for cpu, fpu, guigfx, render in (
+            ("68020", "NOFPU", "guigfx.library", "render.library"),
+            ("68030", "68882", "guigfx.library_FPU", "render.library"),
+            ("68040", "NOFPU", "guigfx.library", "render.library"),
+            ("68040", "68040", "guigfx.library_68040", "render.library_68040"),
+            ("68060", "68060", "guigfx.library_68060", "render.library_68060"),
+            ("68080", "68080", "guigfx.library_68060", "render.library_68060")):
+        assert copies("guigfx.library 20.1", cpu, fpu) == ["libs/" + guigfx], (cpu, fpu)
+        assert copies("render.library 32", cpu, fpu) == ["RenderLib_v32/libs/" + render], (cpu, fpu)
