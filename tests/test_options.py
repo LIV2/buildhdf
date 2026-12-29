@@ -153,6 +153,19 @@ def test_datatypes_take_the_cpus_build_and_switch_the_os_ones_off():
     assert urls == ["LumiGIF.lha"]
     assert lumi("68030", **{"datatypes": "warp", "datatypes-pictures": ["png", "webp"], "datatypes-sounds": []}) == ([], [])
 
+def test_amigent_copies_its_drawer_and_starts_nothing():
+    """amigent.yaml: the Amigent drawer into amigent-drawer; no startup and no key,
+    which amigent-setup gives it."""
+    with open(os.path.join(BUILTIN_INCLUDES, "amigent.yaml")) as f:
+        data = yaml.safe_load(f)
+    defaults, _ = machine.declared_options(data["options"])
+    step = next(s for s in data["step"] if s.get("name") == "Amigent")
+    m = machine.facts({"cpu": "68000"}, dict(defaults, **{"amigent-drawer": "Work:Internet/"}))
+    actions = machine.apply(step, m)["actions"]
+    assert {"copy": "Amigent", "to": "Work:Internet/"} in actions
+    assert not [a for a in actions if "startup" in a or "S:amigent.key" in str(a)]
+
+
 def test_bebbossh_library_and_server():
     """bebbossh.yaml: libbebbocrypt.library's build for the CPU (the 68040 one
     for a 68080), and bebbosshd started at boot only with bebbossh-server."""

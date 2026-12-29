@@ -847,6 +847,26 @@ Amigas built from the same file don't share one. Logins:
 
 Without either the build stops: nobody could log in.
 
+## Recipe: remote desktop and AI agent (Amigent)
+
+`amigent.yaml` puts the Amiga half of [Amigent](https://github.com/akustikrausch/amigent),
+the latest from Aminet, into `Work:` as the drawer `Amigent`: `amigentd` (and
+`amigentd.000` for a 68000), the status and monitor windows, Amigent-Update and the
+guide. `amigent-drawer` names another drawer (`"SYS:"`, `"Work:Internet/"`). It needs
+AmigaOS 2.04 and a TCP/IP stack, which the build includes itself:
+
+```yaml
+step:
+  - include: os323
+  - include: aminetxduo
+  - include: amigent
+```
+
+Nothing starts at boot and the Amiga has no key yet: set it up as Amigent's ReadMe
+says. Double-click `amigentd` in the drawer, then run `amigent-setup` on the PC or Mac.
+It copies `amigentd` to `C:`, starts it from `S:User-Startup` and gives the Amiga its
+key.
+
 ## Recipe: graphics cards
 
 Two RTG systems have includes, and both set up the graphics card the build names

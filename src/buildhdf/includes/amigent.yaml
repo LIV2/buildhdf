@@ -1,0 +1,35 @@
+# Amigent (https://github.com/akustikrausch/amigent), the remote desktop and AI
+# agent for Amigas, the latest from Aminet: its Amiga half, the Amigent drawer with
+# amigentd (amigentd.000 for a 68000, amigentd.os4 for AmigaOS 4), the status and
+# monitor windows, Amigent-Update and the guide.
+#   step:
+#     - include: aminetxduo              # a TCP/IP stack (or roadshow, amitcp-ng)
+#     - include: amigent
+#
+# Only the drawer is installed: nothing starts at boot and there is no key yet.
+# Set it up as Amigent's ReadMe says: on the Amiga double-click amigentd in the
+# drawer (or "amigentd SETUP" in a Shell), then on the PC or Mac run
+# amigent-setup, which copies amigentd to C:, starts it from S:User-Startup and
+# gives the Amiga its key. Until then amigentd isn't running, so nothing on the
+# network can reach the Amiga through it. Option:
+#   amigent-drawer: "Work:"   the drawer the Amigent drawer goes into; a drawer
+#                             below a volume ends in /: "Work:Internet/"
+#
+# amigentd needs AmigaOS 2.04 or later and a TCP/IP stack (bsdsocket.library),
+# which the build includes itself. Downloaded once and cached in
+# ~/.cache/buildhdf/downloads; a build asks Aminet whether there is a newer one.
+
+options:
+  amigent-drawer: {default: "Work:",
+                   help: 'where the Amigent drawer goes: "Work:", "SYS:", "Work:Internet/" ...'}
+
+step:
+  - name: "Check: Amigent needs Kickstart 2.04"
+    when: {kickstart: "<37"}
+    fail: "amigentd needs AmigaOS 2.04 or later"
+
+  - name: Amigent
+    url: https://aminet.net/comm/net/amigent.lha
+    actions:
+      - {makedir: "{amigent-drawer}", icon: true}
+      - {copy: Amigent, to: "{amigent-drawer}"}
