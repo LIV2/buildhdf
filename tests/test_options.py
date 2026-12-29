@@ -202,3 +202,25 @@ def _checks_of_an_amissl_app(tmp_path, app, name):
 def test_amismb_runs_on_a_68000_with_kickstart_2(tmp_path):
     assert "AmiSMB" in _plan_of(tmp_path, "amismb", cpu="68000", kickstart="37.175")
     assert "Check: AmiSMB needs Kickstart 2.04" in _plan_of(tmp_path, "amismb", cpu="68000", kickstart="34.5")
+
+
+def test_amimail_checks_and_answers(tmp_path):
+    """amimail.yaml: AmigaOS 3.2, a 68020 and AmiSSL; the installer's questions
+    answered from its options."""
+    _checks_of_an_amissl_app(tmp_path, "amimail", "AmiMAIL")
+    data, defaults = _builtin("amimail")
+    step = next(s for s in data["step"] if s.get("name") == "AmiMAIL")
+
+    def answers(**options):
+        m = machine.facts(_OS32, dict(defaults, **options))
+        return {a["prompt"]: a["value"] for a in machine.apply(step, m)["answer"]}
+
+    a = answers()
+    assert a["where AmiMAIL Free should be installed"] == "Work:AmiMAIL"
+    assert (a["Select the language to install"], a["Select Icon to install"], a["custom notification sounds"]) == \
+        ("English (Built-in)", "AmiMAIL by Mason", "Yes")
+    a = answers(**{"amimail-drawer": "Work:Internet/", "amimail-language": "deutsch", "amimail-icon": "classic",
+                   "amimail-sounds": False})
+    assert a["where AmiMAIL Free should be installed"] == "Work:Internet/AmiMAIL"
+    assert (a["Select the language to install"], a["Select Icon to install"], a["custom notification sounds"]) == \
+        ("Deutsch/German", "AmiMAIL Classic", "No")

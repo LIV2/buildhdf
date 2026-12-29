@@ -1,0 +1,85 @@
+# AmiMAIL 2.5 (https://github.com/Andiweli/AmiMAIL), from Aminet: an IMAP and SMTP
+# mail client with a ReAction window, for up to five accounts. The mail stays on
+# the server; nothing is kept on the Amiga. HTTPS and TLS come from AmiSSL
+# (amissl.yaml, included here). It needs AmigaOS 3.2 (its ReAction classes and
+# texteditor.gadget) and bsdsocket.library, so include a TCP/IP stack (roadshow,
+# amitcp-ng, aminetxduo) before it:
+#   step:
+#     - include: os323
+#     - include: roadshow
+#     - include: amimail
+#
+# The accounts are set up on the Amiga, in AmiMAIL's Account Settings. TLS checks
+# certificates against the clock, so the Amiga needs the right date (a battery
+# clock, or the stack's time server). AmiMAIL 2.x is free for non-commercial use;
+# 3.x is sold on itch.io and isn't this.
+#
+# Its own installer, from Aminet. Options:
+#   amimail-drawer: "Work:"     the drawer the AmiMAIL drawer goes into (the
+#                               installer puts the program straight into the drawer
+#                               it is given, so buildhdf makes AmiMAIL there); a
+#                               drawer below a volume ends in /: "Work:Internet/"
+#   amimail-language: english   english (built in) or deutsch (adds the German
+#                               catalog)
+#   amimail-icon: mason         the program's icon: mason or classic
+#   amimail-sounds: true        true: its new-mail sounds into
+#                               SYS:Prefs/Presets/Notifications; false: none
+#   amimail-amissl: true        false: the build includes amissl.yaml itself
+# Needs a 68020 or later.
+#
+# The archive keeps its name from release to release, and buildhdf keeps the copy
+# it downloaded: delete the cached *-AmiMAIL.lha in ~/.cache/buildhdf/downloads
+# for a newer one.
+
+options:
+  amimail-drawer: {default: "Work:",
+                   help: 'where the AmiMAIL drawer goes: "SYS:", "Work:Internet/" ...'}
+  amimail-language: {default: english, choices: [english, deutsch],
+                     help: "english (built in) or deutsch (the German catalog too)"}
+  amimail-icon: {default: mason, choices: [mason, classic], help: "the program's icon"}
+  amimail-sounds: {default: true,
+                   help: "true: new-mail sounds into SYS:Prefs/Presets/Notifications; false: none"}
+  amimail-amissl: {default: true, help: "false: the build includes amissl.yaml itself"}
+
+step:
+  - name: "Check: AmiMAIL needs a 68020"
+    when: {cpu: "<68020"}
+    fail: "AmiMAIL needs a 68020 or later; the build is for a {cpu}"
+
+  - name: "Check: AmiMAIL needs AmigaOS 3.2"
+    when: {kickstart: "<47"}
+    fail: "AmiMAIL needs AmigaOS 3.2 or later (its ReAction classes and texteditor.gadget)"
+
+  - include: amissl
+    when: {amimail-amissl: true}
+
+  - name: AmiMAIL drawer
+    actions:
+      - {makedir: "{amimail-drawer}", icon: true}
+      - {makedir: "{amimail-drawer}AmiMAIL", icon: true}
+
+  - name: AmiMAIL
+    url: {url: https://aminet.net/comm/mail/AmiMAIL.lha,
+          icon: "AmiMAIL Free/Install-AmiMAIL.info"}
+    answer:
+      - {function: askchoice, prompt: Select the language to install,
+         value: "English (Built-in)", always: true, when: {amimail-language: english}}
+      - {function: askchoice, prompt: Select the language to install,
+         value: Deutsch/German, always: true, when: {amimail-language: deutsch}}
+      - {function: askchoice, prompt: Select Icon to install,
+         value: AmiMAIL by Mason, always: true, when: {amimail-icon: mason}}
+      - {function: askchoice, prompt: Select Icon to install,
+         value: AmiMAIL Classic, always: true, when: {amimail-icon: classic}}
+      - {function: askchoice, prompt: custom notification sounds,
+         value: "Yes", always: true, when: {amimail-sounds: true}}
+      - {function: askchoice, prompt: custom notification sounds,
+         value: "No", always: true, when: {amimail-sounds: false}}
+      - {function: askdir, prompt: where AmiMAIL Free should be installed,
+         value: "{amimail-drawer}AmiMAIL", always: true}
+
+  # the installer leaves out the guides, which File -> Help and the Help key open
+  # from the program's drawer
+  - name: AmiMAIL guides
+    url: https://aminet.net/comm/mail/AmiMAIL.lha
+    actions:
+      - {copy: "AmiMAIL Free/AmiMAIL_#?.guide#?", to: "{amimail-drawer}AmiMAIL"}
