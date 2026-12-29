@@ -1,0 +1,63 @@
+# Kicksmash (Chris Hooper, https://github.com/cdhooper/kicksmash32), the Kickstart
+# ROM replacement with flash for several ROM images, a USB link to a host
+# computer and a ROM switcher: its AmigaOS programs, from the GitHub release.
+#   step:
+#     - include: os323
+#     - include: boards/kicksmash
+#
+# Into C: (or kicksmash-commands): smash (programs and switches the ROM banks,
+# shows the board's state), smashftp (copies files to and from a host running
+# hostsmash), smashfs (mounts the volumes the host exports as Amiga volumes) and
+# smashnet (starts the network driver and shows what it does). Into a Kicksmash
+# drawer in kicksmash-drawer: SmashTool, the window for the ROM banks (the
+# high-colour icon with a graphics card), and what SmashTool writes into a bank:
+# switcher.rom (the ROM switcher), smashfsrom and smashfsrom_d (smashfs as a ROM
+# module, to boot from a host volume) and romswitch. smashnet.device, the SANA-II
+# network driver, goes into DEVS:Networks; with a TCP/IP stack (roadshow,
+# amitcp-ng, aminetxduo) it is the adapter:
+#   options:
+#     network: smashnet
+#     network-device: smashnet.device
+# hostsmash -n on the host bridges it to the host's network. Options:
+#   kicksmash-commands: "C:"        where the commands go
+#   kicksmash-drawer: "SYS:Tools/"  where the Kicksmash drawer goes; a drawer
+#                                   below a volume ends in /
+#   kicksmash-smashfs: false        true: start smashfs at boot (S:User-Startup),
+#                                   so the host's volumes appear when hostsmash
+#                                   exports them
+#
+# The release archive's name has its version in it, so a newer release means
+# changing the URL below.
+
+options:
+  kicksmash-commands: {default: "C:", help: 'where smash, smashftp, smashfs and smashnet go: "C:", "SYS:Tools/" ...'}
+  kicksmash-drawer: {default: "SYS:Tools/",
+                     help: 'where the Kicksmash drawer (SmashTool, the ROM images) goes: "SYS:Tools/", "Work:" ...'}
+  kicksmash-smashfs: {default: false, help: "true: start smashfs at boot, for the volumes hostsmash exports"}
+
+step:
+  - include: rtg                   # graphics-card:, for SmashTool's icon
+
+  - name: Kicksmash 2.1
+    url: https://github.com/cdhooper/kicksmash32/releases/download/release_2.1/kicksmash_2.1_amiga.lha
+    actions:
+      - {copy: kicksmash_2.1/amiga/smash, to: "{kicksmash-commands}", icons: false}
+      - {copy: kicksmash_2.1/amiga/smashftp, to: "{kicksmash-commands}", icons: false}
+      - {copy: kicksmash_2.1/amiga/smashfs, to: "{kicksmash-commands}", icons: false}
+      - {copy: kicksmash_2.1/amiga/smashnet, to: "{kicksmash-commands}", icons: false}
+      - {copy: kicksmash_2.1/amiga/smashnet.device, to: "DEVS:Networks"}
+      - {makedir: "{kicksmash-drawer}", icon: true}
+      - {makedir: "{kicksmash-drawer}Kicksmash", icon: true}
+      - {copy: kicksmash_2.1/amiga/SmashTool, to: "{kicksmash-drawer}Kicksmash", icons: false}
+      - {copy: kicksmash_2.1/amiga/SmashTool.info, to: "{kicksmash-drawer}Kicksmash",
+         when: {graphics-card: none}}
+      - {copy: kicksmash_2.1/amiga/SmashTool_HiRes.info, to: "{kicksmash-drawer}Kicksmash",
+         newname: SmashTool.info, when: {not: {graphics-card: none}}}
+      - {copy: kicksmash_2.1/amiga/switcher.rom, to: "{kicksmash-drawer}Kicksmash"}
+      - {copy: kicksmash_2.1/amiga/smashfsrom, to: "{kicksmash-drawer}Kicksmash"}
+      - {copy: kicksmash_2.1/amiga/smashfsrom_d, to: "{kicksmash-drawer}Kicksmash"}
+      - {copy: kicksmash_2.1/amiga/romswitch, to: "{kicksmash-drawer}Kicksmash", icons: false}
+      - {copy: kicksmash_2.1/README.md, to: "{kicksmash-drawer}Kicksmash"}
+      - startup: Kicksmash
+        when: {kicksmash-smashfs: true}
+        lines: ["Run >NIL: <NIL: {kicksmash-commands}smashfs"]

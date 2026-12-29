@@ -90,6 +90,7 @@ together from include files, and `examples/` for the rest.
   Includes offer options the build file sets: `options: {glowicons: false, mmulib: false}`.
   Ready-made includes, installed with buildhdf and named without a path
   (`include: os323`), install AmigaOS 3.1, 3.1.4 and 3.2.3, MMULib, xSysInfo, WHDLoad,
+  Kicksmash's programs and network driver,
   and the Roadshow, AmiTCP_NG and AmiNetXDuo TCP/IP stacks, set up for the network
   adapter the build names (`network: genet`, or a BlueSCSI's or ZuluSCSI's Wi-Fi
   with `boards/daynaport`), and Picasso96 or PrismRTG with the
