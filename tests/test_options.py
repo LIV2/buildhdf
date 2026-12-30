@@ -456,9 +456,9 @@ def test_zz9000_drivers_release_and_firmware():
 
 
 def test_neptune_picks_its_cpu_build_and_attaches_the_controllers(tmp_path):
-    """neptune.yaml: the 020 or 040 build for the machine's CPU (6.5's 060 archive is
-    damaged); S:User-Startup starts the stack, then attaches neptune-hardware;
-    boards/zz9000 includes it for zz9000-usb and attaches its own zzusbhw.device."""
+    """neptune.yaml: the 020, 040 or 060 build for the machine's CPU; S:User-Startup
+    starts the stack, then attaches neptune-hardware; boards/zz9000 includes it for
+    zz9000-usb and attaches its own zzusbhw.device."""
     with open(os.path.join(BUILTIN_INCLUDES, "neptune.yaml")) as f:
         data = yaml.safe_load(f)
     defaults, _ = machine.declared_options(data["options"])
@@ -468,7 +468,7 @@ def test_neptune_picks_its_cpu_build_and_attaches_the_controllers(tmp_path):
         m = machine.facts({"kickstart": "47.115", "cpu": cpu}, {**defaults, **options})
         return machine.apply(steps[name], m)
 
-    for cpu, build in (("68020", "020"), ("68030", "020"), ("68040", "040"), ("68060", "040"), ("68080", "040")):
+    for cpu, build in (("68020", "020"), ("68030", "020"), ("68040", "040"), ("68060", "060"), ("68080", "040")):
         url = apply("Neptune 6.5", cpu)["url"]
         assert url["url"].endswith(f"/v6.5/Neptune-6.5-{build}.lha") and url["icon"] == f"Neptune-6.5-{build}/Install.info"
     assert [a["value"] for a in apply("Neptune 6.5", **{"neptune-tools": True})["answer"]

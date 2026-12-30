@@ -21,14 +21,18 @@ Its issues are handled here:
   lowercases every level-1 name; files and drawers get their headers' spelling back.
 * On macOS, LHa for UNIX reads Latin-1 names as Shift-JIS: "español" arrives as
   "espa" and a CJK character, and "türkçe", invalid UTF-8 there, fails to extract.
+  A version that knows ``--archive-kanji-code=latin1`` is told the names are Latin-1.
 
 Every header's name is then looked for in what was extracted; when ``lha`` failed or
 one is missing, the Python ``lhafile`` package (which reads names as Latin-1) is used
-instead if it is installed; otherwise it is an error.
+instead if it is installed; otherwise it is an error. lhafile rejects some entries
+that ``lha`` decodes with the right CRC (Neptune-6.5-060.lha's WBStartup/USBEject,
+which 7-Zip rejects too); such a file is taken from what ``lha`` extracted.
 """
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import io
 import json
@@ -38,7 +42,9 @@ import re
 import shutil
 import struct
 import subprocess
+import tempfile
 import time
+import unicodedata
 import urllib.error
 import urllib.request
 import zipfile
@@ -328,14 +334,18 @@ def _lha_walk(data: bytes) -> tuple[list[tuple[str, bool]], int]:
 
 
 def _fix_names(root: str):
-    """Rename Latin-1 byte names (as Lhasa writes them) to UTF-8."""
+    """Rename Latin-1 byte names (as Lhasa writes them) to UTF-8, and decomposed
+    names (as LHa for UNIX writes them on macOS: "n" and a combining tilde) to the
+    composed form, which maps to Latin-1 as the Amiga's names are."""
     rootb = os.fsencode(root)
     for d, dirs, files in os.walk(rootb, topdown=False):
         for name in dirs + files:
             try:
-                name.decode("utf-8")
+                fixed = unicodedata.normalize("NFC", name.decode("utf-8")).encode("utf-8")
             except UnicodeDecodeError:
-                os.rename(os.path.join(d, name), os.path.join(d, name.decode("latin-1").encode("utf-8")))
+                fixed = name.decode("latin-1").encode("utf-8")
+            if fixed != name:
+                os.rename(os.path.join(d, name), os.path.join(d, fixed))
 
 
 def _fix_case(root: str, entries: list[tuple[str, bool]]):
@@ -400,7 +410,23 @@ def _count_files(root: str) -> int:
     return sum(len(f) for _, _, f in os.walk(root))
 
 
-def _extract_lhafile(archive: str, dest: str, log=None) -> int:
+@functools.lru_cache(maxsize=None)
+def _lha_options(lha: str) -> tuple[str, ...]:
+    """Options that make ``lha`` read an archive's names as Latin-1, as Amiga archives
+    have them: LHa for UNIX reads them as Shift-JIS otherwise (on macOS); one that
+    lists latin1 among its kanji codes is told. Lhasa needs none."""
+    try:
+        r = subprocess.run([lha, "--help"], capture_output=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return ()
+    if re.search(rb"--archive-kanji-code=\{[^}]*\blatin1\b", r.stdout + r.stderr):
+        return ("--archive-kanji-code=latin1", "--system-kanji-code=utf8")
+    return ()
+
+
+def _extract_lhafile(archive: str, dest: str, log=None, lha_dir: str = "") -> int:
+    """Extract with the lhafile package; an entry it can't decode is taken from
+    ``lha_dir``, where ``lha`` extracted the archive, if it is there."""
     import lhafile  # optional
 
     data = open(archive, "rb").read()
@@ -421,8 +447,18 @@ def _extract_lhafile(archive: str, dest: str, log=None) -> int:
             os.makedirs(target, exist_ok=True)
             continue
         os.makedirs(os.path.dirname(target), exist_ok=True)
+        try:
+            content = arc.read(info.filename)
+        except lhafile.BadLhafile as e:
+            have = os.path.join(lha_dir, name) if lha_dir else ""
+            if not have or not os.path.isfile(have):
+                raise FetchError(f"{display_name(archive)}: {name}: {e}") from None
+            with open(have, "rb") as f:
+                content = f.read()
+            if log:
+                log(f"{display_name(archive)}: {name}: lhafile: {e}; lha's copy is used")
         with open(target, "wb") as f:
-            f.write(arc.read(info.filename))
+            f.write(content)
         n += 1
     return n
 
@@ -459,7 +495,8 @@ def extract_lha(archive: str, dest: str, log=None) -> str:
     lha = shutil.which("lha")
     why = ""  # why lha's result can't be used
     if lha:
-        r = subprocess.run([lha, "xq", os.path.abspath(archive)], cwd=dest, capture_output=True)
+        r = subprocess.run([lha, "xq", *_lha_options(lha), os.path.abspath(archive)], cwd=dest,
+                           capture_output=True)
         output = (r.stdout + r.stderr).decode("latin-1").strip()
         if r.returncode != 0:  # e.g. macOS's lha: Cannot make directory "Catalogs/türkçe"
             why = f"lha failed: {output.splitlines()[0] if output else f'exit status {r.returncode}'}"
@@ -484,9 +521,18 @@ def extract_lha(archive: str, dest: str, log=None) -> str:
         detail = f"lha failed: {output}" if r.returncode != 0 else why
         raise FetchError(f"{display_name(archive)}: {detail}\n"
                          "install the lhafile Python package (pip install lhafile) to extract it") from None
-    shutil.rmtree(dest)
+    lha_dir = ""  # what lha extracted, for the entries lhafile can't decode
+    if lha and r.returncode == 0:
+        lha_dir = os.path.join(tempfile.mkdtemp(prefix=".lha-", dir=os.path.dirname(os.path.abspath(dest))), "x")
+        os.rename(dest, lha_dir)
+    else:
+        shutil.rmtree(dest)
     os.makedirs(dest)
-    n = _extract_lhafile(archive, dest, log)
+    try:
+        n = _extract_lhafile(archive, dest, log, lha_dir)
+    finally:
+        if lha_dir:
+            shutil.rmtree(os.path.dirname(lha_dir), ignore_errors=True)
     if log:
         log(f"{display_name(archive)}: extracted {n} files with lhafile" + (f" ({why})" if why else ""))
     return dest

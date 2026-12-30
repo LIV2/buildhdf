@@ -1,9 +1,7 @@
 # Neptune, the USB stack: a maintained fork of Poseidon (from the AROS sources, AROS
 # Public License), from its GitHub release (https://github.com/rondoval/neptune-usb-stack),
-# built for the machine's CPU (68020/030: the 020 build; 68040, 68060 and 68080: the
-# 040 build, as 6.5's 060 archive is damaged): neptune.library, the classes in
-# DEVS:USBClasses, the commands in C:, and Neptune USB (its MUI settings window) in
-# SYS:Prefs.
+# built for the machine's CPU: neptune.library, the classes in DEVS:USBClasses, the
+# commands in C:, and Neptune USB (its MUI settings window) in SYS:Prefs.
 #
 # The USB hardware needs its own host-controller driver, which this file doesn't
 # install. A board's include puts in its own and attaches it; boards/zz9000 includes
@@ -40,15 +38,13 @@ step:
     fail: "the Neptune USB stack needs a 68020 or later; the build is for a {cpu}"
 
   - name: Neptune 6.5
-    # 6.5's 060 archive is damaged (WBStartup/USBEject fails its CRC), so a 68060 gets
-    # the 040 build, whose few 040-only instructions 68060.library emulates
     url:
       url: {default: "https://github.com/rondoval/neptune-usb-stack/releases/download/v6.5/Neptune-6.5-020.lha",
             68040: "https://github.com/rondoval/neptune-usb-stack/releases/download/v6.5/Neptune-6.5-040.lha",
-            68060: "https://github.com/rondoval/neptune-usb-stack/releases/download/v6.5/Neptune-6.5-040.lha",
+            68060: "https://github.com/rondoval/neptune-usb-stack/releases/download/v6.5/Neptune-6.5-060.lha",
             68080: "https://github.com/rondoval/neptune-usb-stack/releases/download/v6.5/Neptune-6.5-040.lha"}
       icon: {default: Neptune-6.5-020/Install.info, 68040: Neptune-6.5-040/Install.info,
-             68060: Neptune-6.5-040/Install.info, 68080: Neptune-6.5-040/Install.info}
+             68060: Neptune-6.5-060/Install.info, 68080: Neptune-6.5-040/Install.info}
     settings: {user-level: 1}
     answer:
       # USBEject, neptune.vhi, the settings-file icon (the installer's own choice), the tools
