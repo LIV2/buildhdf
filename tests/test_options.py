@@ -457,7 +457,8 @@ def test_zz9000_drivers_release_and_firmware():
 
 def test_neptune_picks_its_cpu_build_and_attaches_the_controllers(tmp_path):
     """neptune.yaml: the 020 or 040 build for the machine's CPU (6.5's 060 archive is
-    damaged); S:User-Startup starts the stack, then attaches neptune-hardware."""
+    damaged); S:User-Startup starts the stack, then attaches neptune-hardware;
+    boards/zz9000 includes it for zz9000-usb and attaches its own zzusbhw.device."""
     with open(os.path.join(BUILTIN_INCLUDES, "neptune.yaml")) as f:
         data = yaml.safe_load(f)
     defaults, _ = machine.declared_options(data["options"])
@@ -476,3 +477,6 @@ def test_neptune_picks_its_cpu_build_and_attaches_the_controllers(tmp_path):
     assert apply("Neptune (startup)", **{"neptune-hardware": "freeway.device 0"})["actions"][1]["lines"] == \
         ["C:USBAddHardware >NIL: freeway.device 0 QUIET"]
 
+    names = _plan_of(tmp_path, "boards/zz9000", {"rtg": "picasso96", "zz9000-usb": True}, **_OS32)
+    assert names.index("Neptune 6.5") < names.index("Neptune (startup)") < names.index("ZZ9000 USB")
+    assert "Neptune 6.5" not in _plan_of(tmp_path, "boards/zz9000", {"rtg": "picasso96"}, **_OS32)

@@ -6,8 +6,8 @@
 # SYS:Prefs.
 #
 # The USB hardware needs its own host-controller driver, which this file doesn't
-# install. A board's include puts in its own and attaches it. For any other card,
-# name its driver:
+# install. A board's include puts in its own and attaches it; boards/zz9000 includes
+# this file for its USB ports (zz9000-usb: true). For any other card, name its driver:
 #   options:
 #     neptune-hardware: "freeway.device 0"     # DEVICE UNIT
 #   step:

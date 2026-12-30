@@ -33,7 +33,7 @@ options:
                  help: "the screen modes: 2, the Zorro II-safe ones; 3, Zorro III (more memory)"}
   zz9000-mac: {default: "68:82:f2:01:02:00",
                help: "the card's MAC address, from its label (this is the installer's example)"}
-  zz9000-usb: {default: false, help: "true: zzusbhw.device for Poseidon (needs Poseidon installed)"}
+  zz9000-usb: {default: false, help: "true: the card's USB ports, with the Neptune USB stack (neptune.yaml)"}
   zz9000-drivers: {default: 3.0.0-rc3, choices: [3.0.0-rc3, 2.9.1],
                    help: "the drivers' release; 3.0.0-rc3 needs the 3.0.0-rc3 firmware on the card"}
   zz9000-firmware: {default: none, choices: [none, zorro3, zorro3-aga, zorro2, zorro2-2mb, a500, a500-2mb, a500plus],
@@ -50,6 +50,8 @@ options:
 step:
   - include: rtg
   - include: network               # network: zz9000, for a TCP/IP stack
+  - include: neptune               # the USB stack, for the card's USB ports
+    when: {zz9000-usb: true}
 
   - name: "Check options: rtg"
     when: {rtg: none}
@@ -149,3 +151,10 @@ step:
             ZZFwUpdate SYS:Storage/ZZ9000Firmware
           then switch the Amiga off and on. The old firmware stays on the card as BOOT.bak:
           ZZFwUpdate RESTORE puts it back.
+
+  # The card's USB ports: Neptune (included above) attaches zzusbhw.device at boot
+  - name: ZZ9000 USB
+    when: {zz9000-usb: true}
+    actions:
+      - startup: ZZ9000 USB
+        lines: ["C:USBAddHardware >NIL: zzusbhw.device 0 QUIET"]
