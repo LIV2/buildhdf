@@ -2,13 +2,13 @@
 of a native mode (by the name ScreenMode shows) or of a Picasso96 mode, worked
 out from the image's DEVS:Picasso96Settings.
 
-A Picasso96 mode's ID: the upper half is its resolution's, which the settings
-file keeps (in the RSHD chunk, Picasso96Mode's "ID"); the lower half is 0x1000,
-plus 0x100 times the colour depth's class (0: 8 bit, 1: 15 and 16 bit, 2: 24 bit,
-3: 32 bit), plus where the card's pixel format stands in Picasso96's list of that
-class (RGBFTYPE order). Measured in WinUAE with Picasso96 3.7.0 and uaegfx, whose
-320x200 resolution is 0x5000: 8 bit 0x50001000, 16 bit R5G6B5PC 0x50001100,
-32 bit B8G8R8A8 0x50001303 (and the 32-bit one saved with depth 24).
+A Picasso96 mode's ID: its resolution's, which the settings file keeps (in the
+RSHD chunk, Picasso96Mode's "ID": 0x50061000), ORed with a word for the card's
+pixel format from rtg.library's table (FORMAT_BITS). rtg.library makes a mode
+for every format the card has for a depth. Checked against what ScreenMode saved:
+in WinUAE with uaegfx, its 320x200 (0x50001000) in 8 bit 0x50001000, 16 bit
+R5G6B5PC 0x50001100 and 32 bit B8G8R8A8 0x50001303 (saved with depth 24); on an
+A4000 with a ZZ9000, its 1024x768 (0x50061000) in 16 bit R5G6B5 0x50061102.
 """
 
 from __future__ import annotations
@@ -32,14 +32,24 @@ NATIVE.update({
     "Multiscan:Productivity": (0x00039024, 2), "Multiscan:Productivity Laced": (0x00039025, 2),
 })
 
-# Picasso96's pixel formats of each depth class, in RGBFTYPE order
-CLASSES = {
-    0: ["CLUT"],
-    1: ["R5G6B5PC", "R5G5B5PC", "R5G6B5", "R5G5B5", "B5G6R5PC", "B5G5R5PC"],
-    2: ["R8G8B8", "B8G8R8"],
-    3: ["A8R8G8B8", "A8B8G8R8", "R8G8B8A8", "B8G8R8A8"],
+# What rtg.library (Picasso96 3.7.0) ORs into a resolution's ID for each pixel
+# format: its word table indexed by RGBFTYPE (at 0x26762 in its code hunk). Note the
+# B5G6R5PC and B5G5R5PC words: 0x202 and 0x203, not the next ones after R5G5B5.
+FORMAT_BITS = {
+    "CLUT": 0x000,
+    "R5G6B5PC": 0x100, "R5G5B5PC": 0x101, "R5G6B5": 0x102, "R5G5B5": 0x103,
+    "B5G6R5PC": 0x202, "B5G5R5PC": 0x203,
+    "R8G8B8": 0x200, "B8G8R8": 0x201,
+    "A8R8G8B8": 0x300, "A8B8G8R8": 0x301, "R8G8B8A8": 0x302, "B8G8R8A8": 0x303,
 }
-_CLASS_OF_DEPTH = {8: 0, 15: 1, 16: 1, 24: 2, 32: 3}
+# The formats of each depth, in RGBFTYPE order
+FORMATS = {
+    8: ["CLUT"],
+    15: ["R5G5B5PC", "R5G5B5", "B5G5R5PC"],
+    16: ["R5G6B5PC", "R5G6B5", "B5G6R5PC"],
+    24: ["R8G8B8", "B8G8R8"],
+    32: ["A8R8G8B8", "A8B8G8R8", "R8G8B8A8", "B8G8R8A8"],
+}
 _SAVED_DEPTH = {8: 8, 15: 15, 16: 16, 24: 24, 32: 24}  # what ScreenMode writes for each
 
 
@@ -80,18 +90,16 @@ def p96_resolutions(data: bytes) -> list[P96Resolution]:
 
 
 def _rtg_id(res: P96Resolution, bits: int, formats: dict) -> int:
-    cls = _CLASS_OF_DEPTH.get(bits)
-    if cls is None:
+    if bits not in FORMATS:
         raise ScreenModeError(f"{bits} bit: Picasso96 has 8, 15, 16, 24 and 32 bit modes")
-    fmt = "CLUT" if cls == 0 else formats.get(bits)
+    fmt = "CLUT" if bits == 8 else formats.get(bits)
     if not fmt:
         known = ", ".join(f"{d}={f}" for d, f in sorted(formats.items())) or "none"
         raise ScreenModeError(f"which pixel format the card uses for {bits} bit isn't known "
-                              f"(screenmode-formats: {known}); give it, e.g. {bits}=" + CLASSES[cls][-1])
-    names = [n.upper() for n in CLASSES[cls]]
-    if fmt.upper() not in names:
-        raise ScreenModeError(f"{fmt} is not a {bits}-bit Picasso96 format ({', '.join(CLASSES[cls])})")
-    return (res.id & 0xFFFF0000) | 0x1000 | cls << 8 | names.index(fmt.upper())
+                              f"(screenmode-formats: {known}); give it, e.g. {bits}=" + FORMATS[bits][-1])
+    if fmt.upper() not in FORMATS[bits]:
+        raise ScreenModeError(f"{fmt} is not a {bits}-bit Picasso96 format ({', '.join(FORMATS[bits])})")
+    return (res.id & 0xFFFF0000) | 0x1000 | FORMAT_BITS[fmt.upper()]
 
 
 def parse_formats(text: str) -> dict:
@@ -176,7 +184,7 @@ def mode_lines(settings: bytes | None, formats: dict | None = None) -> list[str]
             try:
                 mid = f"0x{_rtg_id(r, bits, formats or {}):08x}"
             except ScreenModeError:
-                mid = f"0x{r.id & 0xFFFF0000 | 0x1000 | _CLASS_OF_DEPTH.get(bits, 0) << 8:08x}+?"
+                mid = f"0x{r.id >> 16:04x}1???"  # the format isn't known
             name = f"{board}:{r.width}x{r.height}x{bits}"
             lines.append(f"{name:32} {mid}" + ("" if on else "  (switched off)"))
     return lines

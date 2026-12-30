@@ -953,10 +953,12 @@ step:
 
 `buildhdf screenmodes IMAGE` lists the modes an image has, with the display IDs
 (`--formats` as `screenmode-formats`, for a graphics card's). A Picasso96 mode's
-display ID is its resolution's (the upper half, as Picasso96Mode shows it), then
-`0x1000`, plus `0x100` times the depth's class (0: 8 bit, 1: 15 and 16 bit, 2: 24
-bit, 3: 32 bit), plus the format's place among Picasso96's formats of that class:
-the ZZ9000's 1280x720 in 16 bit is `0x50001102`. A mode that isn't there does no
+display ID is its resolution's (as Picasso96Mode shows it, `0x50061000`) ORed
+with the word `rtg.library` keeps for the pixel format: `0x000` for 8 bit; `0x100`
+R5G6B5PC, `0x101` R5G5B5PC, `0x102` R5G6B5, `0x103` R5G5B5, `0x202` B5G6R5PC,
+`0x203` B5G5R5PC; `0x200` R8G8B8, `0x201` B8G8R8; `0x300` A8R8G8B8, `0x301`
+A8B8G8R8, `0x302` R8G8B8A8, `0x303` B8G8R8A8. The ZZ9000's 1024x768 in 16 bit is
+`0x50061102`, as ScreenMode saves it on an A4000. A mode that isn't there does no
 harm: the Workbench opens in the default mode. The build stops, and says why, when
 a mode isn't in the card's settings or is switched off there.
 
