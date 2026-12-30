@@ -454,6 +454,12 @@ def test_zz9000_drivers_release_and_firmware():
         assert answer(p) is True
     assert answer("Install the ZZ9000 versions of the AmiSSL libraries?") is False
 
+    # INT2: ENVARC:ZZ9K_INT2, which the drivers take as INT2 whatever it holds
+    assert step("ZZ9000 on INT2", **{"zz9000-int2": True})["actions"] == \
+        [{"textfile": "ENVARC:ZZ9K_INT2", "text": "1"}]
+    assert defaults["zz9000-int2"] is False
+    assert machine.check(steps["ZZ9000 on INT2"]["when"], machine.facts({}, defaults), "when") is False
+
 
 def test_neptune_picks_its_cpu_build_and_attaches_the_controllers(tmp_path):
     """neptune.yaml: the 020, 040 or 060 build for the machine's CPU; S:User-Startup

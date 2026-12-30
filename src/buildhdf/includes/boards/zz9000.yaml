@@ -26,6 +26,10 @@
 #     zz9000-firmware: zorro3-aga     # A4000/A4000T, capture through the video slot
 # then, on the Amiga: ZZFwUpdate SYS:Storage/ZZ9000Firmware, and switch it off and
 # on. ZZFwUpdate never copies the ZZ9000.CFG sample there over the card's own.
+#
+# The card interrupts on INT6. When INT6 conflicts with another card, zz9000-int2: true
+# moves all its drivers (RTG, network, audio, USB) to INT2 with ENVARC:ZZ9K_INT2; set
+# jumper J4 on the card to INT2 as well, as a mismatch can freeze the Amiga.
 
 options:
   graphics-card: {default: zz9000, help: "set by this file: rtg.yaml"}
@@ -43,6 +47,9 @@ options:
   zz9000-sdk: {default: true,
                help: "3.0: the SDK runtime (zz9k.library, the card's picture and sound decoders), which
                  ZZPlay, the zz9k tools and the ZZ9000AX hardware mixing need"}
+  zz9000-int2: {default: false,
+                help: "true: the drivers use INT2 instead of INT6 (ENVARC:ZZ9K_INT2); set jumper J4
+                  on the card to INT2 too"}
   zz9000-mpega: {default: true,
                  help: "3.0: the card's mpega.library, MP3 decoded on the card (a software one is kept
                    as mpega-software.library)"}
@@ -151,6 +158,13 @@ step:
             ZZFwUpdate SYS:Storage/ZZ9000Firmware
           then switch the Amiga off and on. The old firmware stays on the card as BOOT.bak:
           ZZFwUpdate RESTORE puts it back.
+
+  # INT2: the drivers read ENV:ZZ9K_INT2 when they load, and take INT2 when it exists
+  # (whatever it holds); it overrides int2 in the card's ZZ9000.CFG
+  - name: ZZ9000 on INT2
+    when: {zz9000-int2: true}
+    actions:
+      - {textfile: "ENVARC:ZZ9K_INT2", text: "1"}
 
   # The card's USB ports: Neptune (included above) attaches zzusbhw.device at boot
   - name: ZZ9000 USB
