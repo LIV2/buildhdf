@@ -1,0 +1,67 @@
+# Neptune, the USB stack: a maintained fork of Poseidon (from the AROS sources, AROS
+# Public License), from its GitHub release (https://github.com/rondoval/neptune-usb-stack),
+# built for the machine's CPU (68020/030: the 020 build; 68040, 68060 and 68080: the
+# 040 build, as 6.5's 060 archive is damaged): neptune.library, the classes in
+# DEVS:USBClasses, the commands in C:, and Neptune USB (its MUI settings window) in
+# SYS:Prefs.
+#
+# The USB hardware needs its own host-controller driver, which this file doesn't
+# install. A board's include puts in its own and attaches it. For any other card,
+# name its driver:
+#   options:
+#     neptune-hardware: "freeway.device 0"     # DEVICE UNIT
+#   step:
+#     - include: neptune
+#
+# At boot, S:User-Startup starts the stack (C:USBStart), which applies the settings
+# saved in Neptune USB; then each controller is attached (C:USBAddHardware, which
+# skips one the settings attached already). Neptune speaks the classic Poseidon
+# hardware-driver interface, so Poseidon's drivers for Amiga cards work; Neptune
+# hasn't been tested with them by its author yet. It doesn't run next to Poseidon 4.x.
+#
+# Options:
+#   neptune-hardware: ""     one more host-controller driver to attach, "DEVICE UNIT"
+#                            ("freeway.device 0"); "": only the boards' own
+#   neptune-tools: false     true: the tools for particular USB gadgets too (USBRadio,
+#                            USBPencam, USBPowMan, USBRocket, USBSonixcam, USBUPS,
+#                            USBVideo) into SYS:Tools; USBEject, the VHI driver for
+#                            webcams and the settings-file icon are always installed
+#
+# Needs a 68020 or better, and AmigaOS 3.2 for held keys to repeat. Neptune USB needs
+# MUI (zune68 does).
+
+options:
+  neptune-hardware: {default: "", help: 'one more USB host-controller driver to attach: "DEVICE UNIT", or ""'}
+  neptune-tools: {default: false, help: "true: the tools for particular USB gadgets (USBRadio, USBVideo ...)"}
+
+step:
+  - name: "Check: Neptune needs a 68020"
+    when: {cpu: "<68020"}
+    fail: "the Neptune USB stack needs a 68020 or later; the build is for a {cpu}"
+
+  - name: Neptune 6.5
+    # 6.5's 060 archive is damaged (WBStartup/USBEject fails its CRC), so a 68060 gets
+    # the 040 build, whose few 040-only instructions 68060.library emulates
+    url:
+      url: {default: "https://github.com/rondoval/neptune-usb-stack/releases/download/v6.5/Neptune-6.5-020.lha",
+            68040: "https://github.com/rondoval/neptune-usb-stack/releases/download/v6.5/Neptune-6.5-040.lha",
+            68060: "https://github.com/rondoval/neptune-usb-stack/releases/download/v6.5/Neptune-6.5-040.lha",
+            68080: "https://github.com/rondoval/neptune-usb-stack/releases/download/v6.5/Neptune-6.5-040.lha"}
+      icon: {default: Neptune-6.5-020/Install.info, 68040: Neptune-6.5-040/Install.info,
+             68060: Neptune-6.5-040/Install.info, 68080: Neptune-6.5-040/Install.info}
+    settings: {user-level: 1}
+    answer:
+      # USBEject, neptune.vhi, the settings-file icon (the installer's own choice), the tools
+      - {function: askoptions, prompt: "Which optional parts", value: [0, 1, 2], when: {neptune-tools: false}}
+      - {function: askoptions, prompt: "Which optional parts", value: [0, 1, 2, 3], when: {neptune-tools: true}}
+      - {function: askbool, prompt: "Remove the files of Poseidon for AmigaOS 6", value: true}
+      # the startup below, which also attaches the boards' controllers
+      - {function: askchoice, prompt: "How should the USB stack be started", value: 1}
+
+  - name: Neptune (startup)
+    actions:
+      - startup: Neptune USB Stack
+        lines: ["C:USBStart >NIL:"]
+      - startup: Neptune USB hardware
+        lines: ["C:USBAddHardware >NIL: {neptune-hardware} QUIET"]
+        when: {not: {neptune-hardware: ""}}

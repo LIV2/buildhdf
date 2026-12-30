@@ -453,3 +453,26 @@ def test_zz9000_drivers_release_and_firmware():
     for p in ("Install the Poseidon USB hardware driver", "Install the USB driver for Poseidon (zzusbhw.device)?"):
         assert answer(p) is True
     assert answer("Install the ZZ9000 versions of the AmiSSL libraries?") is False
+
+
+def test_neptune_picks_its_cpu_build_and_attaches_the_controllers(tmp_path):
+    """neptune.yaml: the 020 or 040 build for the machine's CPU (6.5's 060 archive is
+    damaged); S:User-Startup starts the stack, then attaches neptune-hardware."""
+    with open(os.path.join(BUILTIN_INCLUDES, "neptune.yaml")) as f:
+        data = yaml.safe_load(f)
+    defaults, _ = machine.declared_options(data["options"])
+    steps = {s["name"]: s for s in data["step"] if "name" in s}
+
+    def apply(name, cpu="68030", **options):
+        m = machine.facts({"kickstart": "47.115", "cpu": cpu}, {**defaults, **options})
+        return machine.apply(steps[name], m)
+
+    for cpu, build in (("68020", "020"), ("68030", "020"), ("68040", "040"), ("68060", "040"), ("68080", "040")):
+        url = apply("Neptune 6.5", cpu)["url"]
+        assert url["url"].endswith(f"/v6.5/Neptune-6.5-{build}.lha") and url["icon"] == f"Neptune-6.5-{build}/Install.info"
+    assert [a["value"] for a in apply("Neptune 6.5", **{"neptune-tools": True})["answer"]
+            if a["function"] == "askoptions"] == [[0, 1, 2, 3]]
+    assert apply("Neptune (startup)")["actions"] == [{"startup": "Neptune USB Stack", "lines": ["C:USBStart >NIL:"]}]
+    assert apply("Neptune (startup)", **{"neptune-hardware": "freeway.device 0"})["actions"][1]["lines"] == \
+        ["C:USBAddHardware >NIL: freeway.device 0 QUIET"]
+
