@@ -205,6 +205,18 @@ def test_lhasa_latin1_names_are_fixed(tmp_path):
     assert (d / "Picasso96Install" / "Documentation" / "Picasso96_français.guide").is_file()
 
 
+def test_decomposed_names_are_composed(tmp_path):
+    """LHa for UNIX, told the names are Latin-1, writes them decomposed on macOS
+    ("n" and a combining tilde), which has no Latin-1 spelling for the Amiga."""
+    import unicodedata
+
+    (tmp_path / unicodedata.normalize("NFD", "español")).mkdir()
+    (tmp_path / unicodedata.normalize("NFD", "español") / unicodedata.normalize("NFD", "français.catalog")).write_bytes(b"fr")
+    fetch._fix_names(str(tmp_path))
+    assert os.listdir(tmp_path) == ["español"] and os.listdir(tmp_path / "español") == ["français.catalog"]
+    assert all(n.encode("latin-1") for n in os.listdir(tmp_path) + os.listdir(tmp_path / "español"))
+
+
 @pytest.mark.parametrize("names", [
     ["Catalogs/español/x.catalog"],  # macOS's lha: extracted, but misspelled
     ["Catalogs/español/x.catalog", "Catalogs/türkçe/x.catalog"],  # macOS's lha: fails
@@ -244,6 +256,65 @@ def test_extract_falls_back_when_lha_fails(tmp_path, monkeypatch):
     dest = Path(fetch.extract(str(archive), str(tmp_path / "b"), log=logs.append))
     assert (dest / "Catalogs" / "türkçe" / "x.catalog").read_bytes() == b"tr"
     assert logs == ['x.lha: extracted 1 files with lhafile (lha failed: LHa: Error: Cannot make directory "Catalogs/t?rk?e")']
+
+
+def test_lha_is_told_the_names_are_latin1(tmp_path):
+    """LHa for UNIX reads names as Shift-JIS on macOS unless told: one that lists
+    latin1 among its kanji codes gets the options; Lhasa gets none."""
+    def lha(name, help_text):
+        fake = tmp_path / name
+        fake.write_text(f"#!/bin/sh\ncat <<'EOF'\n{help_text}\nEOF\n")
+        fake.chmod(0o755)
+        return str(fake)
+    assert fetch._lha_options(lha("ac", "  long options: --system-kanji-code={euc,sjis,utf8,latin1,cap}\n"
+                                        "                --archive-kanji-code={euc,sjis,utf8,latin1,cap}")) == \
+        ("--archive-kanji-code=latin1", "--system-kanji-code=utf8")
+    assert fetch._lha_options(lha("old", "  long options: --archive-kanji-code={euc,sjis,utf8,cap}")) == ()
+    assert fetch._lha_options(lha("lhasa", "Usage: lha <command>[<options>] <archive> [<files>...]")) == ()
+    assert fetch._lha_options(str(tmp_path / "missing")) == ()
+
+    real = shutil.which("lha")
+    if not real or not fetch._lha_options(real):
+        pytest.skip("the installed lha has no --archive-kanji-code=latin1")
+    archive = tmp_path / "x.lha"
+    names = ["Catalogs/español/x.catalog", "Catalogs/türkçe/x.catalog"]
+    archive.write_bytes(lha_archive([(n, n.encode()) for n in names]))
+    logs = []
+    dest = Path(fetch.extract(str(archive), str(tmp_path / "x"), log=logs.append))
+    assert logs == []  # lha alone, no lhafile
+    for n in names:
+        assert (dest / n).read_bytes() == n.encode()
+
+
+def test_an_entry_lhafile_rejects_comes_from_lha(tmp_path, monkeypatch):
+    """lhafile rejects Neptune-6.5-060.lha's WBStartup/USBEject ("crc is not
+    matched"), which lha decodes with the right CRC; when lhafile takes over for
+    the misspelled names, that file is lha's copy."""
+    lhafile = pytest.importorskip("lhafile")
+    fake = tmp_path / "lha"
+    fake.write_text("#!/bin/sh\n[ \"$1\" = --help ] && exit 0\n"
+                    "mkdir -p C Catalogs/espa_ol && printf tool > C/Tool && printf es > Catalogs/espa_ol/x.catalog\n")
+    fake.chmod(0o755)
+    monkeypatch.setattr(fetch.shutil, "which", lambda name: str(fake))
+    read = lhafile.Lhafile.read
+
+    def reject_the_tool(self, name):
+        if name == "C/Tool":
+            raise lhafile.BadLhafile("crc is not matched")
+        return read(self, name)
+    monkeypatch.setattr(lhafile.Lhafile, "read", reject_the_tool)
+    archive = tmp_path / "x.lha"
+    archive.write_bytes(lha_archive([("C/Tool", b"tool"), ("Catalogs/español/x.catalog", b"es")]))
+    logs = []
+    dest = Path(fetch.extract(str(archive), str(tmp_path / "x"), log=logs.append))
+    assert (dest / "C" / "Tool").read_bytes() == b"tool"
+    assert (dest / "Catalogs" / "español" / "x.catalog").read_bytes() == b"es"
+    assert sorted(os.listdir(dest / "Catalogs")) == ["español"] and sorted(os.listdir(tmp_path)) == ["lha", "x", "x.lha"]
+    assert logs[0] == "x.lha: C/Tool: lhafile: crc is not matched; lha's copy is used"
+    # without lha's copy it is an error, not a missing file
+    fake.write_text("#!/bin/sh\n[ \"$1\" = --help ] && exit 0\nmkdir -p C Catalogs/espa_ol\n")
+    with pytest.raises(fetch.FetchError, match="C/Tool: crc is not matched"):
+        fetch.extract(str(archive), str(tmp_path / "y"))
 
 
 def test_bytes_after_the_archive(tmp_path, monkeypatch):
