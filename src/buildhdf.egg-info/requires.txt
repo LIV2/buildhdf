@@ -1,9 +1,0 @@
-amitools[vamos]>=0.10.0
-pycdlib>=1.14
-PyYAML>=6.0
-
-[dev]
-pytest>=8
-
-[lha]
-lhafile>=0.3
