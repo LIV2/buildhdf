@@ -412,3 +412,44 @@ def test_daynaport_prefs_and_adapter(tmp_path):
     answers = machine.apply(inst, b.machine(inst))["answer"]
     assert [a["value"] for a in answers if a["prompt"] in ("Which network devices does", "file name of the card driver")] \
         == [["Other driver"], "scsidayna.device"]
+
+
+def test_zz9000_drivers_release_and_firmware():
+    """boards/zz9000.yaml: the drivers' release picks the archive and the firmware
+    of the same release; the answers fit both installers' wording."""
+    import re
+
+    with open(os.path.join(BUILTIN_INCLUDES, "boards", "zz9000.yaml")) as f:
+        data = yaml.safe_load(f)
+    defaults, _ = machine.declared_options(data["options"])
+    steps = {s["name"]: s for s in data["step"] if "name" in s}
+
+    def step(name, **options):
+        m = machine.facts({"kickstart": "47.115", "cpu": "68030"}, {**defaults, "rtg": "picasso96", **options})
+        s = {k: v for k, v in steps[name].items() if k != "when"}
+        return machine.apply(s, m)
+
+    base = "https://github.com/BlitterStudio/zz9000-"
+    assert step("ZZ9000 drivers {zz9000-drivers} (unpack)")["url"] == \
+        base + "drivers/releases/download/v3.0.0-rc3/zz9000-drivers-v3.0.0-rc3.lha"
+    fw = step("ZZ9000 firmware {zz9000-drivers} ({zz9000-firmware})", **{"zz9000-firmware": "zorro3-aga",
+                                                                          "zz9000-drivers": "2.9.1"})
+    assert fw["url"] == base + "firmware/releases/download/v2.9.1/zz9000-firmware-v2.9.1-zorro3-aga.zip"
+    assert fw["actions"][1] == {"copy": "zz9000-firmware-v2.9.1-zorro3-aga/#?", "to": "SYS:Storage/ZZ9000Firmware"}
+    assert machine.check(steps["ZZ9000 firmware {zz9000-drivers} ({zz9000-firmware})"]["when"],
+                         machine.facts({}, defaults), "when") is False  # none: no firmware
+
+    answers = step("ZZ9000 drivers {zz9000-drivers}", **{"zz9000-zorro": 3, "zz9000-usb": True})["answer"]
+
+    def answer(prompt):
+        return next(a["value"] for a in answers if re.search(a["prompt"], prompt, re.I | re.S))
+
+    for p in ("Install ZZ9000.card (P96 RTG driver)?", "Install the ZZ9000 graphics driver for Picasso96?"):
+        assert answer(p) is True
+    for p in ("Which ZZ9000 Picasso96Settings profile", "Which ZZ9000 screen mode settings should be installed?"):
+        assert answer(p) == "Zorro III high-memory profile"
+    for p in ("Enter your unique Ethernet MAC address", "Type the network (MAC) address of your ZZ9000"):
+        assert answer(p) == defaults["zz9000-mac"]
+    for p in ("Install the Poseidon USB hardware driver", "Install the USB driver for Poseidon (zzusbhw.device)?"):
+        assert answer(p) is True
+    assert answer("Install the ZZ9000 versions of the AmiSSL libraries?") is False

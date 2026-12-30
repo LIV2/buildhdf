@@ -17,8 +17,15 @@
 #   options:
 #     zz9000-mac: "68:82:f2:01:02:34"
 #
-# The drivers go with the card's firmware (2.9.x): update the firmware first, with
-# ZZFwUpdate from the release, on the Amiga.
+# The drivers go with the card's firmware of the same release: 3.0.0-rc3 drivers
+# need the 3.0.0-rc3 firmware (zz9k.library, aar.library and the accelerated
+# AmiSSL check it). zz9000-firmware puts the matching firmware on the image, for
+# ZZFwUpdate to copy to the card's microSD on the Amiga:
+#   options:
+#     zz9000-drivers: 3.0.0-rc3
+#     zz9000-firmware: zorro3-aga     # A4000/A4000T, capture through the video slot
+# then, on the Amiga: ZZFwUpdate SYS:Storage/ZZ9000Firmware, and switch it off and
+# on. ZZFwUpdate never copies the ZZ9000.CFG sample there over the card's own.
 
 options:
   graphics-card: {default: zz9000, help: "set by this file: rtg.yaml"}
@@ -27,6 +34,18 @@ options:
   zz9000-mac: {default: "68:82:f2:01:02:00",
                help: "the card's MAC address, from its label (this is the installer's example)"}
   zz9000-usb: {default: false, help: "true: zzusbhw.device for Poseidon (needs Poseidon installed)"}
+  zz9000-drivers: {default: 3.0.0-rc3, choices: [3.0.0-rc3, 2.9.1],
+                   help: "the drivers' release; 3.0.0-rc3 needs the 3.0.0-rc3 firmware on the card"}
+  zz9000-firmware: {default: none, choices: [none, zorro3, zorro3-aga, zorro2, zorro2-2mb, a500, a500-2mb, a500plus],
+                    help: "the firmware of the drivers' release, into SYS:Storage/ZZ9000Firmware for ZZFwUpdate:
+                      zorro3 (A3000/A4000, E7M capture), zorro3-aga (A4000/A4000T, video-slot capture),
+                      zorro2 (4 MB window), zorro2-2mb, a500, a500-2mb, a500plus (ZZ9500CX); none"}
+  zz9000-sdk: {default: true,
+               help: "3.0: the SDK runtime (zz9k.library, the card's picture and sound decoders), which
+                 ZZPlay, the zz9k tools and the ZZ9000AX hardware mixing need"}
+  zz9000-mpega: {default: true,
+                 help: "3.0: the card's mpega.library, MP3 decoded on the card (a software one is kept
+                   as mpega-software.library)"}
 
 step:
   - include: rtg
@@ -44,56 +63,67 @@ step:
   # and the backup DEVS:Picasso96Settings.pre-ZZ9000-2.4 of the settings it
   # replaces, which it makes only without the marker ENVARC:ZZ9000.P96Settings (its
   # own settings are installed): Picasso96 wrote those settings just now.
-  - name: ZZ9000 drivers 2.9.1 (unpack)
+  - name: ZZ9000 drivers {zz9000-drivers} (unpack)
     when: {rtg: picasso96}
-    url: &zz9000-drivers "https://github.com/BlitterStudio/zz9000-drivers/releases/download/v2.9.1/zz9000-drivers-v2.9.1.lha"
+    url: &zz9000-drivers
+      "https://github.com/BlitterStudio/zz9000-drivers/releases/download/v{zz9000-drivers}/zz9000-drivers-v{zz9000-drivers}.lha"
     actions:
-      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/~(Docs)", to: "SYS:T/ZZ9000Installer"}
-      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Docs/~(ZZ9000Drivers_Installer.guide.info)",
+      - {copy: "zz9000-drivers-v{zz9000-drivers}/ZZ9000Installer/~(Docs)", to: "SYS:T/ZZ9000Installer"}
+      - {copy: "zz9000-drivers-v{zz9000-drivers}/ZZ9000Installer/Docs/~(ZZ9000Drivers_Installer.guide.info)",
          to: "SYS:T/ZZ9000Installer/Docs", icons: false}
       - {textfile: "ENVARC:ZZ9000.P96Settings", text: "ZZ9000"}
 
-  - name: ZZ9000 drivers 2.9.1
+  # The prompts as 2.9.1|3.0 word them
+  - name: ZZ9000 drivers {zz9000-drivers}
     when: {rtg: picasso96}
     settings: {icon: "SYS:T/ZZ9000Installer/Install ZZ9000.info", user-level: 1}
     answer:
-      - {function: askbool, prompt: "Install ZZ9000.card", value: true}
-      - {function: askchoice, prompt: "Which ZZ9000 Picasso96Settings profile", value: "Zorro II-safe / shared profile",
-         when: {zz9000-zorro: 2}}
-      - {function: askchoice, prompt: "Which ZZ9000 Picasso96Settings profile", value: "Zorro III high-memory profile",
-         when: {zz9000-zorro: 3}}
-      - {function: askstring, prompt: "Enter your unique Ethernet MAC address", value: "{zz9000-mac}"}
-      - {function: askbool, prompt: "Install the Poseidon USB hardware driver", value: "{zz9000-usb}"}
-      - {function: askbool, prompt: "Replace existing", value: true}
+      - {function: askbool, prompt: "Install ZZ9000\\.card|Install the ZZ9000 graphics driver", value: true}
+      - {function: askchoice, prompt: "Which ZZ9000 (Picasso96Settings profile|screen mode settings)",
+         value: "Zorro II-safe / shared profile", when: {zz9000-zorro: 2}}
+      - {function: askchoice, prompt: "Which ZZ9000 (Picasso96Settings profile|screen mode settings)",
+         value: "Zorro III high-memory profile", when: {zz9000-zorro: 3}}
+      - {function: askstring, prompt: "Enter your unique Ethernet MAC address|network \\(MAC\\) address",
+         value: "{zz9000-mac}"}
+      - {function: askbool, prompt: "Install the (Poseidon USB hardware driver|USB driver for Poseidon)",
+         value: "{zz9000-usb}"}
+      - {function: askbool, prompt: "DEVS:USBHardware does not exist", value: true}
+      - {function: askbool, prompt: "Install the ZZ9000 SDK runtime", value: "{zz9000-sdk}"}
+      - {function: askbool, prompt: "Install the ZZ9000 version of mpega.library", value: "{zz9000-mpega}"}
+      # the AmiSSL libraries it replaces are installed later in most builds, over them
+      - {function: askbool, prompt: "Install the ZZ9000 versions of the AmiSSL libraries", value: false}
+      - {function: askbool, prompt: "Install the ZZ9000 DHCP setup file", value: false}  # network.yaml's
+      - {function: askbool, prompt: "Install ZZCapture", value: false}
+      - {function: askbool, prompt: "Replace (existing|the installed)", value: true}
 
-  - name: ZZ9000 drivers 2.9.1 (tidy)
+  - name: ZZ9000 drivers {zz9000-drivers} (tidy)
     when: {rtg: picasso96}
     actions:
       - {delete: "SYS:T/ZZ9000Installer", all: true}
       - {delete: "SYS:T/ZZ9000Installer.info"}
 
   # With PrismRTG: what the installer installs besides the Picasso96 driver
-  - name: ZZ9000 drivers 2.9.1 (for PrismRTG)
+  - name: ZZ9000 drivers {zz9000-drivers} (for PrismRTG)
     when: {rtg: prismrtg}
     url: *zz9000-drivers
     actions:
-      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Devs/Networks/ZZ9000Net.device", to: "DEVS:Networks"}
+      - {copy: "zz9000-drivers-v{zz9000-drivers}/ZZ9000Installer/Devs/Networks/ZZ9000Net.device", to: "DEVS:Networks"}
       - {textfile: "ENVARC:ZZ9K_MAC", text: "{zz9000-mac}"}
-      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Devs/AHI/zz9000ax.audio", to: "DEVS:AHI"}
-      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Devs/AudioModes/ZZ9000AX", to: "DEVS:AudioModes"}
-      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Libs/MHI/mhizz9000.library", to: "LIBS:MHI"}
-      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Devs/USBHardware/zzusbhw.device", to: "DEVS:USBHardware",
+      - {copy: "zz9000-drivers-v{zz9000-drivers}/ZZ9000Installer/Devs/AHI/zz9000ax.audio", to: "DEVS:AHI"}
+      - {copy: "zz9000-drivers-v{zz9000-drivers}/ZZ9000Installer/Devs/AudioModes/ZZ9000AX", to: "DEVS:AudioModes"}
+      - {copy: "zz9000-drivers-v{zz9000-drivers}/ZZ9000Installer/Libs/MHI/mhizz9000.library", to: "LIBS:MHI"}
+      - {copy: "zz9000-drivers-v{zz9000-drivers}/ZZ9000Installer/Devs/USBHardware/zzusbhw.device", to: "DEVS:USBHardware",
          when: {zz9000-usb: true}}
-      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Tools/ZZTop", to: "SYS:Utilities/ZZ9000"}
-      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Docs/ZZTop.guide", to: "SYS:Utilities/ZZ9000"}
-      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Tools/ZZPlay", to: "SYS:Utilities/ZZ9000"}
-      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Docs/ZZPlay.guide", to: "SYS:Utilities/ZZ9000"}
-      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Tools/ZZScanlines", to: "C:"}
-      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Tools/ZZGamma", to: "C:"}
-      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Tools/ZZFwUpdate", to: "C:"}
-      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Tools/ZZNetStats", to: "C:"}
-      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Tools/ZZDiag", to: "C:"}
-      - {copy: "zz9000-drivers-v2.9.1/ZZ9000Installer/Tools/ZZNetReady", to: "C:"}
+      - {copy: "zz9000-drivers-v{zz9000-drivers}/ZZ9000Installer/Tools/ZZTop", to: "SYS:Utilities/ZZ9000"}
+      - {copy: "zz9000-drivers-v{zz9000-drivers}/ZZ9000Installer/Docs/ZZTop.guide", to: "SYS:Utilities/ZZ9000"}
+      - {copy: "zz9000-drivers-v{zz9000-drivers}/ZZ9000Installer/Tools/ZZPlay", to: "SYS:Utilities/ZZ9000"}
+      - {copy: "zz9000-drivers-v{zz9000-drivers}/ZZ9000Installer/Docs/ZZPlay.guide", to: "SYS:Utilities/ZZ9000"}
+      - {copy: "zz9000-drivers-v{zz9000-drivers}/ZZ9000Installer/Tools/ZZScanlines", to: "C:"}
+      - {copy: "zz9000-drivers-v{zz9000-drivers}/ZZ9000Installer/Tools/ZZGamma", to: "C:"}
+      - {copy: "zz9000-drivers-v{zz9000-drivers}/ZZ9000Installer/Tools/ZZFwUpdate", to: "C:"}
+      - {copy: "zz9000-drivers-v{zz9000-drivers}/ZZ9000Installer/Tools/ZZNetStats", to: "C:"}
+      - {copy: "zz9000-drivers-v{zz9000-drivers}/ZZ9000Installer/Tools/ZZDiag", to: "C:"}
+      - {copy: "zz9000-drivers-v{zz9000-drivers}/ZZ9000Installer/Tools/ZZNetReady", to: "C:"}
       - {startup: ZZ9000, lines: ["Path SYS:Utilities/ZZ9000 ADD"]}
 
   # the network includes write DEVS:NetInterfaces/zz9000 for the card; the
@@ -103,3 +133,19 @@ step:
     actions:
       - {delete: "DEVS:NetInterfaces/ZZ9000Net"}
       - {delete: "DEVS:NetInterfaces/ZZ9000Net.info"}
+
+  # The firmware of the same release, for ZZFwUpdate on the Amiga (it copies
+  # BOOT.bin and the ZZ9K modules to the card's microSD, never ZZ9000.CFG)
+  - name: ZZ9000 firmware {zz9000-drivers} ({zz9000-firmware})
+    when: {not: {zz9000-firmware: none}}
+    url: "https://github.com/BlitterStudio/zz9000-firmware/releases/download/v{zz9000-drivers}/zz9000-firmware-v{zz9000-drivers}-{zz9000-firmware}.zip"
+    actions:
+      - {makedir: "SYS:Storage/ZZ9000Firmware", icon: true}
+      - {copy: "zz9000-firmware-v{zz9000-drivers}-{zz9000-firmware}/#?", to: "SYS:Storage/ZZ9000Firmware"}
+      - textfile: "SYS:Storage/ZZ9000Firmware/ReadMe"
+        text: |
+          The ZZ9000 firmware {zz9000-drivers} for {zz9000-firmware}, to go with the drivers of the
+          same release. To install it on the card's microSD (your ZZ9000.CFG stays):
+            ZZFwUpdate SYS:Storage/ZZ9000Firmware
+          then switch the Amiga off and on. The old firmware stays on the card as BOOT.bak:
+          ZZFwUpdate RESTORE puts it back.
