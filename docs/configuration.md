@@ -1402,8 +1402,9 @@ names, which must match exactly one drawer. Any entry can have a `when:`, and an
 
 `partition` entries: `name` (the device, e.g. `DH0`; required), `label` (default: the
 name), `size` (`300Mi`, `50%`, or `rest` for the last one), `bootable`, `boot-pri`,
-`dostype` (default `DOS3`; e.g. `PDS3` for PFS3), `fs` (the format; default `pfs3`
-for PFS types, else `ffs+intl`), `max-transfer` and `mask` (the partition's
+`dostype` (default `DOS3`; e.g. `PDS3` for PFS3), `fs` (the format; default
+the one of the `dostype`: `DOS1` is plain FFS, as Kickstart 1.3 needs, `DOS3`
+international FFS, and PFS types are `pfs3`), `max-transfer` and `mask` (the partition's
 MaxTransfer and Mask, as in HDToolBox, e.g. `max-transfer: 0xFFFFFF`; defaults
 `0x1FE00`, which every IDE/SCSI controller copes with, and `0x7FFFFFFE`), and `icon`
 (the volume's icon, below).

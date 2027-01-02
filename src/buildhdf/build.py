@@ -390,6 +390,17 @@ class Build:
         d = str(dostype).upper()
         return d.startswith(("PFS", "PDS", "0X504653", "0X504453"))
 
+    @classmethod
+    def _format_for(cls, dostype: str) -> str:
+        """xdftool's format for a partition's dostype: the boot block must agree with
+        the RDB (Kickstart 1.3's FFS knows only DOS1, not the international DOS3)."""
+        from amitools.fs import DosType
+
+        if cls._is_pfs(dostype):
+            return "pfs3"
+        num = DosType.parse_dos_type_str(str(dostype))
+        return DosType.num_to_tag_str(num) if num is not None and DosType.is_valid(num) else "ffs+intl"
+
     def _filesystem_files(self) -> list[tuple[str, dict]]:
         """target: filesystem: drivers to embed in the RDB, as (host file, spec).
         A driver comes from a host ``file``, or from ``image`` (+ ``part``) at Amiga
@@ -482,7 +493,7 @@ class Build:
         if r.returncode != 0 or "ERROR" in r.stdout:
             raise RuntimeError(f"rdbtool failed: {(r.stdout + r.stderr).strip()}")
         for p in parts:
-            fs = p.get("fs") or ("pfs3" if self._is_pfs(p.get("dostype", "DOS3")) else "ffs+intl")
+            fs = p.get("fs") or self._format_for(p.get("dostype", "DOS3"))
             r = subprocess.run([_tool("xdftool"), image, "open", f"part={p['name']}", "+", "format",
                                 p.get("label", p["name"]), fs], capture_output=True, text=True)
             if r.returncode != 0:

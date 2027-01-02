@@ -46,6 +46,23 @@ def test_ls_partitions(tmp_path, capsys):
     assert out[2].split()[:3] == ["DH1", "Data", "PDS3"]  # the RDB's dostype
 
 
+@pytest.mark.parametrize("extra, boot", [
+    ({}, b"DOS\3"), ({"dostype": "DOS0"}, b"DOS\0"), ({"dostype": "DOS1"}, b"DOS\1"),
+    ({"dostype": "DOS3"}, b"DOS\3"), ({"dostype": "DOS5"}, b"DOS\5"), ({"dostype": 0x444F5301}, b"DOS\1"),
+    ({"dostype": "DOS1", "fs": "ffs+intl"}, b"DOS\3"),  # fs: wins
+])
+def test_format_follows_dostype(tmp_path, extra, boot):
+    cfg = {"target": {"image": "a.hdf", "size": "10Mi", "partition": [{"name": "DH0", "size": "rest", **extra}]}}
+    Build(cfg, str(tmp_path)).create_target(log=lambda *a: None)
+    b = AdfsBackend(str(tmp_path / "a.hdf"), part="DH0", read_only=False)
+    try:
+        assert b.blkdev.read_block(0)[:4] == boot
+        b.write(["Readme"], b"text")
+        assert b.read(["Readme"]) == b"text"
+    finally:
+        b.close()
+
+
 def test_ls_paths_by_device_and_label(tmp_path, capsys):
     img = _make(tmp_path)
     assert main(["ls", img, "DH0:"]) == 0
